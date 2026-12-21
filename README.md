@@ -1,105 +1,112 @@
-# GuildSR – krok 1: loot systém (Soft Reserve + body)
+<p align="center">
+  <img src="Media/banner.png" alt="GuildSR" width="760">
+</p>
 
-Rozhranie addonu je v angličtine (od verzie 0.2.3).
+<p align="center">
+  <b>Soft reserve with a stacking roll bonus, raid attendance and loot master tools — inside the game.</b><br>
+  For <b>World of Warcraft: Forever</b> (patch 1.60.1, interface 16001).
+  &nbsp;·&nbsp; <a href="README.sk.md">Slovenská verzia</a>
+</p>
 
-Addon pre **World of Warcraft: Forever 1.60.1** (`## Interface: 16001`).
+---
 
-## Inštalácia
-Priečinok `GuildSR` skopíruj do `Interface\AddOns` v inštalácii WoW Forever, takže vznikne cesta `...\Interface\AddOns\GuildSR\GuildSR.toc`. V hre otvoríš okno príkazom `/gsr`.
+## What is GuildSR?
 
-Addon si musí nainštalovať každý člen guildy. Dáta sa medzi hráčmi synchronizujú automaticky cez guild kanál.
+GuildSR is a guild loot addon built around one idea: **showing up should earn you priority.**
 
-## Správy addonu
-Správy addonu sa nepíšu do chatu, ukladajú sa do záložky **Log** (posledných 300). Dôležité správy (potvrdenie SR, chyby, odmietnuté SR, trade) navyše krátko bliknú na obrazovke. `/gsr chat` alebo tlačidlo v záložke Log zapne aj výpis do chatu. Odpovede na `/gsr` príkazy idú vždy do chatu.
+Every raider soft-reserves (SR) items before a raid. The first time you reserve an item it is a normal SR roll. Every following raid where you reserve **the same item** and attend, you gain a bonus (+100 by default) that is added to your `/roll` for that item. The bonus stacks, so a rare drop you have reserved 10 raids in a row rolls with **+900**. Switch items or skip raids without notice and you lose it. Sitting on the bench, online and on time, still earns the bonus, so nobody is punished for being ready.
 
-Ak má hráč starú verziu addonu, pri prvej správe od novšej verzie dostane okno s upozornením, správu do chatu a v titulku okna addonu sa zobrazí červené *OUTDATED*. Upozornia sa aj hráči so staršími verziami, ktoré tento systém ešte nemajú.
+Everything runs inside the game: reserving, attendance, rolling, awarding and handing items over by trade. Players without the addon can reserve by whisper.
 
-## Ovládanie
-- **Minimap tlačidlo:** ľavý klik otvorí/zatvorí okno, pravý klik otvorí záložku Raid, ťahaním sa posúva okolo minimapy. `/gsr minimap` ho skryje alebo zobrazí.
-- **Výber raidu:** klik na názov raidu hore v okne. Otvorené raidy sú v zozname prvé. Naraz môže byť otvorených viac raidov (napr. Hyjal a UBRS v jednom týždni). Pri lootovaní addon sám vyberie otvorený raid pre inštanciu, v ktorej práve si.
-- **Officer nastaví SR hráčovi:** záložka Raid → *Edit SR* pri hráčovi, alebo v záložke My SR tlačidlo *SR for: ...* vľavo dole. Officer môže meniť SR aj po zamknutí.
-- **Upozornenia:** officer dostane do chatu správu, keď niekto odošle SR. Vypnúť/zapnúť: `/gsr notify`.
+## Features
 
-## SR cez šepot (pre hráčov bez addonu)
-Hráč pošle šepot **ktorémukoľvek officerovi, ktorý má addon a je online**. Addon odpovie šepotom.
+**Soft reserves**
+- Pick SRs from the full loot tables of Hyjal Summit, The Barrow Deeps, Onyxia's Lair and Upper Blackrock Spire, with search by item or boss name.
+- Officers set the number of SRs per raid, lock and unlock reserves, and can set SRs for other players.
+- Several raids can be open at once (e.g. Hyjal and UBRS in the same week).
+- **SR by whisper** for players without the addon: `!sr Felstriker`, `!sr remove …`, `!sr list`.
+- One-click **Announce SR** posts the whisper instructions to `/rw`.
 
-| Šepot | Čo spraví |
+**Points (stacking roll bonus)**
+- Attendance per raid: Present, Late, Bench, Excused, No-show.
+- Points are calculated when the raid is closed and are fully configurable (see the table below).
+- Full change history and manual corrections for officers.
+
+**Loot master (Gargul-style)**
+- Detects loot from boss loot windows and from "X receives loot" chat messages.
+- **Loot tab** with every drop, its SR holders and its status (pending → awarded → done, disenchant, guild bank).
+- Rolls with SR bonuses, ties and rerolls, captured automatically from `/roll`.
+- **Collector mode**: raiders with GuildSR auto-pass on group loot rolls so one officer collects the loot.
+- **Auto-trade**: open a trade with the winner and GuildSR puts their awarded items into the trade window.
+- Uses master loot directly if the game allows it. **Alt+click** any item to roll it.
+
+**Guild sync**
+- Data syncs between all guild members through hidden addon messages.
+- Only officers (guild rank you choose) can change raids, attendance and points; every client verifies this.
+- Confirmation when an officer receives your SR, a warning when someone runs an outdated version, and a message log inside the addon instead of chat spam.
+- JSON export, ready for a future Discord bot.
+
+## Point rules (defaults)
+
+| When the raid is closed | Result for each item in your SR |
 |---|---|
-| `!sr Felstriker` | pridá item do SR (stačí časť mena, nezáleží na veľkých písmenách) |
-| `!sr [item]` | pridá item podľa linku (shift-klik) |
-| `!sr Felstriker, Eye of Rend` | viac itemov naraz |
-| `!sr ubrs Felstriker` | keď je otvorených viac raidov: hyjal / barrow / ony / ubrs |
-| `!sr remove Felstriker` | odoberie item |
-| `!sr clear` | zmaže všetky SR |
-| `!sr list` | pošle späť aktuálne SR a body |
-| `!sr help` | nápoveda |
+| Present | **+100** (first raid 0 → 100, so the 10th raid in a row rolls +900) |
+| Late | +100 − 50 |
+| Bench (online, on time) with SR | +100 |
+| Bench without SR | nothing gained, nothing lost |
+| Reserved a **different** item | bonus for the old item is lost |
+| Excused absence | no change |
+| Reserved but did not show up | −100 and one absence |
+| 2 absences in a row | all bonus points for that raid are reset |
+| Won the item | bonus for that item is reset |
 
-Platia rovnaké pravidlá ako v addone (počet SR, zámok, item musí byť v inštancii). Šepkať môžu iba členovia guildy alebo hráči v officerovej skupine. Officer môže návod jedným klikom poslať do raidu tlačidlom *Announce SR (/rw)* v záložke Raid (alebo `/gsr announce`). Officer si to môže vypnúť cez `/gsr whisper` a skryť tieto šepoty v chate cez `/gsr hidewhispers`.
+All values can be changed in the Officer tab. Points never go below 0.
 
-## Loot master (záložka Loot)
-- **Rozpoznanie lootu:** keď officer otvorí loot okno bossa, všetky itemy od nastavenej kvality (predvolene epic) sa zapíšu do záložky *Loot*. Addon číta aj správy „X receives loot: [item]“, takže vie, kto item reálne má.
-- **Zberač (Collector):** officer v záložke Loot nastaví hráča, ktorý zbiera loot. Hráči s addonom potom pri group loot rolloch automaticky passnú, zberač dá need/greed. Platí iba v inštancii otvoreného raidu a iba ak je zberač v skupine. Zberač by mal byť officer, aby sa tradeovanie zapisovalo. Vypnutie pre seba: `/gsr autopass`.
-- **Pridelenie:** *Roll* (so SR bonusmi), alebo *Award...* (hráč, Disenchant, Guild bank, späť na pending, odstrániť). Rýchla skratka: **Alt+klik** na item v taške, v loot okne alebo v chate spustí roll (`/gsr altclick` vypne).
-- **Odovzdanie:** ak hra dovolí master loot a loot okno je otvorené, item ide víťazovi priamo. Inak cez trade: *Trade* otvorí trade s víťazom a addon mu pridelené itemy sám vloží do trade okna (`/gsr autotrade` vypne). Po dokončení tradu sa drop označí ako hotový.
+## Installation
 
-## Kto čo môže
-- **Officer** je každý s guild rankom `<=` nastavenej hodnoty (predvolene 0 = GM a 1 = officer). Môže vytvoriť raid, zamknúť alebo odomknúť SR, zapisovať dochádzku, spustiť roll, prideliť item, uzavrieť raid, upraviť body a meniť pravidlá. Hodnotu officer ranku môže zmeniť iba GM.
-- **Člen** si môže iba vybrať a odoslať vlastné SR, a to len kým je raid otvorený.
-- Každý addon pri prijatí zmeny overí guild rank odosielateľa. Ak člen pošle zmenu, na ktorú nemá právo, ostatné addony ju odmietnu.
+1. Download the latest version: **Code → Download ZIP** (or a release).
+2. Unzip it into the `Interface\AddOns` folder of your WoW: Forever installation.
+3. Rename the folder to exactly **`GuildSR`**, so the path is `…\Interface\AddOns\GuildSR\GuildSR.toc`.
+4. Start the game, make sure GuildSR is enabled on the character screen (AddOns), and type `/gsr`.
 
-## Priebeh raidu
-1. **Officer → Create raid** (alebo tlačidlo *Create raid* v záložke Raid) (Hyjal Summit / Barrow Deeps / Onyxia, počet SR).
-2. **Hráči → My SR**: zaškrtnú itemy a dajú *Submit SR*. Pri každom iteme vidia svoj nabraný bonus.
-3. **Officer → Raid → Lock SR** pred pullom.
-4. **Officer → Load present** označí všetkých v skupine ako *Present*. Bench, meškanie a ospravedlnenie sa nastavia tlačidlom *Status...* (výber zo zoznamu). Funguje až po vytvorení raidu v kroku 1.
-5. **Loot**: keď officer otvorí loot okno bossa, vedľa sa ukáže panel s itemmi a tlačidlom *Roll*. Roll sa dá spustiť aj príkazom `/gsr roll [shift-klik na item]`.
-   - Addon v raide oznámi, kto má item v SR a s akým bonusom.
-   - Hráči dajú `/roll` alebo kliknú na tlačidlo v okne. Výsledok je roll + bonus a ak má item niekto v SR, počítajú sa iba rolly SR hráčov.
-   - Officer potvrdí *Award* a víťazovi sa body za ten item vynulujú.
-6. **Officer → Close raid**: body sa prepočítajú a dáta sa pošlú celej guilde.
+Everybody in the guild should run **the same version**.
 
-## Pravidlá bodov (ako sú naprogramované)
-Všetky čísla sa dajú zmeniť v záložke Officer. Body sa vedú pre hráča + inštanciu + item.
+## Quick start
 
-| Situácia pri uzavretí raidu | Výsledok |
+**Officers**
+1. `/gsr` → **Raid** tab → **Create raid** (choose the instance and number of SRs).
+2. **Announce SR (/rw)** so everybody knows how to reserve.
+3. Before the pull: **Lock SR** and **Load present**; set Bench / Late / Excused with **Status…**.
+4. Optional: **Loot** tab → **Collector** to collect all loot yourself.
+5. Roll items from the loot panel, the Loot tab, or with Alt+click, then **Award** and trade.
+6. After the raid: **Close raid (points)**.
+
+**Raiders**
+- `/gsr` → **My SR** → tick your items → **Submit SR**. You get a confirmation when an officer receives it.
+- No addon? Whisper an officer: `!sr <item name or link>`.
+
+## Commands
+
+| Command | |
 |---|---|
-| Prítomný, item v SR | +100 (prvý raid 0 → 100, takže 10. raid za sebou = +900) |
-| Neskoro, item v SR | +100 −50 |
-| Bench (online, načas), mal SR | +100 |
-| Bench bez SR | nič nezíska, nič nestratí |
-| Prítomný/bench, ale SR na iný item | body za pôvodný item prepadnú |
-| Ospravedlnený | nič sa nemení |
-| Mal SR a neprišiel bez ospravedlnenia | −100 na SR itemoch, +1 absencia |
-| Nemal SR a nebol prítomný, ale má body | +1 absencia (bez mínusu) |
-| 2 absencie po sebe | všetky body v inštancii sa zmažú |
-| Získal item | body za ten item sa zmažú |
+| `/gsr` | open / close the window (or click the minimap button) |
+| `/gsr roll [item]` | start a roll (officers) |
+| `/gsr announce` | post SR instructions to the raid (officers) |
+| `/gsr requestsr` | ask all online members to re-send their SRs (officers) |
+| `/gsr versions` | show the GuildSR version of online members |
+| `/gsr sync` | send all data to the guild (officers) |
+| `/gsr export` | JSON export |
+| `/gsr log` · `/gsr chat` | open the message log · also print addon messages to chat |
+| `/gsr minimap` · `/gsr notify` · `/gsr whisper` · `/gsr hidewhispers` | toggles |
+| `/gsr autotrade` · `/gsr autopass` · `/gsr altclick` | loot master toggles |
 
-Body nikdy neklesnú pod 0. Hráč so SR, ktorému officer nenastaví stav, sa pri uzavretí berie ako *Neprišiel*. Addon na to pred uzavretím upozorní.
+## Notes and limitations
 
-## Databáza itemov
-`Data/LootTables.lua` obsahuje kompletné loot tabuľky fázy 1 (stav k 21. 12. 2026, zdroj: conquestcapped.com, ID z odkazov na Wowhead):
-- **Hyjal Summit**: 13 bossov + trash, 240 itemov
-- **The Barrow Deeps**: 9 bossov (vrátane Umbrinotha) + trash, 105 itemov
-- **Onyxia's Lair**: 20 itemov (vrátane tokenov na tier helmu)
-- **Upper Blackrock Spire** (10 hráčov): 10 bossov + trash, 81 itemov. Zdroj: wowtbc.gg. Táto stránka berie dropy pôvodných dungeonov z Classic tabuliek, takže niektoré itemy mohli byť vo Forever presunuté.
+- WoW: Forever applies the Midnight addon restrictions ("secret values"). GuildSR therefore does not sync during combat and some chat information may be hidden during boss encounters.
+- The loot method and item trading rules of Forever raids were not fully documented when this was written. Auto-trade only works if raid loot can be traded to other raid members.
+- Loot tables come from public Forever loot databases (conquestcapped.com, wowtbc.gg). Missing items are learned automatically when an officer opens a boss loot window.
+- Character names: Forever sometimes reports only the first name and sometimes the full name with surname. GuildSR matches them using the guild and raid roster.
 
-Každý item má ItemID a anglické meno. Podľa mena sa dá v záložke *My SR* vyhľadávať (pole vpravo hore, hľadá aj podľa bossa). Skutočný názov, ikonu a tooltip si addon berie z hry.
+## License
 
-Ak niektorý item chýba, addon si ho zapíše sám, keď officer otvorí loot okno bossa. Officer ho môže pridať aj ručne v záložke Officer (ItemID alebo shift-klik).
-
-## Keď sa SR od člena neukáže u officera
-1. Všetci musia mať **rovnakú verziu** addonu. Officer uvidí v chate upozornenie, keď niekto má starú verziu. Tlačidlo *Versions* v záložke Officer (alebo `/gsr versions`) vypíše verzie online členov.
-2. Člen po odoslaní SR dostane potvrdenie „Your SR was received by …“. Ak nepríde do 15 sekúnd, addon ho upozorní.
-3. Ak officer SR odmietne, v chate uvidí červené **„Rejected SR from …“** s dôvodom.
-4. *Request SRs* (záložka Officer, `/gsr requestsr`) požiada všetkých online členov, aby SR poslali znova.
-5. `/gsr comm` vypisuje každú prijatú addon správu (na hľadanie chýb).
-
-## Známe obmedzenia
-- Kód je zatiaľ **netestovaný v hre**. Prvé spustenie treba skúsiť s 2–3 ľuďmi.
-- Forever má Midnight obmedzenia pre addony („secret values“). Addon preto neposiela dáta počas boja a rolly vyhodnocuje až po boji.
-- Ak nie je online žiadny officer, SR sa uloží u hráča a odošle sa znova, keď sa officer pripojí.
-- Officer, ktorý bol offline, dostane pri prihlásení najnovšie dáta od iného officera. Ak práve nikto iný nie je online, treba použiť tlačidlo *Send data to guild*.
-
-## Ďalšie kroky
-- **Krok 3:** prihlasovanie na raidy v addone (prihlásený / ospravedlnený / bench) a automatická dochádzka.
-- **Krok 4:** Discord bot. WoW addon nemá prístup na internet, takže prepojenie pôjde cez export/import textu (JSON export už je v záložke Officer) alebo cez malú desktop aplikáciu, ktorá číta súbor `WTF\Account\<účet>\SavedVariables\GuildSR.lua`.
+[MIT](LICENSE) © 2026 Tuaros

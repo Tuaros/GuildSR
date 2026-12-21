@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22355c"/>
+      <stop offset="1" stop-color="#0d1527"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6d77a"/>
+      <stop offset="0.55" stop-color="#d9a93a"/>
+      <stop offset="1" stop-color="#a8791f"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#e6d9b8"/>
+    </linearGradient>
+  </defs>
+  <!-- shield -->
+  <path d="M256 34 L446 86 L446 250 C446 364 362 436 256 482 C150 436 66 364 66 250 L66 86 Z"
+        fill="url(#shield)" stroke="url(#gold)" stroke-width="20" stroke-linejoin="round"/>
+  <path d="M256 62 L420 106 L420 250 C420 348 348 410 256 452 C164 410 92 348 92 250 L92 106 Z"
+        fill="none" stroke="#d9a93a" stroke-opacity="0.45" stroke-width="3"/>
+  <!-- die -->
+  <g transform="rotate(-12 256 196)">
+    <rect x="178" y="118" width="156" height="156" rx="30" fill="#000" opacity="0.35" transform="translate(6 8)"/>
+    <rect x="178" y="118" width="156" height="156" rx="30" fill="url(#ivory)" stroke="#a8791f" stroke-width="5"/>
+    <g fill="#1a2a4a">
+      <circle cx="218" cy="158" r="15"/>
+      <circle cx="294" cy="158" r="15"/>
+      <circle cx="256" cy="196" r="15"/>
+      <circle cx="218" cy="234" r="15"/>
+      <circle cx="294" cy="234" r="15"/>
+    </g>
+  </g>
+  <!-- ribbon -->
+  <path d="M96 318 L130 318 L130 378 L96 378 L114 348 Z" fill="#a8791f"/>
+  <path d="M416 318 L382 318 L382 378 L416 378 L398 348 Z" fill="#a8791f"/>
+  <rect x="124" y="308" width="264" height="62" rx="6" fill="url(#gold)" stroke="#7a5512" stroke-width="3"/>
+  <text x="256" y="355" text-anchor="middle" font-family="DejaVu Serif" font-weight="bold" font-size="46" fill="#14213d" letter-spacing="6">SR</text>
+  <!-- stacking chevrons -->
+  <g fill="none" stroke="url(#gold)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M222 418 L256 392 L290 418"/>
+    <path d="M232 440 L256 422 L280 440" stroke-width="10" opacity="0.8"/>
+  </g>
+</svg>

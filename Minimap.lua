@@ -37,8 +37,7 @@ function MM:Create()
 
     local icon = b:CreateTexture(nil, "ARTWORK")
     icon:SetSize(18, 18)
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
-    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    icon:SetTexture("Interface\\AddOns\\GuildSR\\Media\\GuildSR")
     icon:SetPoint("TOPLEFT", 7, -6)
 
     local border = b:CreateTexture(nil, "OVERLAY")

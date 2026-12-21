@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.2.3"
+ns.VERSION = "0.2.4"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -86,7 +86,7 @@ function ns.SameName(a, b)
     return fa ~= nil and fa == fb and (not a:find(" ") or not b:find(" "))
 end
 
--- Porovnanie verzií "0.2.3" < "0.2.10"
+-- Porovnanie verzií "0.2.4" < "0.2.10"
 function ns.VersionLess(a, b)
     local function parts(v)
         local t = {}
