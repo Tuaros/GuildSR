@@ -1,0 +1,161 @@
+-- GuildSR - výpočet bodov (bonus k rollu)
+--
+-- Body sa vedú pre kombináciu hráč + inštancia + item.
+-- Pri uzavretí raidu (officer klikne "Uzavrieť raid") sa pre každého hráča podľa
+-- dochádzky a jeho SR vypočíta nový stav:
+--
+--   Prítomný  + SR na item      -> +bonusPerRaid  (prvý raid: 0 -> 100, teda pri ďalšom rolle má +100)
+--   Neskoro   + SR na item      -> +bonusPerRaid - latePenalty
+--   Bench     + SR na item      -> +benchBonus
+--   Bench     bez SR            -> nič nezíska, nič nestratí
+--   Prítomný/Bench/Neskoro a SR na INÝ item -> body za pôvodný item sa zmažú (zmena itemu)
+--   Ospravedlnený               -> nič sa nemení
+--   Neprišiel (mal SR, bez ospravedlnenia) -> -noShowPenalty na SR itemoch + 1 absencia
+--   Nebol prihlásený ani prítomný, ale má body -> +1 absencia (bez mínusu)
+--   resetAfterMisses absencií po sebe -> všetky body v inštancii sa zmažú
+--   Získal item                 -> body za ten item sa zmažú
+--
+-- Body nikdy neklesnú pod 0.
+
+local ADDON, ns = ...
+
+local P = {}
+ns.Points = P
+
+function P.PlayerRec(st, name)
+    local p = st.players[name]
+    if not p then
+        p = { bonus = {}, miss = {} }
+        st.players[name] = p
+    end
+    p.bonus = p.bonus or {}
+    p.miss = p.miss or {}
+    return p
+end
+
+function P.Get(st, name, inst, itemID)
+    local p = st.players[name]
+    if not p or not p.bonus or not p.bonus[inst] then return 0 end
+    return p.bonus[inst][itemID] or 0
+end
+
+-- Bonus k rollu: iba ak má hráč item v SR na danom raide
+function P.RollBonus(st, raid, name, itemID)
+    local sr = raid.sr and raid.sr[name]
+    if not sr then return nil end
+    for _, id in ipairs(sr) do
+        if id == itemID then return P.Get(st, name, raid.instance, itemID) end
+    end
+    return nil
+end
+
+-- Kto má item v SR na raide (a ešte ho nezískal): { [meno] = bonus }
+function P.Holders(st, raid, itemID)
+    local out = {}
+    for name, list in pairs(raid.sr or {}) do
+        for _, id in ipairs(list) do
+            if id == itemID and not (raid.awarded and raid.awarded[name .. ":" .. id]) then
+                out[name] = P.Get(st, name, raid.instance, itemID)
+            end
+        end
+    end
+    return out
+end
+
+local function setBonus(st, raid, name, itemID, value, reason)
+    local p = P.PlayerRec(st, name)
+    local inst = raid.instance
+    p.bonus[inst] = p.bonus[inst] or {}
+    local old = p.bonus[inst][itemID]
+    if old == value then return end
+    p.bonus[inst][itemID] = value
+    ns:Log(st, { raid = raid.id, name = name, inst = inst, item = itemID, old = old, new = value, reason = reason })
+end
+
+function P.CloseRaid(st, raid)
+    local cfg = st.config
+    local inst = raid.instance
+    raid.attendance = raid.attendance or {}
+    raid.awarded = raid.awarded or {}
+
+    -- všetci, ktorých sa raid týka
+    local names = {}
+    for n in pairs(raid.sr or {}) do names[n] = true end
+    for n in pairs(raid.attendance) do names[n] = true end
+    for n, p in pairs(st.players) do
+        if p.bonus and p.bonus[inst] and next(p.bonus[inst]) then names[n] = true end
+    end
+
+    local summary = {}
+    for name in pairs(names) do
+        local p = P.PlayerRec(st, name)
+        p.bonus[inst] = p.bonus[inst] or {}
+        local bonus = p.bonus[inst]
+        local sr = (raid.sr and raid.sr[name]) or {}
+        local hasSR = #sr > 0
+        local status = raid.attendance[name]
+        if not status then status = hasSR and "noshow" or "missed" end
+
+        local srSet = {}
+        for _, id in ipairs(sr) do srSet[id] = true end
+
+        if status == "present" or status == "late" or status == "bench" then
+            p.miss[inst] = 0
+            if hasSR then
+                -- zmena itemu: body za itemy, ktoré už nemá v SR, prepadnú
+                local drop = {}
+                for id in pairs(bonus) do
+                    if not srSet[id] then table.insert(drop, id) end
+                end
+                for _, id in ipairs(drop) do setBonus(st, raid, name, id, nil, "SR changed") end
+
+                for _, id in ipairs(sr) do
+                    if not raid.awarded[name .. ":" .. id] then
+                        local gain = (status == "bench") and cfg.benchBonus or cfg.bonusPerRaid
+                        if status == "late" then gain = gain - cfg.latePenalty end
+                        local new = math.max(0, (bonus[id] or 0) + gain)
+                        setBonus(st, raid, name, id, new, status)
+                    end
+                end
+            end
+        elseif status == "noshow" then
+            p.miss[inst] = (p.miss[inst] or 0) + 1
+            for _, id in ipairs(sr) do
+                if bonus[id] then
+                    setBonus(st, raid, name, id, math.max(0, bonus[id] - cfg.noShowPenalty), "no-show")
+                end
+            end
+        elseif status == "missed" then
+            p.miss[inst] = (p.miss[inst] or 0) + 1
+        end
+        -- "excused": nič
+
+        if (p.miss[inst] or 0) >= cfg.resetAfterMisses and next(bonus) then
+            local all = {}
+            for id in pairs(bonus) do table.insert(all, id) end
+            for _, id in ipairs(all) do setBonus(st, raid, name, id, nil, "reset after absences") end
+        end
+        summary[name] = status
+    end
+
+    raid.status = "closed"
+    raid.closedAt = ns.Now()
+    raid.result = summary
+end
+
+function P.OnAward(st, raid, name, itemID)
+    raid.awarded = raid.awarded or {}
+    raid.awarded[name .. ":" .. itemID] = true
+    local p = st.players[name]
+    if p and p.bonus and p.bonus[raid.instance] and p.bonus[raid.instance][itemID] ~= nil then
+        setBonus(st, raid, name, itemID, nil, "won item")
+    end
+end
+
+function P.Adjust(st, name, inst, itemID, value, by)
+    local p = P.PlayerRec(st, name)
+    p.bonus[inst] = p.bonus[inst] or {}
+    local old = p.bonus[inst][itemID]
+    p.bonus[inst][itemID] = value
+    ns:Log(st, { name = name, inst = inst, item = itemID, old = old, new = value, reason = "manual: " .. (by or "?") })
+end

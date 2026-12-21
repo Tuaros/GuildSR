@@ -1,0 +1,323 @@
+-- GuildSR - loot master nástroje (v štýle Gargul)
+--
+--  * Rozpoznanie lootu: itemy z loot okna bossa (Loot.lua) + správy "X receives loot: [item]"
+--    v chate. Každý drop sa zapíše do zoznamu lootu raidu (záložka Loot) a vie sa, kto ho má.
+--  * Zberač (collector): officer nastaví hráča, ktorý zbiera loot. Hráči s addonom potom pri
+--    group loot rolloch automaticky passnú (od minimálnej kvality), zberač dá need/greed.
+--  * Pridelenie: roll so SR bonusmi, alebo priamo z menu (hráč / disenchant / guild bank).
+--  * Odovzdanie: ak hra dovolí master loot, item sa pošle priamo. Inak cez trade: keď otvoríš
+--    trade s víťazom, addon mu itemy sám vloží do trade okna. Po dokončení tradu = hotovo.
+--  * Alt+klik na item (taška, loot okno, chat link) spustí roll.
+local ADDON, ns = ...
+
+local LM = {}
+ns.LootMaster = LM
+
+local function Quality(id)
+    if C_Item and C_Item.GetItemQualityByID then
+        local q = C_Item.GetItemQualityByID(id)
+        if q then return q end
+    end
+    local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local _, _, q = fn(id)
+    return q
+end
+
+local function FormatToPattern(fmt)
+    local p = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+    p = p:gsub("%%%d%$s", "(.+)"):gsub("%%%d%$d", "(%%d+)")
+    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+    return "^" .. p .. "$"
+end
+
+---------------------------------------------------------------------------
+-- Skupina
+---------------------------------------------------------------------------
+function LM:GroupMembers()
+    local out = {}
+    if not IsInGroup() then
+        table.insert(out, { name = ns.PlayerName(), unit = "player" })
+        return out
+    end
+    local n = GetNumGroupMembers()
+    for i = 1, n do
+        local unit
+        if IsInRaid() then unit = "raid" .. i else unit = (i == n) and "player" or ("party" .. i) end
+        local name = UnitName(unit)
+        if name and not ns.IsSecret(name) then
+            table.insert(out, { name = ns.Short(name), unit = unit })
+        end
+    end
+    return out
+end
+
+function LM:UnitOf(name)
+    for _, m in ipairs(self:GroupMembers()) do
+        if m.name == name then return m.unit end
+    end
+    return nil
+end
+
+-- Otvorený raid pre inštanciu, kde som (bez výpisov do chatu)
+function LM:ActiveRaid()
+    local here = ns.Loot:CurrentInstance()
+    local open = ns:OpenRaids()
+    if here then
+        for i = #open, 1, -1 do
+            if open[i].instance == here then return open[i] end
+        end
+        return nil
+    end
+    ns.UI:EnsureSelectedRaid()
+    local sel = ns:GetRaid(ns.UI.selectedRaid)
+    if sel and sel.status ~= "closed" then return sel end
+    return nil
+end
+
+-- Kto spracúva loot správy z chatu (aby to nerobil každý officer naraz):
+-- zberač, inak raid leader (ak je officer), inak prvý officer v skupine.
+function LM:InCharge(raid)
+    if raid.collector and ns:IsOfficer(raid.collector) then return raid.collector end
+    local first
+    for _, m in ipairs(self:GroupMembers()) do
+        if ns:IsOfficer(m.name) then
+            if UnitIsGroupLeader(m.unit) then return m.name end
+            first = first or m.name
+        end
+    end
+    return first
+end
+
+---------------------------------------------------------------------------
+-- Rozpoznanie lootu z chatu
+---------------------------------------------------------------------------
+local lootPatterns
+local function BuildLootPatterns()
+    lootPatterns = {}
+    local function add(fmt, self)
+        if type(fmt) == "string" then table.insert(lootPatterns, { p = FormatToPattern(fmt), self = self }) end
+    end
+    add(LOOT_ITEM_SELF_MULTIPLE, true)
+    add(LOOT_ITEM_SELF, true)
+    add(LOOT_ITEM_MULTIPLE, false)
+    add(LOOT_ITEM, false)
+end
+
+local function ParseLooter(text)
+    if not lootPatterns then BuildLootPatterns() end
+    for _, lp in ipairs(lootPatterns) do
+        local a = text:match(lp.p)
+        if a then
+            if lp.self then return ns.PlayerName() end
+            return ns.Short(a)
+        end
+    end
+    return nil
+end
+
+ns:On("CHAT_MSG_LOOT", function(text)
+    if type(text) ~= "string" or ns.IsSecret(text) then return end
+    if not IsInGroup() or not ns:IsOfficer() then return end
+    local id = tonumber(text:match("|Hitem:(%d+)"))
+    if not id then return end
+    if (Quality(id) or 0) < ns:S().config.minQuality then return end
+    local raid = LM:ActiveRaid()
+    if not raid then return end
+    if LM:InCharge(raid) ~= ns.PlayerName() then return end
+    local who = ParseLooter(text)
+    if not who then return end
+
+    -- drop z loot okna, ktorý ešte nemá majiteľa
+    for _, d in ipairs(raid.drops or {}) do
+        if d.item == id and not d.holder and d.status ~= "de" and d.status ~= "bank" then
+            ns:DoOp({ op = "dropset", id = raid.id, key = d.key, holder = who })
+            return
+        end
+    end
+    -- nový drop (napr. group loot roll bez otvorenia loot okna officerom)
+    local key = "L:" .. id .. ":" .. who .. ":" .. math.floor(ns.Now() / 30)
+    if not ns.FindDrop(raid, key) then
+        ns:DoOp({ op = "drop", id = raid.id, key = key, item = id, boss = "", holder = who })
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Zberač: auto-pass pre ostatných, need/greed pre zberača
+---------------------------------------------------------------------------
+local collectorRolls = {}
+
+ns:On("START_LOOT_ROLL", function(rollID)
+    if GuildSRDB.ui.autoPass == false then return end
+    local raid = LM:ActiveRaid()
+    if not raid or not raid.collector then return end
+    if raid.collector ~= ns.PlayerName() and not LM:UnitOf(raid.collector) then return end -- zberač nie je v skupine
+    local _, name, _, quality, _, canNeed, canGreed = GetLootRollItemInfo(rollID)
+    if (quality or 0) < ns:S().config.minQuality then return end
+    local link = GetLootRollItemLink and GetLootRollItemLink(rollID) or name
+    if raid.collector == ns.PlayerName() then
+        local rollType = canNeed and 1 or (canGreed and 2 or nil)
+        if rollType then
+            collectorRolls[rollID] = true
+            RollOnLoot(rollID, rollType)
+        end
+    else
+        RollOnLoot(rollID, 0)
+        ns:Print(string.format("Auto-passed %s - %s collects the loot (GuildSR).", tostring(link), raid.collector))
+    end
+end)
+
+ns:On("CONFIRM_LOOT_ROLL", function(rollID, rollType)
+    if collectorRolls[rollID] then
+        collectorRolls[rollID] = nil
+        ConfirmLootRoll(rollID, rollType)
+        StaticPopup_Hide("CONFIRM_LOOT_ROLL")
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Master loot (ak ho hra dovolí)
+---------------------------------------------------------------------------
+function LM:TryMasterLoot(itemID, winner)
+    if not GiveMasterLoot or not GetMasterLootCandidate or not GetNumLootItems then return false end
+    local n = GetNumLootItems()
+    if n == 0 then return false end
+    for slot = 1, n do
+        if ns.ItemIDFromLink(GetLootSlotLink(slot)) == itemID then
+            for i = 1, 40 do
+                local c = GetMasterLootCandidate(slot, i)
+                if c and ns.Short(c) == winner then
+                    GiveMasterLoot(slot, i)
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+---------------------------------------------------------------------------
+-- Trade: vloženie pridelených itemov do trade okna
+---------------------------------------------------------------------------
+local tradeTarget
+local tradeSnapshot = {}
+
+-- Pridelené itemy, ktoré mám ja odovzdať hráčovi
+function LM:PendingFor(name)
+    local me, out = ns.PlayerName(), {}
+    for _, r in ipairs(ns:AllRaids()) do
+        for _, d in ipairs(r.drops or {}) do
+            if d.status == "awarded" and d.winner == name and (d.holder == nil or d.holder == me) then
+                table.insert(out, { raid = r, drop = d })
+            end
+        end
+    end
+    return out
+end
+
+function LM:FindInBags(itemID, used)
+    local lastBag = NUM_BAG_SLOTS or 4
+    for bag = 0, lastBag do
+        local slots = C_Container.GetContainerNumSlots(bag) or 0
+        for slot = 1, slots do
+            if not used[bag .. ":" .. slot] and C_Container.GetContainerItemID(bag, slot) == itemID then
+                return bag, slot
+            end
+        end
+    end
+    return nil
+end
+
+function LM:FillTrade()
+    if not tradeTarget or not (TradeFrame and TradeFrame:IsShown()) then return end
+    if InCombatLockdown() then return end
+    local pending = self:PendingFor(tradeTarget)
+    if #pending == 0 then return end
+    local used, placed, missing = {}, {}, {}
+    local tradeSlot = 1
+    for _, p in ipairs(pending) do
+        local bag, slot = self:FindInBags(p.drop.item, used)
+        if not bag then
+            table.insert(missing, ns.ItemColored(p.drop.item))
+        else
+            while tradeSlot <= 6 and GetTradePlayerItemLink(tradeSlot) do tradeSlot = tradeSlot + 1 end
+            if tradeSlot > 6 then break end
+            ClearCursor()
+            C_Container.PickupContainerItem(bag, slot)
+            ClickTradeButton(tradeSlot)
+            ClearCursor()
+            used[bag .. ":" .. slot] = true
+            table.insert(placed, ns.ItemColored(p.drop.item))
+            tradeSlot = tradeSlot + 1
+        end
+    end
+    if #placed > 0 then
+        ns:Print("Added to trade for " .. tradeTarget .. ": " .. table.concat(placed, ", ") .. ". Check and accept.", "important")
+    end
+    if #missing > 0 then
+        ns:Print("|cffff8040Not in your bags:|r " .. table.concat(missing, ", "), "important")
+    end
+end
+
+local function SnapshotTrade()
+    wipe(tradeSnapshot)
+    for i = 1, 6 do
+        local id = ns.ItemIDFromLink(GetTradePlayerItemLink(i))
+        if id then table.insert(tradeSnapshot, id) end
+    end
+end
+
+ns:On("TRADE_SHOW", function()
+    local name = UnitName("NPC")
+    tradeTarget = (name and not ns.IsSecret(name)) and ns.Short(name) or nil
+    wipe(tradeSnapshot)
+    if tradeTarget and GuildSRDB.ui.autoTrade ~= false then
+        C_Timer.After(0.5, function() LM:FillTrade() end)
+    end
+end)
+ns:On("TRADE_PLAYER_ITEM_CHANGED", SnapshotTrade)
+ns:On("TRADE_ACCEPT_UPDATE", SnapshotTrade)
+
+ns:On("UI_INFO_MESSAGE", function(_, msg)
+    if msg ~= ERR_TRADE_COMPLETE or not tradeTarget then return end
+    local target = tradeTarget
+    local items = {}
+    for _, id in ipairs(tradeSnapshot) do items[#items + 1] = id end
+    tradeTarget = nil
+    if not ns:IsOfficer() then return end
+    for _, id in ipairs(items) do
+        for _, p in ipairs(LM:PendingFor(target)) do
+            if p.drop.item == id then
+                ns:DoOp({ op = "dropset", id = p.raid.id, key = p.drop.key, holder = target, status = "done" })
+                ns:Print(ns.ItemColored(id) .. " handed over to " .. target .. ".", "important")
+                break
+            end
+        end
+    end
+end)
+
+ns:On("TRADE_CLOSED", function()
+    C_Timer.After(1, function() if not (TradeFrame and TradeFrame:IsShown()) then tradeTarget = nil end end)
+end)
+
+function LM:StartTrade(name)
+    local unit = self:UnitOf(name)
+    if not unit then ns:Print(name .. " is not in your group.", "important") return end
+    if not CheckInteractDistance(unit, 2) then
+        ns:Print(name .. " is too far away to trade.", "important")
+        return
+    end
+    InitiateTrade(unit)
+end
+
+---------------------------------------------------------------------------
+-- Alt+klik na item = roll
+---------------------------------------------------------------------------
+if HandleModifiedItemClick then
+    hooksecurefunc("HandleModifiedItemClick", function(link)
+        if GuildSRDB and GuildSRDB.ui.altClickRoll == false then return end
+        if type(link) ~= "string" or not IsAltKeyDown() or IsShiftKeyDown() or IsControlKeyDown() then return end
+        if not ns:IsOfficer() then return end
+        local id = ns.ItemIDFromLink(link)
+        if id then ns.Roll:Start(id, link) end
+    end)
+end

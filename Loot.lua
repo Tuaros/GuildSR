@@ -1,0 +1,143 @@
+-- GuildSR - prístup k loot tabuľkám (zabudované + ručne/automaticky pridané itemy)
+local ADDON, ns = ...
+
+local Loot = {}
+ns.Loot = Loot
+
+function Loot:Instances()
+    return ns.LootData.order
+end
+
+-- Mená itemov z tabuľky (na vyhľadávanie a kým hra item nenačíta)
+Loot.names = {}
+for _, key in ipairs(ns.LootData.order) do
+    for _, boss in ipairs(ns.LootData[key].bosses) do
+        for _, entry in ipairs(boss.items) do
+            if type(entry) == "table" then Loot.names[entry[1]] = entry[2] end
+        end
+    end
+end
+
+-- Najlepšie dostupné meno itemu (z hry, inak z tabuľky)
+function Loot:ItemName(id)
+    local name = GetItemInfo and GetItemInfo(id)
+    if C_Item and C_Item.GetItemInfo then name = C_Item.GetItemInfo(id) end
+    return name or self.names[id]
+end
+
+function Loot:InstanceName(inst)
+    local d = ns.LootData[inst]
+    return d and d.name or tostring(inst)
+end
+
+-- Vráti zoznam { id = itemID, boss = "meno" } pre inštanciu
+-- Inštancia, v ktorej hráč práve je (podľa názvu z GetInstanceInfo)
+function Loot:CurrentInstance()
+    local name, instType = GetInstanceInfo()
+    if (instType ~= "raid" and instType ~= "party") or not name or ns.IsSecret(name) then return nil end
+    for _, key in ipairs(ns.LootData.order) do
+        local d = ns.LootData[key]
+        if d.name == name then return key end
+        for _, alias in ipairs(d.aliases or {}) do
+            if alias == name then return key end
+        end
+    end
+    return nil
+end
+
+function Loot:GetItems(inst)
+    local out, seen = {}, {}
+    local d = ns.LootData[inst]
+    if d then
+        for _, boss in ipairs(d.bosses) do
+            for _, entry in ipairs(boss.items) do
+                local id = type(entry) == "table" and entry[1] or entry
+                if not seen[id] then
+                    seen[id] = true
+                    table.insert(out, { id = id, boss = boss.name })
+                end
+            end
+        end
+    end
+    local custom = ns:S().customItems[inst]
+    if custom then
+        local extra = {}
+        for id, boss in pairs(custom) do
+            if not seen[id] then
+                seen[id] = true
+                table.insert(extra, { id = id, boss = boss ~= "" and boss or "Other" })
+            end
+        end
+        table.sort(extra, function(a, b)
+            if a.boss ~= b.boss then return a.boss < b.boss end
+            return a.id < b.id
+        end)
+        for _, e in ipairs(extra) do table.insert(out, e) end
+    end
+    return out
+end
+
+function Loot:IsInInstance(inst, id)
+    for _, e in ipairs(self:GetItems(inst)) do
+        if e.id == id then return true end
+    end
+    return false
+end
+
+function Loot:BossOf(inst, id)
+    for _, e in ipairs(self:GetItems(inst)) do
+        if e.id == id then return e.boss end
+    end
+    return nil
+end
+
+---------------------------------------------------------------------------
+-- Loot okno: officer vidí itemy a môže spustiť roll; addon sa nové itemy naučí
+---------------------------------------------------------------------------
+function Loot:ScanLootWindow()
+    local items = {}
+    local n = GetNumLootItems and GetNumLootItems() or 0
+    local minQ = ns:S().config.minQuality
+    local seen = {}
+    for slot = 1, n do
+        local link = GetLootSlotLink(slot)
+        if link and not ns.IsSecret(link) then
+            local _, _, _, quality = GetLootSlotInfo(slot)
+            local id = ns.ItemIDFromLink(link)
+            if id and (quality or 0) >= minQ then
+                -- kľúč dropu: zdroj lootu (GUID bossa) + item + poradie rovnakého itemu
+                seen[id] = (seen[id] or 0) + 1
+                local src = GetLootSourceInfo and GetLootSourceInfo(slot)
+                if not src or ns.IsSecret(src) then src = "?" .. math.floor(ns.Now() / 600) end
+                table.insert(items, { id = id, link = link, slot = slot, key = src .. ":" .. id .. ":" .. seen[id] })
+            end
+        end
+    end
+    return items
+end
+
+ns:On("LOOT_OPENED", function()
+    if not ns:IsOfficer() then return end
+    local raid = ns.UI:RaidForLoot()
+    if not raid or raid.status == "closed" then return end
+    local items = Loot:ScanLootWindow()
+    if #items == 0 then return end
+
+    -- naučiť sa nové itemy do loot tabuľky inštancie
+    local boss = UnitExists("target") and UnitName("target") or ""
+    if ns.IsSecret(boss) then boss = "" end
+    for _, it in ipairs(items) do
+        if not Loot:IsInInstance(raid.instance, it.id) then
+            ns:DoOp({ op = "additem", inst = raid.instance, item = it.id, boss = boss })
+        end
+        -- zapísať drop do zoznamu lootu raidu
+        if not ns.FindDrop(raid, it.key) then
+            ns:DoOp({ op = "drop", id = raid.id, key = it.key, item = it.id, boss = boss })
+        end
+    end
+    ns.UI:ShowLootPanel(items)
+end)
+
+ns:On("LOOT_CLOSED", function()
+    ns.UI:HideLootPanel()
+end)

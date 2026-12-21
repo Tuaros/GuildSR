@@ -1,0 +1,542 @@
+-- GuildSR - jadro: databáza, udalosti, oprávnenia, pomocné funkcie
+local ADDON, ns = ...
+_G.GuildSR = ns
+
+ns.VERSION = "0.2.3"
+ns.PROTOCOL = 2
+
+-- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
+ns.DEFAULT_CONFIG = {
+    srPerRaid        = 2,    -- počet SR na raid (dá sa prepísať pri vytváraní raidu)
+    bonusPerRaid     = 100,  -- + body za každý ďalší raid s rovnakým SR
+    benchBonus       = 100,  -- bench (online, načas) a mal SR
+    latePenalty      = 50,   -- prišiel neskoro
+    noShowPenalty    = 100,  -- prihlásený (mal SR) a neprišiel bez ospravedlnenia
+    resetAfterMisses = 2,    -- po koľkých absenciách po sebe (bez ospravedlnenia) sa body zmažú
+    officerMaxRank   = 1,    -- guild rank index: 0 = GM, 1 = officer, ... (<= tejto hodnoty = officer)
+    rollTime         = 20,   -- sekundy na roll
+    minQuality       = 4,    -- od akej kvality ukazovať itemy v loot okne (4 = epic)
+}
+
+ns.ATT_ORDER = { "present", "late", "bench", "excused", "noshow" }
+ns.ATT_LABEL = {
+    present = "|cff40ff40Present|r",
+    late    = "|cffffd100Late|r",
+    bench   = "|cff66ccffBench|r",
+    excused = "|cffaaaaaaExcused|r",
+    noshow  = "|cffff4040No-show|r",
+}
+
+---------------------------------------------------------------------------
+-- Pomocné funkcie
+---------------------------------------------------------------------------
+-- Správy addonu idú do záložky Log (nie do chatu).
+-- level "important" = navyše krátko na obrazovke (hore v strede), nie v chate.
+-- /gsr chat zapne aj výpis do chatu.
+function ns:Print(msg, level)
+    msg = tostring(msg)
+    if not GuildSRDB or not GuildSRDB.ui then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99GuildSR|r: " .. msg)
+        return
+    end
+    GuildSRDB.msgLog = GuildSRDB.msgLog or {}
+    table.insert(GuildSRDB.msgLog, { t = time(), m = msg, l = level })
+    while #GuildSRDB.msgLog > 300 do table.remove(GuildSRDB.msgLog, 1) end
+    if GuildSRDB.ui.chatOutput then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99GuildSR|r: " .. msg)
+    elseif level == "important" and UIErrorsFrame then
+        UIErrorsFrame:AddMessage("|cff33ff99GuildSR:|r " .. msg, 1, 0.82, 0)
+    end
+    ns.unreadLog = (ns.unreadLog or 0) + 1
+    ns:Fire("GSR_LOG")
+end
+
+-- Priamy výpis do chatu (odpovede na /gsr príkazy)
+function ns:Chat(msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99GuildSR|r: " .. tostring(msg))
+end
+
+-- Mená vo Forever: hra raz vráti iba krstné meno ("Tuaros", napr. UnitName),
+-- inokedy celé meno s priezviskom ("Tuaros Whychuck", raid/guild roster, roll správy).
+-- ns.Short() vráti vždy jeden tvar: celé meno, ak ho poznáme z guild alebo raid rosteru.
+local function StripRealm(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    if issecretvalue and issecretvalue(name) then return nil end
+    return name:match("^([^%-]+)") or name
+end
+ns.StripRealm = StripRealm
+ns.alias = {}   -- krstné meno (malými) -> celé meno
+
+function ns.Short(name)
+    local n = StripRealm(name)
+    if not n then return nil end
+    if not n:find(" ") then
+        local full = ns.alias[n:lower()]
+        if full then return full end
+    end
+    return n
+end
+
+-- Rovnaká postava? (Forever: mená môžu prísť s priezviskom alebo realmom, bez ohľadu na veľkosť písmen)
+function ns.SameName(a, b)
+    if not a or not b then return false end
+    a, b = ns.Short(a):lower(), ns.Short(b):lower()
+    if a == b then return true end
+    local fa, fb = a:match("^(%S+)"), b:match("^(%S+)")
+    return fa ~= nil and fa == fb and (not a:find(" ") or not b:find(" "))
+end
+
+-- Porovnanie verzií "0.2.3" < "0.2.10"
+function ns.VersionLess(a, b)
+    local function parts(v)
+        local t = {}
+        for n in tostring(v or ""):gmatch("%d+") do t[#t + 1] = tonumber(n) end
+        return t
+    end
+    local pa, pb = parts(a), parts(b)
+    for i = 1, math.max(#pa, #pb) do
+        local x, y = pa[i] or 0, pb[i] or 0
+        if x ~= y then return x < y end
+    end
+    return false
+end
+
+function ns.PlayerName()
+    return ns.myName or ns.Short(UnitName("player"))
+end
+
+function ns.Now()
+    return (GetServerTime and GetServerTime()) or time()
+end
+
+function ns.DeepCopy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, val in pairs(v) do t[k] = ns.DeepCopy(val) end
+    return t
+end
+
+local function FillDefaults(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" then
+            if type(dst[k]) ~= "table" then dst[k] = {} end
+            FillDefaults(dst[k], v)
+        elseif dst[k] == nil then
+            dst[k] = v
+        end
+    end
+end
+
+function ns.IsSecret(v)
+    return issecretvalue and issecretvalue(v) or false
+end
+
+-- Item info (asynchrónne načítanie)
+local GetItemInfoFn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+
+function ns.ItemInfo(id)
+    local name, link, quality = GetItemInfoFn(id)
+    if not name then
+        if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+        local fallback = ns.Loot and ns.Loot.names[id]
+        return fallback or ("Item #" .. tostring(id)), nil, 4
+    end
+    return name, link, quality
+end
+
+function ns.ItemIcon(id)
+    if C_Item and C_Item.GetItemIconByID then
+        return C_Item.GetItemIconByID(id) or 134400
+    end
+    return select(5, GetItemInfoInstant(id)) or 134400
+end
+
+function ns.ItemColored(id)
+    local name, _, q = ns.ItemInfo(id)
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q or 1]
+    local hex = (c and c.hex) or "|cffffffff"
+    return hex .. name .. "|r"
+end
+
+function ns.ItemIDFromLink(text)
+    if type(text) ~= "string" then return nil end
+    local id = text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$")
+    return id and tonumber(id) or nil
+end
+
+---------------------------------------------------------------------------
+-- Udalosti a interné callbacky
+---------------------------------------------------------------------------
+local frame = CreateFrame("Frame")
+ns.frame = frame
+local handlers = {}
+
+function ns:On(event, fn)
+    if not handlers[event] then
+        handlers[event] = {}
+        if not event:match("^GSR_") then frame:RegisterEvent(event) end
+    end
+    table.insert(handlers[event], fn)
+end
+
+function ns:Fire(event, ...)
+    local list = handlers[event]
+    if not list then return end
+    for _, fn in ipairs(list) do
+        local ok, err = pcall(fn, ...)
+        if not ok then geterrorhandler()(err) end
+    end
+end
+
+frame:SetScript("OnEvent", function(_, event, ...)
+    ns:Fire(event, ...)
+end)
+
+---------------------------------------------------------------------------
+-- Databáza (SavedVariables: GuildSRDB)
+---------------------------------------------------------------------------
+function ns:NewState()
+    return {
+        rev = 0, updatedAt = 0, updatedBy = "",
+        config = ns.DeepCopy(ns.DEFAULT_CONFIG),
+        players = {},       -- [meno] = { bonus = { [inst] = { [itemID] = body } }, miss = { [inst] = n } }
+        raids = {},         -- [raidId] = raid
+        raidOrder = {},     -- poradie raidov
+        customItems = {},   -- [inst] = { [itemID] = "boss" }
+        log = {},           -- história zmien bodov
+    }
+end
+
+function ns:GuildKey()
+    if IsInGuild() then
+        local g = GetGuildInfo("player")
+        if g and g ~= "" then return g end
+    end
+    return "_no_guild"
+end
+
+function ns:S()
+    local key = self:GuildKey()
+    local st = GuildSRDB.guilds[key]
+    if not st then
+        st = self:NewState()
+        GuildSRDB.guilds[key] = st
+    end
+    FillDefaults(st, { players = {}, raids = {}, raidOrder = {}, customItems = {}, log = {} })
+    st.config = st.config or {}
+    FillDefaults(st.config, ns.DEFAULT_CONFIG)
+    return st
+end
+
+function ns:ReplaceState(newState)
+    GuildSRDB.guilds[self:GuildKey()] = newState
+    self:S()
+end
+
+function ns:CharDB()
+    local key = (UnitGUID("player") or "?") .. "@" .. self:GuildKey()
+    if not GuildSRDB.chars[key] then
+        local old = (StripRealm(UnitName("player")) or "?") .. "@" .. self:GuildKey()
+        GuildSRDB.chars[key] = GuildSRDB.chars[old] or { pendingSR = {} }
+    end
+    GuildSRDB.chars[key].pendingSR = GuildSRDB.chars[key].pendingSR or {}
+    return GuildSRDB.chars[key]
+end
+
+function ns:Log(st, entry)
+    entry.t = ns.Now()
+    table.insert(st.log, entry)
+    while #st.log > 1000 do table.remove(st.log, 1) end
+end
+
+---------------------------------------------------------------------------
+-- Guild roster a oprávnenia
+---------------------------------------------------------------------------
+ns.roster = {}
+
+-- Mapa krstné meno -> celé meno z guild a raid rosteru
+function ns:RebuildAliases()
+    local map, amb = {}, {}
+    local myGUID = UnitGUID("player")
+    local function add(full)
+        full = StripRealm(full)
+        if not full or not full:find(" ") then return end
+        local first = full:match("^(%S+)"):lower()
+        if map[first] and map[first] ~= full then amb[first] = true else map[first] = full end
+    end
+    local n = GetNumGuildMembers() or 0
+    for i = 1, n do
+        local name = GetGuildRosterInfo(i)
+        add(name)
+        local guid = select(17, GetGuildRosterInfo(i))
+        if guid and myGUID and guid == myGUID then ns.myName = StripRealm(name) end
+    end
+    if IsInGroup() then
+        for i = 1, GetNumGroupMembers() do
+            local name = GetRaidRosterInfo(i)
+            add(name)
+            local unit = IsInRaid() and ("raid" .. i) or nil
+            if unit and UnitIsUnit(unit, "player") and StripRealm(name) then ns.myName = StripRealm(name) end
+        end
+    end
+    for k in pairs(amb) do map[k] = nil end
+    local changed = false
+    for k, v in pairs(map) do if ns.alias[k] ~= v then changed = true end end
+    ns.alias = map
+    if not ns.myName then
+        local me = ns.Short(UnitName("player"))
+        if me and me:find(" ") then ns.myName = me end
+    end
+    return changed
+end
+
+function ns:RefreshRoster()
+    local changed = self:RebuildAliases()
+    wipe(self.roster)
+    local n = GetNumGuildMembers() or 0
+    for i = 1, n do
+        local name, rankName, rankIndex, _, _, _, _, _, online, _, class = GetGuildRosterInfo(i)
+        local short = ns.Short(name)
+        if short then
+            self.roster[short] = { rankIndex = rankIndex, rank = rankName, online = online, class = class }
+        end
+    end
+    if changed then self:MigrateNames() end
+    self:Fire("GSR_ROSTER")
+end
+
+-- Zlúči záznamy uložené pod krstným menom do celého mena (napr. "Tuaros" -> "Tuaros Whychuck")
+function ns:MigrateNames()
+    local st = self:S()
+    local C = ns.Short
+    local function rekey(t, merge)
+        if type(t) ~= "table" then return end
+        local moves = {}
+        for k in pairs(t) do
+            if type(k) == "string" then
+                local c = C(k)
+                if c and c ~= k then moves[k] = c end
+            end
+        end
+        for old, new in pairs(moves) do
+            if t[new] == nil then t[new] = t[old] elseif merge then merge(t[new], t[old]) end
+            t[old] = nil
+        end
+    end
+    local function mergePlayer(dst, src)
+        dst.bonus = dst.bonus or {}
+        for inst, items in pairs(src.bonus or {}) do
+            dst.bonus[inst] = dst.bonus[inst] or {}
+            for id, pts in pairs(items) do
+                dst.bonus[inst][id] = math.max(dst.bonus[inst][id] or 0, pts)
+            end
+        end
+        dst.miss = dst.miss or {}
+        for inst, m in pairs(src.miss or {}) do
+            dst.miss[inst] = math.min(dst.miss[inst] or m, m)
+        end
+    end
+    rekey(st.players, mergePlayer)
+    for _, r in pairs(st.raids) do
+        rekey(r.sr)
+        rekey(r.attendance)
+        rekey(r.srBy)
+        rekey(r.result)
+        if r.awarded then
+            local new = {}
+            for k, v in pairs(r.awarded) do
+                local name, id = k:match("^(.*):(%d+)$")
+                if name then new[(C(name) or name) .. ":" .. id] = v else new[k] = v end
+            end
+            r.awarded = new
+        end
+        for _, a in ipairs(r.awards or {}) do a.name = C(a.name) or a.name end
+        -- zdvojené pridelenia (rovnaký hráč + item do 2 minút) odstrániť
+        if r.awards and #r.awards > 1 then
+            local kept = {}
+            for _, a in ipairs(r.awards) do
+                local prev = kept[#kept]
+                if not (prev and prev.name == a.name and prev.item == a.item and math.abs((a.t or 0) - (prev.t or 0)) < 120) then
+                    table.insert(kept, a)
+                end
+            end
+            r.awards = kept
+        end
+        for _, d in ipairs(r.drops or {}) do
+            d.winner = d.winner and (C(d.winner) or d.winner)
+            d.holder = d.holder and (C(d.holder) or d.holder)
+        end
+        r.collector = r.collector and (C(r.collector) or r.collector)
+    end
+    for _, e in ipairs(st.log or {}) do e.name = e.name and (C(e.name) or e.name) end
+    self:Fire("GSR_STATE_CHANGED")
+end
+
+function ns:RankIndex(name)
+    name = ns.Short(name)
+    local r = self.roster[name]
+    if r then return r.rankIndex end
+    if name == ns.PlayerName() and IsInGuild() then
+        local _, _, ri = GetGuildInfo("player")
+        return ri
+    end
+    return nil
+end
+
+function ns:IsOfficer(name)
+    local ri = self:RankIndex(name or ns.PlayerName())
+    return ri ~= nil and ri <= self:S().config.officerMaxRank
+end
+
+function ns:IsGM(name)
+    return self:RankIndex(name or ns.PlayerName()) == 0
+end
+
+function ns:ClassColorName(name)
+    local r = self.roster[name]
+    local c = r and r.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[r.class]
+    if c and c.colorStr then
+        return "|c" .. c.colorStr .. name .. "|r"
+    end
+    return name
+end
+
+---------------------------------------------------------------------------
+-- Raidy - pomocné dotazy
+---------------------------------------------------------------------------
+function ns:GetRaid(id)
+    return id and self:S().raids[id] or nil
+end
+
+function ns:OpenRaids()
+    local st, out = self:S(), {}
+    for _, id in ipairs(st.raidOrder) do
+        local r = st.raids[id]
+        if r and r.status ~= "closed" then table.insert(out, r) end
+    end
+    return out
+end
+
+function ns:AllRaids()
+    local st, out = self:S(), {}
+    for i = #st.raidOrder, 1, -1 do
+        local r = st.raids[st.raidOrder[i]]
+        if r then table.insert(out, r) end
+    end
+    return out
+end
+
+function ns:RaidLabel(r)
+    if not r then return "-" end
+    local inst = ns.Loot:InstanceName(r.instance)
+    local st = r.status == "open" and "|cff40ff40open|r"
+        or r.status == "locked" and "|cffffd100locked|r"
+        or "|cff888888closed|r"
+    return string.format("%s %s (%s)", inst, date("%d.%m.", r.created or 0), st)
+end
+
+---------------------------------------------------------------------------
+-- Štart
+---------------------------------------------------------------------------
+ns:On("ADDON_LOADED", function(name)
+    if name ~= ADDON then return end
+    GuildSRDB = GuildSRDB or {}
+    GuildSRDB.guilds = GuildSRDB.guilds or {}
+    GuildSRDB.chars = GuildSRDB.chars or {}
+    GuildSRDB.ui = GuildSRDB.ui or {}
+end)
+
+ns:On("PLAYER_LOGIN", function()
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+    ns:Fire("GSR_READY")
+end)
+
+local rosterPending = false
+ns:On("GUILD_ROSTER_UPDATE", function()
+    if rosterPending then return end
+    rosterPending = true
+    C_Timer.After(1, function()
+        rosterPending = false
+        ns:RefreshRoster()
+    end)
+end)
+
+local groupPending = false
+ns:On("GROUP_ROSTER_UPDATE", function()
+    if groupPending then return end
+    groupPending = true
+    C_Timer.After(1, function()
+        groupPending = false
+        if ns:RebuildAliases() then ns:MigrateNames() end
+    end)
+end)
+
+ns:On("PLAYER_GUILD_UPDATE", function()
+    ns:Fire("GSR_STATE_CHANGED")
+end)
+
+---------------------------------------------------------------------------
+-- Slash príkazy
+---------------------------------------------------------------------------
+SLASH_GUILDSR1 = "/gsr"
+SLASH_GUILDSR2 = "/guildsr"
+SlashCmdList.GUILDSR = function(msg)
+    msg = msg or ""
+    local cmd, rest = msg:match("^(%S*)%s*(.-)$")
+    cmd = (cmd or ""):lower()
+    if cmd == "" then
+        ns.UI:Toggle()
+    elseif cmd == "roll" then
+        local id = ns.ItemIDFromLink(rest)
+        if not id then ns:Chat("Usage: /gsr roll [shift-click an item]") return end
+        ns.Roll:Start(id, rest:match("|H.-|h.-|h") and rest or nil)
+    elseif cmd == "sync" then
+        ns.Comm:BroadcastFull(true)
+    elseif cmd == "export" then
+        ns.UI:ShowExport()
+    elseif cmd == "minimap" then
+        ns.Minimap:Toggle()
+    elseif cmd == "notify" then
+        GuildSRDB.ui.notifySR = (GuildSRDB.ui.notifySR == false)
+        ns:Chat("SR notifications for officers: " .. (GuildSRDB.ui.notifySR and "ON" or "OFF"))
+    elseif cmd == "announce" then
+        if not ns:IsOfficer() then ns:Chat("Officers only.") return end
+        ns.UI:EnsureSelectedRaid()
+        ns.Whisper:Announce(ns:GetRaid(ns.UI.selectedRaid))
+    elseif cmd == "autotrade" then
+        GuildSRDB.ui.autoTrade = (GuildSRDB.ui.autoTrade == false)
+        ns:Chat("Auto-fill trade window: " .. (GuildSRDB.ui.autoTrade and "ON" or "OFF"))
+    elseif cmd == "autopass" then
+        GuildSRDB.ui.autoPass = (GuildSRDB.ui.autoPass == false)
+        ns:Chat("Auto-pass when a collector is set: " .. (GuildSRDB.ui.autoPass and "ON" or "OFF"))
+    elseif cmd == "altclick" then
+        GuildSRDB.ui.altClickRoll = (GuildSRDB.ui.altClickRoll == false)
+        ns:Chat("Alt+click to roll: " .. (GuildSRDB.ui.altClickRoll and "ON" or "OFF"))
+    elseif cmd == "whisper" then
+        GuildSRDB.ui.whisperSR = (GuildSRDB.ui.whisperSR == false)
+        ns:Chat("SR by whisper (!sr): " .. (GuildSRDB.ui.whisperSR and "ON" or "OFF"))
+    elseif cmd == "hidewhispers" then
+        GuildSRDB.ui.hideWhispers = not GuildSRDB.ui.hideWhispers
+        ns:Chat("Hide !sr whispers and replies in chat: " .. (GuildSRDB.ui.hideWhispers and "ON" or "OFF"))
+    elseif cmd == "chat" then
+        GuildSRDB.ui.chatOutput = not GuildSRDB.ui.chatOutput
+        ns:Chat("Addon messages in chat: " .. (GuildSRDB.ui.chatOutput and "ON" or "OFF (see the Log tab)"))
+    elseif cmd == "log" then
+        ns.UI:Create()
+        ns.UI.page = "log"
+        if not ns.UI.frame:IsShown() then ns.UI.frame:Show() end
+        ns.UI:Refresh()
+    elseif cmd == "comm" then
+        GuildSRDB.ui.debugComm = not GuildSRDB.ui.debugComm
+        ns:Chat("Addon message debug: " .. (GuildSRDB.ui.debugComm and "ON - every received GuildSR message is printed" or "OFF"))
+    elseif cmd == "requestsr" then
+        ns.Comm:RequestSR()
+    elseif cmd == "versions" then
+        ns.Comm:PrintVersions()
+    elseif cmd == "debug" then
+        local st = ns:S()
+        ns:Chat(string.format("guild=%s rev=%d officer=%s raids=%d", ns:GuildKey(), st.rev, tostring(ns:IsOfficer()), #st.raidOrder))
+    else
+        ns:Chat("Commands: /gsr (window), /gsr roll [item], /gsr sync, /gsr export, /gsr announce, /gsr autotrade, /gsr autopass, /gsr altclick, /gsr minimap, /gsr notify, /gsr whisper, /gsr hidewhispers, /gsr requestsr, /gsr versions, /gsr comm, /gsr chat, /gsr log, /gsr debug")
+    end
+end

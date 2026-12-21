@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: |cff33ff99GuildSR|r - Soft Reserve & points
+## Notes: Guild loot system: soft reserve (SR) with stacking roll bonus for raid attendance.
+## Author: Adam & guild
+## Version: 0.2.3
+## SavedVariables: GuildSRDB
+## IconTexture: Interface\Icons\INV_Misc_Bag_10
+## AddonCompartmentFunc: GuildSR_OnAddonCompartmentClick
+
+Core.lua
+Serialize.lua
+Data\LootTables.lua
+Loot.lua
+Points.lua
+Ops.lua
+Comm.lua
+Roll.lua
+Whisper.lua
+LootMaster.lua
+UI.lua
+Minimap.lua

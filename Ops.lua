@@ -1,0 +1,266 @@
+-- GuildSR - operácie nad dátami
+-- Každá zmena je "operácia". Aplikuje sa lokálne a pošle sa celej guilde, kde ju
+-- každý addon overí (oprávnenie, pravidlá) a aplikuje rovnako.
+local ADDON, ns = ...
+
+local Ops = {}
+ns.Ops = Ops
+
+local OFFICER_ONLY = {
+    create = true, delete = true, status = true, attend = true, attendBulk = true,
+    close = true, award = true, config = true, additem = true, adjust = true,
+    drop = true, dropset = true, dropdel = true, collector = true,
+}
+
+local VALID_DROP = { pending = true, awarded = true, done = true, de = true, bank = true }
+
+-- Drop = item, ktorý padol v raide (z loot okna alebo z loot správy v chate)
+function ns.FindDrop(r, key)
+    for _, d in ipairs(r and r.drops or {}) do
+        if d.key == key then return d end
+    end
+    return nil
+end
+
+local VALID_ATT = { present = true, late = true, bench = true, excused = true, noshow = true }
+local MAX_RAIDS = 40
+
+function ns:ApplyOp(op, sender)
+    if type(op) ~= "table" or type(op.op) ~= "string" then return false, "bad message" end
+    local handler = Ops[op.op]
+    if not handler then return false, "unknown operation " .. tostring(op.op) end
+    sender = ns.Short(sender)
+    if OFFICER_ONLY[op.op] and not self:IsOfficer(sender) then
+        return false, "no permission (officer rank required)"
+    end
+    local st = self:S()
+    local ok, err = handler(st, op, sender)
+    if ok then
+        st.rev = st.rev + 1
+        st.updatedAt = ns.Now()
+        st.updatedBy = sender or "?"
+        self:Fire("GSR_STATE_CHANGED", op)
+    end
+    return ok, err
+end
+
+-- Lokálna akcia hráča: aplikuj a pošli ostatným
+function ns:DoOp(op)
+    local ok, err = self:ApplyOp(op, ns.PlayerName())
+    if ok then
+        ns.Comm:Send("OP", op)
+    else
+        self:Print("|cffff4040" .. tostring(err or "error") .. "|r", "important")
+    end
+    return ok, err
+end
+
+---------------------------------------------------------------------------
+
+function Ops.create(st, op, sender)
+    if type(op.id) ~= "string" or st.raids[op.id] then return false, "raid already exists" end
+    if not ns.LootData[op.inst] then return false, "unknown instance" end
+    local count = tonumber(op.srCount) or st.config.srPerRaid
+    st.raids[op.id] = {
+        id = op.id, instance = op.inst, srCount = count,
+        status = "open", created = op.created or ns.Now(), createdBy = sender,
+        sr = {}, attendance = {}, awards = {}, awarded = {},
+    }
+    table.insert(st.raidOrder, op.id)
+    -- staré uzavreté raidy prečistiť
+    while #st.raidOrder > MAX_RAIDS do
+        local oldest = st.raidOrder[1]
+        local r = st.raids[oldest]
+        if r and r.status ~= "closed" then break end
+        table.remove(st.raidOrder, 1)
+        st.raids[oldest] = nil
+    end
+    return true
+end
+
+function Ops.delete(st, op)
+    if not st.raids[op.id] then return false, "raid does not exist" end
+    st.raids[op.id] = nil
+    for i = #st.raidOrder, 1, -1 do
+        if st.raidOrder[i] == op.id then table.remove(st.raidOrder, i) end
+    end
+    return true
+end
+
+function Ops.status(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    if r.status == "closed" then return false, "raid is closed" end
+    if op.status ~= "open" and op.status ~= "locked" then return false, "bad status" end
+    r.status = op.status
+    return true
+end
+
+function Ops.sr(st, op, sender)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    local name = ns.Short(op.name) or sender
+    local officer = ns:IsOfficer(sender)
+    if name ~= sender and not officer and not ns.SameName(name, sender) then
+        return false, "you can only change your own SR (" .. tostring(name) .. " vs " .. tostring(sender) .. ")"
+    end
+    if r.status == "closed" then return false, "raid is closed" end
+    if r.status == "locked" and not officer then return false, "SRs are locked" end
+    if type(op.items) ~= "table" then return false, "bad list" end
+    if #op.items > r.srCount then return false, "maximum " .. r.srCount .. " SR" end
+    local seen, clean = {}, {}
+    for _, id in ipairs(op.items) do
+        id = tonumber(id)
+        if not id then return false, "bad item ID" end
+        if seen[id] then return false, "you can SR an item only once" end
+        if not ns.Loot:IsInInstance(r.instance, id) then return false, "item does not belong to this instance" end
+        seen[id] = true
+        table.insert(clean, id)
+    end
+    r.sr[name] = (#clean > 0) and clean or nil
+    r.srBy = r.srBy or {}
+    r.srBy[name] = sender
+    -- officer zmenil moje SR -> moje staré "neodoslané" SR už neposielať znova
+    if name == ns.PlayerName() and sender ~= name then
+        ns:CharDB().pendingSR[op.id] = nil
+    end
+    return true
+end
+
+function Ops.attend(st, op)
+    local r = st.raids[op.id]
+    if not r or r.status == "closed" then return false, "raid does not exist or is closed" end
+    local name = ns.Short(op.name)
+    if not name then return false, "missing name" end
+    if op.status ~= nil and not VALID_ATT[op.status] then return false, "bad status" end
+    r.attendance[name] = op.status
+    return true
+end
+
+function Ops.attendBulk(st, op)
+    local r = st.raids[op.id]
+    if not r or r.status == "closed" then return false, "raid does not exist or is closed" end
+    if type(op.map) ~= "table" then return false, "bad data" end
+    for name, status in pairs(op.map) do
+        if VALID_ATT[status] then r.attendance[ns.Short(name)] = status end
+    end
+    return true
+end
+
+function Ops.close(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    if r.status == "closed" then return false, "raid is already closed" end
+    ns.Points.CloseRaid(st, r)
+    return true
+end
+
+function Ops.award(st, op, sender)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    local name, item = ns.Short(op.name), tonumber(op.item)
+    if not name or not item then return false, "missing name or item" end
+    -- ochrana pred dvojitým pridelením (dvojklik, opakované kliknutie)
+    local d0 = op.key and ns.FindDrop(r, op.key)
+    if d0 and d0.winner == name and d0.status ~= "pending" then return false, "already awarded to " .. name end
+    local last = r.awards[#r.awards]
+    if last and last.name == name and last.item == item and (ns.Now() - (last.t or 0)) < 120 then
+        return false, "already awarded to " .. name
+    end
+    table.insert(r.awards, {
+        name = name, item = item, roll = op.roll, bonus = op.bonus,
+        sr = op.sr and true or false, t = ns.Now(), by = sender,
+    })
+    ns.Points.OnAward(st, r, name, item)
+    -- prepojiť s dropom (ak existuje)
+    local d = op.key and ns.FindDrop(r, op.key)
+    if not d then
+        for _, x in ipairs(r.drops or {}) do
+            if x.item == item and x.status == "pending" then d = x break end
+        end
+    end
+    if d then
+        d.winner = name
+        d.status = (d.holder == name) and "done" or "awarded"
+    end
+    return true
+end
+
+function Ops.drop(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    local item = tonumber(op.item)
+    if type(op.key) ~= "string" or not item then return false, "bad drop" end
+    r.drops = r.drops or {}
+    if ns.FindDrop(r, op.key) then return false, "drop already listed" end
+    table.insert(r.drops, {
+        key = op.key, item = item, boss = type(op.boss) == "string" and op.boss or "",
+        t = tonumber(op.t) or ns.Now(), status = "pending", holder = ns.Short(op.holder),
+    })
+    while #r.drops > 200 do table.remove(r.drops, 1) end
+    return true
+end
+
+function Ops.dropset(st, op)
+    local r = st.raids[op.id]
+    local d = r and ns.FindDrop(r, op.key)
+    if not d then return false, "drop not found" end
+    if op.holder then d.holder = (op.holder ~= "") and ns.Short(op.holder) or nil end
+    if op.winner then d.winner = (op.winner ~= "") and ns.Short(op.winner) or nil end
+    if op.status then
+        if not VALID_DROP[op.status] then return false, "bad drop status" end
+        d.status = op.status
+    end
+    if d.status == "awarded" and d.winner and d.holder == d.winner then d.status = "done" end
+    return true
+end
+
+function Ops.dropdel(st, op)
+    local r = st.raids[op.id]
+    if not r or not r.drops then return false, "raid does not exist" end
+    for i = #r.drops, 1, -1 do
+        if r.drops[i].key == op.key then table.remove(r.drops, i) return true end
+    end
+    return false, "drop not found"
+end
+
+function Ops.collector(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    r.collector = ns.Short(op.name)
+    return true
+end
+
+local CONFIG_KEYS = {
+    srPerRaid = { 1, 10 }, bonusPerRaid = { 0, 1000 }, benchBonus = { 0, 1000 },
+    latePenalty = { 0, 1000 }, noShowPenalty = { 0, 1000 }, resetAfterMisses = { 1, 20 },
+    officerMaxRank = { 0, 9 }, rollTime = { 5, 120 }, minQuality = { 0, 5 },
+}
+
+function Ops.config(st, op, sender)
+    local range = CONFIG_KEYS[op.key]
+    local v = tonumber(op.value)
+    if not range or not v then return false, "bad setting" end
+    if op.key == "officerMaxRank" and not ns:IsGM(sender) then return false, "only the GM can change the officer rank" end
+    v = math.floor(v)
+    if v < range[1] or v > range[2] then return false, string.format("value must be %d-%d", range[1], range[2]) end
+    st.config[op.key] = v
+    return true
+end
+
+function Ops.additem(st, op)
+    local id = tonumber(op.item)
+    if not id or not ns.LootData[op.inst] then return false, "bad item or instance" end
+    st.customItems[op.inst] = st.customItems[op.inst] or {}
+    st.customItems[op.inst][id] = type(op.boss) == "string" and op.boss or ""
+    return true
+end
+
+function Ops.adjust(st, op, sender)
+    local id, name = tonumber(op.item), ns.Short(op.name)
+    if not id or not name or not ns.LootData[op.inst] then return false, "bad data" end
+    local v = tonumber(op.value)
+    if v then v = math.max(0, math.floor(v)) end
+    ns.Points.Adjust(st, name, op.inst, id, v, sender)
+    return true
+end
