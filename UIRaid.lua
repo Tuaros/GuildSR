@@ -269,7 +269,7 @@ function UI:RefreshRaid()
     self.rNone:SetText(counts.none > 0 and not closed and (H.yellow .. counts.none .. " without status (= No-show on close)|r") or "")
 
     if closed then
-        self.rInfo:SetText(string.format("Closed %s - points applied. Bonus shows before -> after.", date("%d.%m. %H:%M", raid.closedAt or 0)))
+        self.rInfo:SetText(string.format("Closed %s - points applied. Each item shows the change and (bonus before -> after).", date("%d.%m. %H:%M", raid.closedAt or 0)))
     elseif raid.manager and not canManage then
         self.rInfo:SetText(H.yellow .. "Managed by " .. raid.manager .. " - view only.|r")
     else
@@ -344,7 +344,10 @@ function UI:RefreshRaid()
                 if chg then
                     local function fmt(v) return v and ("+" .. v) or "-" end
                     local col2 = (chg.new or 0) > (chg.old or 0) and H.green or (((chg.new or 0) < (chg.old or 0)) and H.red or H.muted)
-                    it.bonus:SetText(col2 .. fmt(chg.old) .. " -> " .. fmt(chg.new) .. "|r")
+                    local delta = (chg.new or 0) - (chg.old or 0)
+                    local dtxt = delta > 0 and ("+" .. delta) or (delta < 0 and tostring(delta) or "0")
+                    if chg.new == nil and chg.old then dtxt = "reset" end
+                    it.bonus:SetText(string.format("%s%s|r  %s(%s -> %s)|r", col2, dtxt, H.muted, fmt(chg.old), fmt(chg.new)))
                 else
                     local b = ns.Points.Get(st, name, raid.instance, id)
                     it.bonus:SetText((b > 0 and H.green or H.muted) .. "+" .. b .. "|r")
