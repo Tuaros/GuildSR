@@ -81,6 +81,8 @@ function UI:CreateRollFrame()
         if c and c.winner then ns.Roll:Award(c.winner.name) end
     end, "success", 28)
     f.award:SetPoint("LEFT", f.finish, "RIGHT", 6, 0)
+    f.award:GetFontString():SetWidth(106)
+    f.award:GetFontString():SetWordWrap(false)
     f.reroll = W.Btn(f, "Reroll tie", 78, function() ns.Roll:RerollTie() end, nil, 28)
     f.reroll:SetPoint("LEFT", f.award, "RIGHT", 6, 0)
     f.cancel = W.Btn(f, "Cancel", 64, function() ns.Roll:Cancel() end, "danger", 28)
@@ -213,7 +215,7 @@ function UI:RefreshRoll()
     if master then
         f.finish:SetEnabled(not c.finished)
         f.award:SetEnabled(c.finished and c.winner ~= nil)
-        f.award:SetText(c.winner and ("Award: " .. c.winner.name) or "Award")
+        f.award:SetText(c.winner and ("Award " .. (c.winner.name:match("^(%S+)") or c.winner.name)) or "Award")
         f.reroll:SetEnabled(c.finished and c.tied ~= nil)
     end
     local base = master and 52 or 14
@@ -229,7 +231,7 @@ function UI:RefreshRoll()
         W.SetBar(f.timeBar, 0)
         local txt
         if master then
-            txt = c.winner and (H.green .. (c.test and "Done - Award only ends the test." or "Done - press Award to confirm.") .. "|r") or (c.tied and (H.yellow .. "Tie - reroll.|r") or (H.muted .. "Nobody rolled.|r"))
+            txt = c.winner and (H.green .. "Winner: " .. c.winner.name .. (c.test and " (test)" or " - press Award") .. "|r") or (c.tied and (H.yellow .. "Tie - reroll.|r") or (H.muted .. "Nobody rolled.|r"))
         else
             txt = winnerName and (H.green .. "Winner: " .. winnerName .. "|r") or (c.tied and (H.yellow .. "Tie - reroll|r") or (H.muted .. "Finished|r"))
         end
