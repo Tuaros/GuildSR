@@ -521,6 +521,13 @@ SlashCmdList.GUILDSR = function(msg)
     elseif cmd == "chat" then
         GuildSRDB.ui.chatOutput = not GuildSRDB.ui.chatOutput
         ns:Chat("Addon messages in chat: " .. (GuildSRDB.ui.chatOutput and "ON" or "OFF (see the Log tab)"))
+    elseif cmd == "theme" then
+        local key = rest ~= "" and rest:lower() or nil
+        if key and ns.UI.THEMES[key] then
+            ns.UI:SetTheme(key)
+        else
+            ns:Chat("Themes: classic, royal, midnight, crimson, emerald  (e.g. /gsr theme royal), or Log tab -> Theme")
+        end
     elseif cmd == "log" then
         ns.UI:Create()
         ns.UI.page = "log"
@@ -537,6 +544,6 @@ SlashCmdList.GUILDSR = function(msg)
         local st = ns:S()
         ns:Chat(string.format("guild=%s rev=%d officer=%s raids=%d", ns:GuildKey(), st.rev, tostring(ns:IsOfficer()), #st.raidOrder))
     else
-        ns:Chat("Commands: /gsr (window), /gsr roll [item], /gsr sync, /gsr export, /gsr announce, /gsr autotrade, /gsr autopass, /gsr altclick, /gsr minimap, /gsr notify, /gsr whisper, /gsr hidewhispers, /gsr requestsr, /gsr versions, /gsr comm, /gsr chat, /gsr log, /gsr debug")
+        ns:Chat("Commands: /gsr (window), /gsr roll [item], /gsr sync, /gsr export, /gsr announce, /gsr autotrade, /gsr autopass, /gsr altclick, /gsr minimap, /gsr notify, /gsr whisper, /gsr hidewhispers, /gsr requestsr, /gsr versions, /gsr comm, /gsr chat, /gsr log, /gsr theme, /gsr debug")
     end
 end

@@ -13,11 +13,110 @@ local ROW_H = 22
 ---------------------------------------------------------------------------
 -- Pomocné widgety
 ---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- Témy (každý hráč si vyberie svoju, uloží sa lokálne)
+---------------------------------------------------------------------------
+UI.THEME_ORDER = { "classic", "royal", "midnight", "crimson", "emerald" }
+UI.THEMES = {
+    classic  = { name = "Classic",    overlay = nil,
+                 header = { 0.35, 0.30, 0.05, 0.35 }, group = { 0.45, 0.38, 0.20, 0.18 }, alt = { 1, 1, 1, 0.03 }, btn = nil },
+    royal    = { name = "Royal Blue", overlay = { 0.03, 0.06, 0.16, 0.80 },
+                 header = { 0.55, 0.42, 0.08, 0.45 }, group = { 0.18, 0.30, 0.60, 0.45 }, alt = { 0.4, 0.55, 1, 0.05 }, btn = { 0.45, 0.6, 1.0 } },
+    midnight = { name = "Midnight",   overlay = { 0.02, 0.02, 0.03, 0.88 },
+                 header = { 0.28, 0.28, 0.33, 0.65 }, group = { 0.20, 0.20, 0.24, 0.60 }, alt = { 1, 1, 1, 0.025 }, btn = { 0.7, 0.7, 0.75 } },
+    crimson  = { name = "Crimson",    overlay = { 0.14, 0.02, 0.02, 0.75 },
+                 header = { 0.50, 0.30, 0.05, 0.45 }, group = { 0.45, 0.08, 0.08, 0.40 }, alt = { 1, 0.6, 0.6, 0.03 }, btn = nil },
+    emerald  = { name = "Emerald",    overlay = { 0.01, 0.10, 0.07, 0.80 },
+                 header = { 0.45, 0.40, 0.10, 0.40 }, group = { 0.08, 0.38, 0.25, 0.40 }, alt = { 0.6, 1, 0.8, 0.03 }, btn = { 0.35, 0.95, 0.55 } },
+}
+UI.buttons = {}
+UI.overlays = {}
+
+function UI:Theme()
+    local key = GuildSRDB and GuildSRDB.ui and GuildSRDB.ui.theme
+    return self.THEMES[key or "royal"] or self.THEMES.royal
+end
+
+local function TintButton(b)
+    local th = UI:Theme()
+    local c = th.btn
+    local regions = {}
+    for _, key in ipairs({ "Left", "Middle", "Right" }) do
+        if b[key] then table.insert(regions, b[key]) end
+    end
+    if #regions == 0 then
+        for _, getter in ipairs({ "GetNormalTexture", "GetPushedTexture" }) do
+            local t = b[getter] and b[getter](b)
+            if t then table.insert(regions, t) end
+        end
+    end
+    for _, t in ipairs(regions) do
+        if t.SetDesaturated then t:SetDesaturated(c ~= nil) end
+        if c then t:SetVertexColor(c[1], c[2], c[3]) else t:SetVertexColor(1, 1, 1) end
+    end
+end
+UI.TintButton = TintButton
+
+-- Farebný podklad okna podľa témy (pod tlačidlami a zoznamami)
+function UI:AddThemeOverlay(f, l, t, r, b)
+    local o = CreateFrame("Frame", nil, f)
+    o:SetPoint("TOPLEFT", f, "TOPLEFT", l or 6, t or -24)
+    o:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", r or -4, b or 4)
+    o:EnableMouse(false)
+    local base = f:GetFrameLevel()
+    o:SetFrameLevel(base + 1)
+    for _, child in ipairs({ f:GetChildren() }) do
+        if child ~= o and child ~= f.Inset and child:GetFrameLevel() <= base + 1 then
+            child:SetFrameLevel(base + 2)
+        end
+    end
+    o.tex = o:CreateTexture(nil, "BACKGROUND")
+    o.tex:SetAllPoints()
+    table.insert(self.overlays, o)
+    self:PaintOverlay(o)
+    return o
+end
+
+function UI:PaintOverlay(o)
+    local c = self:Theme().overlay
+    if c then
+        o.tex:SetColorTexture(c[1], c[2], c[3], c[4])
+        o.tex:Show()
+    else
+        o.tex:Hide()
+    end
+end
+
+function UI:ApplyTheme()
+    for _, o in ipairs(self.overlays) do self:PaintOverlay(o) end
+    for _, b in ipairs(self.buttons) do TintButton(b) end
+    self:Refresh()
+    if ns.Roll.current then self:RefreshRoll() end
+end
+
+function UI:SetTheme(key)
+    if not self.THEMES[key] then return end
+    GuildSRDB.ui.theme = key
+    self:ApplyTheme()
+    ns:Print("Theme: " .. self.THEMES[key].name, "important")
+end
+
+function UI:ThemeMenu(anchor)
+    local cur = GuildSRDB.ui.theme or "royal"
+    local entries = {}
+    for _, key in ipairs(self.THEME_ORDER) do
+        table.insert(entries, { text = self.THEMES[key].name, checked = key == cur, fn = function() UI:SetTheme(key) end })
+    end
+    self:ShowMenu(anchor, entries)
+end
+
 local function Btn(parent, text, w, fn)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(w or 120, 22)
     b:SetText(text)
     if fn then b:SetScript("OnClick", fn) end
+    table.insert(UI.buttons, b)
+    TintButton(b)
     return b
 end
 
@@ -95,6 +194,10 @@ local function CreateRow(list, i)
     row.btn2 = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     row.btn2:SetSize(90, 20)
     row.btn2:SetPoint("RIGHT", row.btn, "LEFT", -4, 0)
+    table.insert(UI.buttons, row.btn)
+    table.insert(UI.buttons, row.btn2)
+    TintButton(row.btn)
+    TintButton(row.btn2)
 
     row:SetScript("OnEnter", function(self)
         if self.tip then
@@ -136,12 +239,13 @@ local function ListSetData(list, data)
         end
         if d.icon then row.icon:SetTexture(d.icon) row.icon:Show() else row.icon:Hide() end
         for c, fs in ipairs(row.cols) do fs:SetText(d.cols and d.cols[c] or "") end
+        local th = UI:Theme()
         if d.header then
-            row.bg:SetColorTexture(0.35, 0.3, 0.05, 0.35)
+            row.bg:SetColorTexture(unpack(th.header))
         elseif d.group then
-            row.bg:SetColorTexture(0.25, 0.32, 0.5, 0.22)
+            row.bg:SetColorTexture(unpack(th.group))
         elseif i % 2 == 0 then
-            row.bg:SetColorTexture(1, 1, 1, 0.03)
+            row.bg:SetColorTexture(unpack(th.alt))
         else
             row.bg:SetColorTexture(0, 0, 0, 0)
         end
@@ -413,6 +517,7 @@ function UI:Create()
     self:BuildOfficerPage(self.pages.officer)
     self:BuildLootPage(self.pages.loot)
     self:BuildLogPage(self.pages.log)
+    self:AddThemeOverlay(f)
 end
 
 function UI:Toggle()
@@ -1192,8 +1297,10 @@ function UI:BuildLogPage(p)
         UI:Refresh()
     end)
     self.gChat:SetPoint("LEFT", self.gClear, "RIGHT", 6, 0)
-    self.gInfo = Label(p, "Important messages also flash briefly on screen. Hover a line to read all of it.", "GameFontDisableSmall")
-    self.gInfo:SetPoint("LEFT", self.gChat, "RIGHT", 10, 0)
+    self.gTheme = Btn(p, "Theme", 170, function(btn) UI:ThemeMenu(btn) end)
+    self.gTheme:SetPoint("LEFT", self.gChat, "RIGHT", 6, 0)
+    self.gInfo = Label(p, "Hover a line to read all of it.", "GameFontDisableSmall")
+    self.gInfo:SetPoint("LEFT", self.gTheme, "RIGHT", 10, 0)
     self.gInfo:SetPoint("RIGHT", p, "RIGHT", -4, 0)
 
     self.gList = CreateList(p, { { w = 60 }, { w = 630 } }, 4)
@@ -1203,6 +1310,7 @@ end
 
 function UI:RefreshLog()
     self.gChat:SetText("Also show in chat: " .. (GuildSRDB.ui.chatOutput and "ON" or "OFF"))
+    self.gTheme:SetText("Theme: " .. self:Theme().name)
     local data = {}
     local log = GuildSRDB.msgLog or {}
     for i = #log, 1, -1 do
@@ -1385,6 +1493,7 @@ function UI:ShowExport()
         eb:SetScript("OnEscapePressed", function() f:Hide() end)
         sf:SetScrollChild(eb)
         f.eb = eb
+        UI:AddThemeOverlay(f)
         self.exportFrame = f
     end
     local st = ns:S()
@@ -1472,6 +1581,7 @@ function UI:CreateRollFrame()
         end)
     end
 
+    UI:AddThemeOverlay(f)
     f:SetScript("OnUpdate", function(self, elapsed)
         self.acc = (self.acc or 0) + elapsed
         if self.acc < 0.2 then return end
@@ -1556,6 +1666,7 @@ function UI:ShowLootPanel(items)
         f.list = CreateList(f, { { w = 200 }, { w = 30 } })
         f.list.sf:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -30)
         f.list.sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -32, 10)
+        UI:AddThemeOverlay(f)
         self.lootPanel = f
     end
     local f = self.lootPanel
