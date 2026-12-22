@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: |cff33ff99GuildSR|r - Soft Reserve & points
 ## Notes: Guild loot system: soft reserve (SR) with stacking roll bonus for raid attendance.
 ## Author: Tuaros
