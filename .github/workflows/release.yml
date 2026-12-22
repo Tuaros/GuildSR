@@ -1,0 +1,107 @@
+# GuildSR - automatic release
+#
+# Runs when a version tag (for example v0.2.5) is pushed:
+#   1. checks that the tag matches the version in GuildSR.toc and Core.lua
+#   2. builds GuildSR-vX.Y.Z.zip (folder GuildSR/ inside, ready for Interface\AddOns)
+#   3. creates a GitHub Release with the zip and the changelog
+#   4. uploads the zip to CurseForge as a Release file
+#
+# One-time setup in GitHub -> Settings -> Secrets and variables -> Actions:
+#   Secret   CF_API_TOKEN      CurseForge API token (never commit it)
+#   Variable CF_PROJECT_ID     numeric CurseForge project ID
+#   Variable CF_GAME_VERSIONS  optional, comma separated, default "1.60.1"
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID }}
+      CF_GAME_VERSIONS: ${{ vars.CF_GAME_VERSIONS || '1.60.1' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check version
+        id: ver
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          TOC_VERSION=$(grep -m1 '^## Version:' GuildSR.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          CORE_VERSION=$(grep -m1 'ns.VERSION = ' Core.lua | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "tag=$VERSION toc=$TOC_VERSION core=$CORE_VERSION"
+          if [ "$VERSION" != "$TOC_VERSION" ] || [ "$VERSION" != "$CORE_VERSION" ]; then
+            echo "::error::Tag $TAG does not match GuildSR.toc ($TOC_VERSION) / Core.lua ($CORE_VERSION)"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build zip
+        run: |
+          mkdir -p dist
+          git archive --format=zip --prefix=GuildSR/ -o "dist/GuildSR-v${{ steps.ver.outputs.version }}.zip" "$GITHUB_REF_NAME"
+          unzip -l "dist/GuildSR-v${{ steps.ver.outputs.version }}.zip"
+
+      - name: Changelog
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          # section "## vX.Y.Z" from CHANGELOG.md, otherwise the commit messages since the previous tag
+          awk -v v="$V" 'index($0, "## v" v) == 1 {f=1; next} f && /^## / {exit} f {print}' CHANGELOG.md > notes.md || true
+          if ! grep -q '[^[:space:]]' notes.md; then
+            PREV=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+            if [ -n "$PREV" ]; then
+              git log --pretty='- %s' "$PREV..$GITHUB_REF_NAME" > notes.md
+            else
+              git log --pretty='- %s' "$GITHUB_REF_NAME" > notes.md
+            fi
+          fi
+          cat notes.md
+
+      - name: Upload to CurseForge
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_PROJECT_ID" ]; then
+            echo "::warning::CF_API_TOKEN or CF_PROJECT_ID is not set - skipping the CurseForge upload"
+            exit 0
+          fi
+          curl -sSf -H "X-Api-Token: $CF_API_TOKEN" "https://wow.curseforge.com/api/game/versions" -o versions.json
+          IDS=$(jq -c --arg names "$CF_GAME_VERSIONS" \
+            '($names | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $n
+             | [ .[] | select(.name as $x | ($n | index($x)) != null) | .id ] | unique' versions.json)
+          echo "Game versions: $CF_GAME_VERSIONS -> $IDS"
+          if [ "$IDS" = "[]" ]; then
+            echo "::error::No CurseForge game version found for: $CF_GAME_VERSIONS"
+            echo "Versions that look like 1.x:"; jq -r '.[].name' versions.json | grep '^1\.' | sort -uV | tail -30
+            exit 1
+          fi
+          META=$(jq -n --arg dn "GuildSR v${{ steps.ver.outputs.version }}" --rawfile cl notes.md --argjson gv "$IDS" \
+            '{displayName: $dn, changelog: $cl, changelogType: "markdown", gameVersions: $gv, releaseType: "release"}')
+          CODE=$(curl -sS -o response.json -w "%{http_code}" \
+            -H "X-Api-Token: $CF_API_TOKEN" \
+            --form-string "metadata=$META" \
+            -F "file=@dist/GuildSR-v${{ steps.ver.outputs.version }}.zip" \
+            "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file")
+          cat response.json; echo
+          if [ "$CODE" != "200" ]; then
+            echo "::error::CurseForge upload failed (HTTP $CODE)"
+            exit 1
+          fi
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/GuildSR-v${{ steps.ver.outputs.version }}.zip" \
+            --title "GuildSR $GITHUB_REF_NAME" --notes-file notes.md

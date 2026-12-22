@@ -1,0 +1,27 @@
+# Changelog
+
+## Unreleased
+- TOC supports interface 16001 (1.60.1) and 16002 (1.60.2).
+- Automatic release to GitHub and CurseForge.
+
+## v0.2.4
+- MIT license, English README, new logo and in-game icon.
+
+## v0.2.3
+- Addon messages go to a Log tab instead of chat; important ones flash on screen.
+- Warning popup for players with an outdated GuildSR.
+
+## v0.2.2
+- Active window is always on top.
+- First name / full name (surname) of characters are matched, old records merged.
+- Protection against awarding the same item twice.
+
+## v0.2.1
+- Officers get a confirmation request and rejection reasons for member SRs; members get a confirmation.
+- Request SRs, version check and debug tools.
+
+## v0.2.0
+- Loot master: loot detection, Loot tab, collector with auto-pass, auto-trade, Alt+click roll.
+
+## v0.1.x
+- Soft reserves with stacking roll bonus, attendance, points, rolls, loot tables for Hyjal Summit, The Barrow Deeps, Onyxia's Lair and Upper Blackrock Spire, SR by whisper, minimap button, English UI.

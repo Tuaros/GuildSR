@@ -1,0 +1,8 @@
+# Files left out of the release zip (git archive)
+.github export-ignore
+.gitignore export-ignore
+.gitattributes export-ignore
+Media/banner.png export-ignore
+Media/banner.svg export-ignore
+Media/emblem.svg export-ignore
+Media/logo.png export-ignore
