@@ -77,6 +77,7 @@ end
 -- Kto spracúva loot správy z chatu (aby to nerobil každý officer naraz):
 -- zberač, inak raid leader (ak je officer), inak prvý officer v skupine.
 function LM:InCharge(raid)
+    if raid.manager then return raid.manager end
     if raid.collector and ns:IsOfficer(raid.collector) then return raid.collector end
     local first
     for _, m in ipairs(self:GroupMembers()) do

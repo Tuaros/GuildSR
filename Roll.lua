@@ -50,6 +50,10 @@ function Roll:Start(itemID, link, onlyNames, dropKey)
         ns:Print("Select an open raid in the /gsr window first.", "important")
         return
     end
+    if not ns:CanManage(raid) then
+        ns:Print("Only the raid manager (" .. tostring(raid.manager) .. ") can start rolls in this raid.", "important")
+        return
+    end
     if self.current then self:Cancel(true) end
     local st = ns:S()
     local _, ilink = ns.ItemInfo(itemID)

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Settings window (button bottom right): theme and all personal options in one place.
+- Raid manager: after locking SRs one officer can be set as the only one who manages the raid.
+- Fixed: raid name in the header was dimmed by the theme background.
 - Themes: Classic, Royal Blue (default), Midnight, Crimson, Emerald. Choose in the Log tab or with /gsr theme.
 - Raid tab redesigned: header row, status summary, one row per player with its items below, bonus before -> after for closed raids.
 - TOC supports interface 16001 (1.60.1) and 16002 (1.60.2).

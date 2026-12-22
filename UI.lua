@@ -72,6 +72,14 @@ function UI:AddThemeOverlay(f, l, t, r, b)
     end
     o.tex = o:CreateTexture(nil, "BACKGROUND")
     o.tex:SetAllPoints()
+    -- texty priamo na okne (nadpis, názov raidu) presunúť nad farebný podklad
+    local holder = CreateFrame("Frame", nil, f)
+    holder:SetAllPoints(f)
+    holder:SetFrameLevel(base + 3)
+    holder:EnableMouse(false)
+    for _, region in ipairs({ f:GetRegions() }) do
+        if region:GetObjectType() == "FontString" then region:SetParent(holder) end
+    end
     table.insert(self.overlays, o)
     self:PaintOverlay(o)
     return o
@@ -89,6 +97,7 @@ end
 
 function UI:ApplyTheme()
     for _, o in ipairs(self.overlays) do self:PaintOverlay(o) end
+    if self.RefreshSettings then self:RefreshSettings() end
     for _, b in ipairs(self.buttons) do TintButton(b) end
     self:Refresh()
     if ns.Roll.current then self:RefreshRoll() end
@@ -458,7 +467,7 @@ function UI:Create()
     if self.frame then return end
     local f = CreateFrame("Frame", "GuildSRMainFrame", UIParent, "BasicFrameTemplateWithInset")
     MakeTopLevel(f)
-    f:SetSize(760, 500)
+    f:SetSize(760, 524)
     f:SetPoint("CENTER")
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -506,7 +515,7 @@ function UI:Create()
     for _, t in ipairs(tabs) do
         local p = CreateFrame("Frame", nil, f)
         p:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -86)
-        p:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
+        p:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 36)
         p:Hide()
         self.pages[t[1]] = p
     end
@@ -517,6 +526,17 @@ function UI:Create()
     self:BuildOfficerPage(self.pages.officer)
     self:BuildLootPage(self.pages.loot)
     self:BuildLogPage(self.pages.log)
+
+    -- spodná lišta
+    local line = f:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 0.82, 0, 0.25)
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 32)
+    line:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 32)
+    self.footer = Label(f, "", "GameFontDisableSmall")
+    self.footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 13)
+    self.settingsBtn = Btn(f, "Settings", 110, function() UI:ToggleSettings() end)
+    self.settingsBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 7)
     self:AddThemeOverlay(f)
 end
 
@@ -529,6 +549,10 @@ function UI:Refresh()
     if not self.frame or not self.frame:IsShown() then return end
     self:EnsureSelectedRaid()
     self.raidLabel:SetText(ns:RaidLabel(ns:GetRaid(self.selectedRaid)))
+    local r0 = ns:GetRaid(self.selectedRaid)
+    self.footer:SetText(string.format("%s   |   %s%s", ns:IsOfficer() and "Officer" or "Raider",
+        (r0 and r0.manager) and ("Raid manager: " .. r0.manager .. "   |   ") or "",
+        "github.com/Tuaros/GuildSR"))
     self.title:SetText("GuildSR  |cff888888v" .. ns.VERSION .. "|r" ..
         (ns.outdated and ("  |cffff4040OUTDATED - update to v" .. ns.outdated .. "|r") or ""))
     if self.page == "log" then ns.unreadLog = 0 end
@@ -834,6 +858,14 @@ function UI:BuildRaidPage(p)
     self.rInfo = Label(p, "", "GameFontHighlightSmall")
     self.rInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -30)
     self.rInfo:SetPoint("RIGHT", p, "RIGHT", -4, 0)
+    self.rManager = Btn(p, "Raid manager: none", 210, function(btn) UI:ManagerMenu(btn) end)
+    self.rManager:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Raid manager")
+        GameTooltip:AddLine("After the SRs are locked, pick one officer who runs this raid. While a manager is set, only the manager (or the GM) can change attendance, roll, award loot and close the raid. Other officers can only watch.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.rManager:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     self.rList = CreateList(p, { { w = 140 }, { w = 290 }, { w = 130 }, { w = 10 } })
     self.rList.sf:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -60)
@@ -842,12 +874,47 @@ end
 
 local STATUS_SORT = { present = 1, late = 2, bench = 3, excused = 4, noshow = 5 }
 
+function UI:ManagerMenu(anchor)
+    local raid = ns:GetRaid(self.selectedRaid)
+    if not raid then return end
+    if raid.status ~= "locked" and not raid.manager then
+        ns:Print("Lock the SRs first, then pick a raid manager.", "important")
+        return
+    end
+    local entries = {}
+    local names = {}
+    for _, m in ipairs(ns.LootMaster:GroupMembers()) do
+        if ns:IsOfficer(m.name) then table.insert(names, m.name) end
+    end
+    local me = ns.PlayerName()
+    local hasMe = false
+    for _, n in ipairs(names) do if n == me then hasMe = true end end
+    if not hasMe and ns:IsOfficer() then table.insert(names, me) end
+    table.sort(names)
+    for _, n in ipairs(names) do
+        table.insert(entries, { text = ns:ClassColorName(n) .. (n == me and "  |cff888888(me)|r" or ""), checked = raid.manager == n,
+            fn = function() ns:DoOp({ op = "manager", id = raid.id, name = n }) end })
+    end
+    table.insert(entries, { text = "|cff888888None - every officer can manage|r", checked = raid.manager == nil,
+        fn = function() ns:DoOp({ op = "manager", id = raid.id }) end })
+    self:ShowMenu(anchor, entries)
+end
+
 function UI:RefreshRaid()
     local raid = ns:GetRaid(self.selectedRaid)
-    local officer = ns:IsOfficer()
+    local isOfficer = ns:IsOfficer()
+    local officer = isOfficer and ns:CanManage(raid)   -- smie tento raid meniť
     local closed = raid and raid.status == "closed"
     local officerBtns = { self.rLoad, self.rLock, self.rClose, self.rAdd, self.rAnnounce }
-    for _, b in ipairs(officerBtns) do b:SetShown(officer and raid ~= nil and not closed) end
+    for _, b in ipairs(officerBtns) do
+        b:SetShown(isOfficer and raid ~= nil and not closed)
+        b:SetEnabled(officer)
+    end
+    self.rManager:SetShown(isOfficer and raid ~= nil and not closed and (raid.status == "locked" or raid.manager ~= nil))
+    if raid then
+        self.rManager:SetText("Raid manager: " .. (raid.manager or "none"))
+        self.rManager:SetEnabled(officer)
+    end
     self.rCreate:SetShown(officer and raid == nil)
     self.rCreateInst:SetShown(officer and raid == nil)
     if not raid then
@@ -864,10 +931,12 @@ function UI:RefreshRaid()
     end
     self.rLock:SetText(raid.status == "locked" and "Unlock SR" or "Lock SR")
     -- bez officer tlačidiel posunúť prehľad hore
-    local top = (officer and not closed) and -30 or -2
+    local top = (isOfficer and not closed) and -30 or -2
     self.rInfo:ClearAllPoints()
     self.rInfo:SetPoint("TOPLEFT", self.pages.raid, "TOPLEFT", 4, top)
-    self.rInfo:SetPoint("RIGHT", self.pages.raid, "RIGHT", -4, 0)
+    self.rInfo:SetPoint("RIGHT", self.pages.raid, "RIGHT", self.rManager:IsShown() and -220 or -4, 0)
+    self.rManager:ClearAllPoints()
+    self.rManager:SetPoint("TOPRIGHT", self.pages.raid, "TOPRIGHT", -4, top + 2)
     self.rList.sf:ClearAllPoints()
     self.rList.sf:SetPoint("TOPLEFT", self.pages.raid, "TOPLEFT", 0, top - 30)
     self.rList.sf:SetPoint("BOTTOMRIGHT", self.pages.raid, "BOTTOMRIGHT", -26, 4)
@@ -993,6 +1062,9 @@ function UI:RefreshRaid()
     else
         second = string.format("Players with SR: %d  |  %d SR each  |  SRs %s", srPlayers, raid.srCount,
             raid.status == "locked" and "|cffffd100locked|r" or "|cff40ff40open|r")
+        if raid.manager and not officer and isOfficer then
+            second = second .. "  |  |cffff8040managed by " .. raid.manager .. " - view only|r"
+        end
     end
     self.rInfo:SetText(summary .. "\n" .. second)
 end
@@ -1234,7 +1306,7 @@ end
 
 function UI:RefreshLoot()
     local raid = ns:GetRaid(self.selectedRaid)
-    local officer = ns:IsOfficer()
+    local officer = ns:IsOfficer() and ns:CanManage(raid)
     local me = ns.PlayerName()
     self.lCollector:SetShown(officer)
     if not raid then
@@ -1292,15 +1364,8 @@ function UI:BuildLogPage(p)
         UI:Refresh()
     end)
     self.gClear:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
-    self.gChat = Btn(p, "", 190, function()
-        GuildSRDB.ui.chatOutput = not GuildSRDB.ui.chatOutput
-        UI:Refresh()
-    end)
-    self.gChat:SetPoint("LEFT", self.gClear, "RIGHT", 6, 0)
-    self.gTheme = Btn(p, "Theme", 170, function(btn) UI:ThemeMenu(btn) end)
-    self.gTheme:SetPoint("LEFT", self.gChat, "RIGHT", 6, 0)
-    self.gInfo = Label(p, "Hover a line to read all of it.", "GameFontDisableSmall")
-    self.gInfo:SetPoint("LEFT", self.gTheme, "RIGHT", 10, 0)
+    self.gInfo = Label(p, "Hover a line to read all of it.  Theme and chat output: Settings (bottom right).", "GameFontDisableSmall")
+    self.gInfo:SetPoint("LEFT", self.gClear, "RIGHT", 10, 0)
     self.gInfo:SetPoint("RIGHT", p, "RIGHT", -4, 0)
 
     self.gList = CreateList(p, { { w = 60 }, { w = 630 } }, 4)
@@ -1309,8 +1374,6 @@ function UI:BuildLogPage(p)
 end
 
 function UI:RefreshLog()
-    self.gChat:SetText("Also show in chat: " .. (GuildSRDB.ui.chatOutput and "ON" or "OFF"))
-    self.gTheme:SetText("Theme: " .. self:Theme().name)
     local data = {}
     local log = GuildSRDB.msgLog or {}
     for i = #log, 1, -1 do
@@ -1322,6 +1385,89 @@ function UI:RefreshLog()
         table.insert(data, { cols = { "", "|cff888888No messages.|r" } })
     end
     self.gList:SetData(data)
+end
+
+---------------------------------------------------------------------------
+-- Okno Settings (osobné nastavenia každého hráča)
+---------------------------------------------------------------------------
+UI.SETTINGS = {
+    { key = "chatOutput",   label = "Show addon messages in chat",            default = false },
+    { key = "minimapShown", label = "Show minimap button",                    default = true,
+      get = function() return not GuildSRDB.ui.minimapHidden end,
+      set = function(v)
+          GuildSRDB.ui.minimapHidden = not v
+          ns.Minimap:Create()
+          if ns.Minimap.button then ns.Minimap.button:SetShown(v) end
+      end },
+    { key = "notifySR",     label = "Notify me when someone sets an SR (officers)", default = true },
+    { key = "whisperSR",    label = "Accept !sr whispers (officers)",         default = true },
+    { key = "hideWhispers", label = "Hide !sr whispers and replies in chat",  default = false },
+    { key = "autoTrade",    label = "Put awarded items into the trade window", default = true },
+    { key = "autoPass",     label = "Auto-pass on loot when a collector is set", default = true },
+    { key = "altClickRoll", label = "Alt+click an item to roll it (officers)", default = true },
+}
+
+local function SettingValue(def)
+    if def.get then return def.get() end
+    local v = GuildSRDB.ui[def.key]
+    if v == nil then return def.default end
+    return v
+end
+
+function UI:ToggleSettings()
+    if not self.settingsFrame then self:CreateSettings() end
+    local f = self.settingsFrame
+    if f:IsShown() then f:Hide() else self:RefreshSettings() f:Show() end
+end
+
+function UI:CreateSettings()
+    local f = CreateFrame("Frame", "GuildSRSettingsFrame", UIParent, "BasicFrameTemplateWithInset")
+    MakeTopLevel(f)
+    f:SetSize(380, 120 + #self.SETTINGS * 26)
+    f:SetPoint("BOTTOMRIGHT", self.frame or UIParent, "BOTTOMRIGHT", 0, 0)
+    f:SetFrameStrata("HIGH")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetClampedToScreen(true)
+    tinsert(UISpecialFrames, "GuildSRSettingsFrame")
+    local t = Label(f, "GuildSR - Settings", "GameFontHighlight")
+    t:SetPoint("TOP", f, "TOP", 0, -6)
+
+    local lt = Label(f, "Theme", "GameFontNormal")
+    lt:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -38)
+    f.theme = Btn(f, "", 200, function(btn) UI:ThemeMenu(btn) end)
+    f.theme:SetPoint("LEFT", lt, "LEFT", 140, 0)
+
+    local lo = Label(f, "Options", "GameFontNormal")
+    lo:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -72)
+    f.checks = {}
+    for i, def in ipairs(self.SETTINGS) do
+        local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -88 - (i - 1) * 26)
+        local lbl = Label(f, def.label, "GameFontHighlight")
+        lbl:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+        cb:SetScript("OnClick", function(self)
+            local v = self:GetChecked() and true or false
+            if def.set then def.set(v) else GuildSRDB.ui[def.key] = v end
+            UI:Refresh()
+        end)
+        f.checks[i] = cb
+    end
+    local hint = Label(f, "Settings are saved for you only.", "GameFontDisableSmall")
+    hint:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 18, 14)
+    UI:AddThemeOverlay(f)
+    self.settingsFrame = f
+end
+
+function UI:RefreshSettings()
+    local f = self.settingsFrame
+    if not f then return end
+    f.theme:SetText(self:Theme().name)
+    for i, def in ipairs(self.SETTINGS) do f.checks[i]:SetChecked(SettingValue(def)) end
 end
 
 local CONFIG_FIELDS = {

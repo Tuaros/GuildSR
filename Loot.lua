@@ -120,6 +120,7 @@ ns:On("LOOT_OPENED", function()
     if not ns:IsOfficer() then return end
     local raid = ns.UI:RaidForLoot()
     if not raid or raid.status == "closed" then return end
+    if not ns:CanManage(raid) then return end -- raid má iného správcu
     local items = Loot:ScanLootWindow()
     if #items == 0 then return end
 

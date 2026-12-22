@@ -9,8 +9,22 @@ ns.Ops = Ops
 local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
-    drop = true, dropset = true, dropdel = true, collector = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true,
 }
+
+-- Kým má raid správcu, tieto operácie smie robiť iba správca (alebo GM)
+local MANAGED = {
+    status = true, attend = true, attendBulk = true, close = true, award = true, delete = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true,
+}
+
+-- Môže tento hráč meniť raid? (officer, a ak má raid správcu, tak iba správca alebo GM)
+function ns:CanManage(raid, name)
+    name = name or ns.PlayerName()
+    if not self:IsOfficer(name) then return false end
+    if not raid or not raid.manager then return true end
+    return ns.SameName(raid.manager, name) or self:IsGM(name)
+end
 
 local VALID_DROP = { pending = true, awarded = true, done = true, de = true, bank = true }
 
@@ -34,6 +48,13 @@ function ns:ApplyOp(op, sender)
         return false, "no permission (officer rank required)"
     end
     local st = self:S()
+    local r = type(op.id) == "string" and st.raids[op.id] or nil
+    if r and r.manager then
+        local editsOther = op.op == "sr" and ns.Short(op.name) and not ns.SameName(ns.Short(op.name), sender)
+        if (MANAGED[op.op] or editsOther) and not self:CanManage(r, sender) then
+            return false, "only the raid manager (" .. r.manager .. ") can change this raid"
+        end
+    end
     local ok, err = handler(st, op, sender)
     if ok then
         st.rev = st.rev + 1
@@ -262,5 +283,17 @@ function Ops.adjust(st, op, sender)
     local v = tonumber(op.value)
     if v then v = math.max(0, math.floor(v)) end
     ns.Points.Adjust(st, name, op.inst, id, v, sender)
+    return true
+end
+
+function Ops.manager(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    local name = ns.Short(op.name)
+    if name then
+        if r.status ~= "locked" then return false, "lock the SRs first, then pick a raid manager" end
+        if not ns:IsOfficer(name) then return false, name .. " is not an officer" end
+    end
+    r.manager = name
     return true
 end
