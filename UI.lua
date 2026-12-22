@@ -504,10 +504,10 @@ function UI:Create()
 
     -- záložky
     self.tabs = {}
-    local tabs = { { "sr", "My SR" }, { "raid", "Raid" }, { "loot", "Loot" }, { "points", "Points" }, { "officer", "Officer" }, { "log", "Log" } }
+    local tabs = { { "sr", "My SR" }, { "raid", "Raid" }, { "loot", "Loot" }, { "points", "Points" }, { "officer", "Officer" } }
     for i, t in ipairs(tabs) do
-        local b = Btn(f, t[2], 116, function() UI.page = t[1] UI:Refresh() end)
-        b:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 122, -58)
+        local b = Btn(f, t[2], 140, function() UI.page = t[1] UI:Refresh() end)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 147, -58)
         self.tabs[t[1]] = b
     end
 
@@ -525,7 +525,6 @@ function UI:Create()
     self:BuildPointsPage(self.pages.points)
     self:BuildOfficerPage(self.pages.officer)
     self:BuildLootPage(self.pages.loot)
-    self:BuildLogPage(self.pages.log)
 
     -- spodná lišta
     local line = f:CreateTexture(nil, "ARTWORK")
@@ -533,11 +532,15 @@ function UI:Create()
     line:SetHeight(1)
     line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 32)
     line:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 32)
+    self.logToggle = Btn(f, "Log", 90, function() UI:ToggleLogPanel() end)
+    self.logToggle:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 7)
     self.footer = Label(f, "", "GameFontDisableSmall")
-    self.footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 13)
+    self.footer:SetPoint("LEFT", self.logToggle, "RIGHT", 12, 0)
     self.settingsBtn = Btn(f, "Settings", 110, function() UI:ToggleSettings() end)
     self.settingsBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 7)
     self:AddThemeOverlay(f)
+    self:CreateLogPanel(f)
+    self:ApplyScale()
 end
 
 function UI:Toggle()
@@ -555,9 +558,12 @@ function UI:Refresh()
         "github.com/Tuaros/GuildSR"))
     self.title:SetText("GuildSR  |cff888888v" .. ns.VERSION .. "|r" ..
         (ns.outdated and ("  |cffff4040OUTDATED - update to v" .. ns.outdated .. "|r") or ""))
-    if self.page == "log" then ns.unreadLog = 0 end
+    if self.logPanel and self.logPanel:IsShown() then
+        ns.unreadLog = 0
+        self:RefreshLog()
+    end
     local unread = ns.unreadLog or 0
-    self.tabs.log:SetText(unread > 0 and ("Log (" .. math.min(unread, 99) .. ")") or "Log")
+    self.logToggle:SetText(unread > 0 and ("Log (" .. math.min(unread, 99) .. ")") or "Log")
     for key, p in pairs(self.pages) do
         p:SetShown(key == self.page)
         self.tabs[key]:SetEnabled(key ~= self.page)
@@ -566,7 +572,6 @@ function UI:Refresh()
     elseif self.page == "raid" then self:RefreshRaid()
     elseif self.page == "points" then self:RefreshPoints()
     elseif self.page == "loot" then self:RefreshLoot()
-    elseif self.page == "log" then self:RefreshLog()
     elseif self.page == "officer" then self:RefreshOfficer() end
 end
 
@@ -791,8 +796,12 @@ function UI:SubmitSR()
     if ok then
         if target == ns.PlayerName() then
             ns:CharDB().pendingSR[raid.id] = items
-            ns:Print("SR submitted (" .. #items .. "). Waiting for an officer to confirm...", "important")
-            if not ns:IsOfficer() then ns.Comm:ExpectAck(raid.id) end
+            if ns:IsOfficer() then
+                ns:Print("SR saved (" .. #items .. ").", "important")
+            else
+                ns:Print("SR submitted (" .. #items .. "). Waiting for an officer to confirm...", "important")
+                ns.Comm:ExpectAck(raid.id)
+            end
         else
             ns:Print("SR for " .. target .. " saved (" .. #items .. ").", "important")
         end
@@ -1355,22 +1364,41 @@ function UI:RefreshLoot()
 end
 
 ---------------------------------------------------------------------------
--- Záložka: Log (správy addonu namiesto chatu)
+-- Log: bočný panel naľavo od hlavného okna (zapína/vypína tlačidlo Log vľavo dole)
 ---------------------------------------------------------------------------
-function UI:BuildLogPage(p)
-    self.gClear = Btn(p, "Clear log", 110, function()
+function UI:CreateLogPanel(main)
+    local f = CreateFrame("Frame", "GuildSRLogPanel", main, "BasicFrameTemplateWithInset")
+    f:SetWidth(380)
+    f:SetPoint("TOPRIGHT", main, "TOPLEFT", -2, 0)
+    f:SetPoint("BOTTOMRIGHT", main, "BOTTOMLEFT", -2, 0)
+    f:EnableMouse(true)
+    local t = Label(f, "GuildSR - Log", "GameFontHighlight")
+    t:SetPoint("TOP", f, "TOP", 0, -6)
+    self.gClear = Btn(f, "Clear", 70, function()
         GuildSRDB.msgLog = {}
         ns.unreadLog = 0
         UI:Refresh()
     end)
-    self.gClear:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
-    self.gInfo = Label(p, "Hover a line to read all of it.  Theme and chat output: Settings (bottom right).", "GameFontDisableSmall")
-    self.gInfo:SetPoint("LEFT", self.gClear, "RIGHT", 10, 0)
-    self.gInfo:SetPoint("RIGHT", p, "RIGHT", -4, 0)
+    self.gClear:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -30)
+    self.gInfo = Label(f, "Newest first. Hover a line to read all of it.", "GameFontDisableSmall")
+    self.gInfo:SetPoint("LEFT", self.gClear, "RIGHT", 8, 0)
+    self.gList = CreateList(f, { { w = 56 }, { w = 270 } }, 4)
+    self.gList.sf:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -58)
+    self.gList.sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -30, 12)
+    if f.CloseButton then
+        f.CloseButton:SetScript("OnClick", function() UI:ToggleLogPanel(false) end)
+    end
+    self:AddThemeOverlay(f)
+    self.logPanel = f
+    f:SetShown(GuildSRDB.ui.logPanel ~= false)
+end
 
-    self.gList = CreateList(p, { { w = 60 }, { w = 630 } }, 4)
-    self.gList.sf:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -30)
-    self.gList.sf:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -26, 4)
+function UI:ToggleLogPanel(show)
+    if not self.logPanel then return end
+    if show == nil then show = not self.logPanel:IsShown() end
+    GuildSRDB.ui.logPanel = show
+    self.logPanel:SetShown(show)
+    self:Refresh()
 end
 
 function UI:RefreshLog()
@@ -1379,7 +1407,7 @@ function UI:RefreshLog()
     for i = #log, 1, -1 do
         local e = log[i]
         local color = e.l == "important" and "|cffffd100" or "|cffaaaaaa"
-        table.insert(data, { cols = { color .. date("%H:%M:%S", e.t or 0) .. "|r", e.m }, tip = e.m })
+        table.insert(data, { cols = { color .. date("%H:%M", e.t or 0) .. "|r", e.m }, tip = date("%H:%M:%S  ", e.t or 0) .. e.m })
     end
     if #data == 0 then
         table.insert(data, { cols = { "", "|cff888888No messages.|r" } })
@@ -1414,6 +1442,26 @@ local function SettingValue(def)
     return v
 end
 
+-- Veľkosť okien addonu (Settings -> Window size)
+function UI:Scale()
+    return tonumber(GuildSRDB.ui.scale) or 1
+end
+
+function UI:ApplyScale()
+    local sc = self:Scale()
+    for _, f in ipairs({ self.frame, self.rollFrame, self.lootPanel, self.settingsFrame, self.exportFrame }) do
+        if f then f:SetScale(sc) end
+    end
+end
+
+function UI:ChangeScale(delta)
+    local sc = math.floor((self:Scale() + delta) * 100 + 0.5) / 100
+    sc = math.max(0.7, math.min(1.5, sc))
+    GuildSRDB.ui.scale = sc
+    self:ApplyScale()
+    self:RefreshSettings()
+end
+
 function UI:ToggleSettings()
     if not self.settingsFrame then self:CreateSettings() end
     local f = self.settingsFrame
@@ -1423,7 +1471,7 @@ end
 function UI:CreateSettings()
     local f = CreateFrame("Frame", "GuildSRSettingsFrame", UIParent, "BasicFrameTemplateWithInset")
     MakeTopLevel(f)
-    f:SetSize(380, 120 + #self.SETTINGS * 26)
+    f:SetSize(380, 154 + #self.SETTINGS * 26)
     f:SetPoint("BOTTOMRIGHT", self.frame or UIParent, "BOTTOMRIGHT", 0, 0)
     f:SetFrameStrata("HIGH")
     f:SetMovable(true)
@@ -1441,13 +1489,26 @@ function UI:CreateSettings()
     f.theme = Btn(f, "", 200, function(btn) UI:ThemeMenu(btn) end)
     f.theme:SetPoint("LEFT", lt, "LEFT", 140, 0)
 
+    local ls = Label(f, "Window size", "GameFontNormal")
+    ls:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -70)
+    f.scaleMinus = Btn(f, "-", 30, function() UI:ChangeScale(-0.05) end)
+    f.scaleMinus:SetPoint("LEFT", ls, "LEFT", 140, 0)
+    f.scaleText = Label(f, "100%", "GameFontHighlight")
+    f.scaleText:SetPoint("LEFT", f.scaleMinus, "RIGHT", 10, 0)
+    f.scaleText:SetWidth(50)
+    f.scaleText:SetJustifyH("CENTER")
+    f.scalePlus = Btn(f, "+", 30, function() UI:ChangeScale(0.05) end)
+    f.scalePlus:SetPoint("LEFT", f.scaleText, "RIGHT", 10, 0)
+    f.scaleReset = Btn(f, "Reset", 60, function() GuildSRDB.ui.scale = 1 UI:ApplyScale() UI:RefreshSettings() end)
+    f.scaleReset:SetPoint("LEFT", f.scalePlus, "RIGHT", 8, 0)
+
     local lo = Label(f, "Options", "GameFontNormal")
-    lo:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -72)
+    lo:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -104)
     f.checks = {}
     for i, def in ipairs(self.SETTINGS) do
         local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
-        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -88 - (i - 1) * 26)
+        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -120 - (i - 1) * 26)
         local lbl = Label(f, def.label, "GameFontHighlight")
         lbl:SetPoint("LEFT", cb, "RIGHT", 4, 0)
         cb:SetScript("OnClick", function(self)
@@ -1461,12 +1522,14 @@ function UI:CreateSettings()
     hint:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 18, 14)
     UI:AddThemeOverlay(f)
     self.settingsFrame = f
+    f:SetScale(self:Scale())
 end
 
 function UI:RefreshSettings()
     local f = self.settingsFrame
     if not f then return end
     f.theme:SetText(self:Theme().name)
+    f.scaleText:SetText(math.floor(self:Scale() * 100 + 0.5) .. "%")
     for i, def in ipairs(self.SETTINGS) do f.checks[i]:SetChecked(SettingValue(def)) end
 end
 
@@ -1641,6 +1704,7 @@ function UI:ShowExport()
         f.eb = eb
         UI:AddThemeOverlay(f)
         self.exportFrame = f
+        f:SetScale(self:Scale())
     end
     local st = ns:S()
     local out = {
@@ -1738,6 +1802,7 @@ function UI:CreateRollFrame()
         end
     end)
     self.rollFrame = f
+    f:SetScale(self:Scale())
 end
 
 function UI:RefreshRoll()
@@ -1814,6 +1879,7 @@ function UI:ShowLootPanel(items)
         f.list.sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -32, 10)
         UI:AddThemeOverlay(f)
         self.lootPanel = f
+        f:SetScale(self:Scale())
     end
     local f = self.lootPanel
     f:ClearAllPoints()

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Log moved to a side panel left of the main window, toggled with the Log button bottom left.
+- Window size setting (70-150%) in Settings.
+- Officers saving their own SR no longer see "waiting for an officer".
 - Settings window (button bottom right): theme and all personal options in one place.
 - Raid manager: after locking SRs one officer can be set as the only one who manages the raid.
 - Fixed: raid name in the header was dimmed by the theme background.

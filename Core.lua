@@ -528,13 +528,12 @@ SlashCmdList.GUILDSR = function(msg)
         if key and ns.UI.THEMES[key] then
             ns.UI:SetTheme(key)
         else
-            ns:Chat("Themes: classic, royal, midnight, crimson, emerald  (e.g. /gsr theme royal), or Log tab -> Theme")
+            ns:Chat("Themes: classic, royal, midnight, crimson, emerald  (e.g. /gsr theme royal), or Settings (bottom right)")
         end
     elseif cmd == "log" then
         ns.UI:Create()
-        ns.UI.page = "log"
         if not ns.UI.frame:IsShown() then ns.UI.frame:Show() end
-        ns.UI:Refresh()
+        ns.UI:ToggleLogPanel(true)
     elseif cmd == "comm" then
         GuildSRDB.ui.debugComm = not GuildSRDB.ui.debugComm
         ns:Chat("Addon message debug: " .. (GuildSRDB.ui.debugComm and "ON - every received GuildSR message is printed" or "OFF"))
