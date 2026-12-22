@@ -59,8 +59,8 @@ function UI:CreateRollFrame()
         r.name:SetWordWrap(false)
         r.bar = W.Bar(r, 10)
         r.bar:SetPoint("LEFT", r, "LEFT", 126, 0)
-        r.bar:SetWidth(150)
-        r.bar.wantWidth = 150
+        r.bar:SetWidth(128)
+        r.bar.wantWidth = 128
         r.val = W.Label(r, "", "GameFontHighlightSmall")
         r.val:SetPoint("RIGHT", r, "RIGHT", 0, 0)
         f.rows[i] = r
@@ -74,16 +74,16 @@ function UI:CreateRollFrame()
     f.roll:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 52)
 
     -- iba pre toho, kto roll spustil
-    f.finish = W.Btn(f, "End roll", 84, function() ns.Roll:Finish() end, nil, 28)
+    f.finish = W.Btn(f, "End roll", 72, function() ns.Roll:Finish() end, nil, 28)
     f.finish:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 14)
-    f.award = W.Btn(f, "Award", 132, function()
+    f.award = W.Btn(f, "Award", 116, function()
         local c = ns.Roll.current
         if c and c.winner then ns.Roll:Award(c.winner.name) end
     end, "success", 28)
     f.award:SetPoint("LEFT", f.finish, "RIGHT", 6, 0)
-    f.reroll = W.Btn(f, "Reroll tie", 74, function() ns.Roll:RerollTie() end, nil, 28)
+    f.reroll = W.Btn(f, "Reroll tie", 78, function() ns.Roll:RerollTie() end, nil, 28)
     f.reroll:SetPoint("LEFT", f.award, "RIGHT", 6, 0)
-    f.cancel = W.Btn(f, "Cancel", 50, function() ns.Roll:Cancel() end, "danger", 28)
+    f.cancel = W.Btn(f, "Cancel", 64, function() ns.Roll:Cancel() end, "danger", 28)
     f.cancel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
 
     -- testovací roll: simulované rolly a pohľad hráča
