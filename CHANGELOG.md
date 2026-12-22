@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Raid tab redesigned: header row, status summary, one row per player with its items below, bonus before -> after for closed raids.
 - TOC supports interface 16001 (1.60.1) and 16002 (1.60.2).
 - Automatic release to GitHub and CurseForge.
 

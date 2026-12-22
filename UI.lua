@@ -138,6 +138,8 @@ local function ListSetData(list, data)
         for c, fs in ipairs(row.cols) do fs:SetText(d.cols and d.cols[c] or "") end
         if d.header then
             row.bg:SetColorTexture(0.35, 0.3, 0.05, 0.35)
+        elseif d.group then
+            row.bg:SetColorTexture(0.25, 0.32, 0.5, 0.22)
         elseif i % 2 == 0 then
             row.bg:SetColorTexture(1, 1, 1, 0.03)
         else
@@ -728,15 +730,19 @@ function UI:BuildRaidPage(p)
     self.rInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -30)
     self.rInfo:SetPoint("RIGHT", p, "RIGHT", -4, 0)
 
-    self.rList = CreateList(p, { { w = 110 }, { w = 200 }, { w = 60, align = "RIGHT" }, { w = 90 } })
-    self.rList.sf:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -50)
+    self.rList = CreateList(p, { { w = 140 }, { w = 290 }, { w = 130 }, { w = 10 } })
+    self.rList.sf:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -60)
     self.rList.sf:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -26, 4)
 end
+
+local STATUS_SORT = { present = 1, late = 2, bench = 3, excused = 4, noshow = 5 }
 
 function UI:RefreshRaid()
     local raid = ns:GetRaid(self.selectedRaid)
     local officer = ns:IsOfficer()
-    for _, b in ipairs({ self.rLoad, self.rLock, self.rClose, self.rAdd, self.rAnnounce }) do b:SetShown(officer and raid ~= nil) end
+    local closed = raid and raid.status == "closed"
+    local officerBtns = { self.rLoad, self.rLock, self.rClose, self.rAdd, self.rAnnounce }
+    for _, b in ipairs(officerBtns) do b:SetShown(officer and raid ~= nil and not closed) end
     self.rCreate:SetShown(officer and raid == nil)
     self.rCreateInst:SetShown(officer and raid == nil)
     if not raid then
@@ -751,37 +757,73 @@ function UI:RefreshRaid()
         self.rList:SetData({})
         return
     end
-    local editable = officer and raid.status ~= "closed"
-    for _, b in ipairs({ self.rLoad, self.rLock, self.rClose, self.rAdd, self.rAnnounce }) do b:SetEnabled(editable) end
     self.rLock:SetText(raid.status == "locked" and "Unlock SR" or "Lock SR")
+    -- bez officer tlačidiel posunúť prehľad hore
+    local top = (officer and not closed) and -30 or -2
+    self.rInfo:ClearAllPoints()
+    self.rInfo:SetPoint("TOPLEFT", self.pages.raid, "TOPLEFT", 4, top)
+    self.rInfo:SetPoint("RIGHT", self.pages.raid, "RIGHT", -4, 0)
+    self.rList.sf:ClearAllPoints()
+    self.rList.sf:SetPoint("TOPLEFT", self.pages.raid, "TOPLEFT", 0, top - 30)
+    self.rList.sf:SetPoint("BOTTOMRIGHT", self.pages.raid, "BOTTOMRIGHT", -26, 4)
 
     local st = ns:S()
+    -- pri uzavretom raide ukázať zmenu bodov z histórie (pred -> po)
+    local change = {}
+    if closed then
+        for _, e in ipairs(st.log or {}) do
+            if e.raid == raid.id and e.name and e.item then
+                local k = e.name .. ":" .. e.item
+                if not change[k] then change[k] = { old = e.old } end
+                change[k].new = e.new
+                change[k].reason = e.reason
+            end
+        end
+    end
+
     local names = {}
     for n in pairs(raid.sr) do names[n] = true end
     for n in pairs(raid.attendance) do names[n] = true end
-    local sorted = {}
-    for n in pairs(names) do table.insert(sorted, n) end
-    table.sort(sorted)
+    local players = {}
+    for n in pairs(names) do
+        local status = raid.attendance[n]
+        if closed and raid.result then status = raid.result[n] or status end
+        local items = raid.sr[n] or {}
+        table.insert(players, { name = n, status = status, items = items })
+    end
+    table.sort(players, function(a, b)
+        local ha, hb = #a.items > 0, #b.items > 0
+        if ha ~= hb then return ha end
+        local sa, sb = STATUS_SORT[a.status or ""] or 9, STATUS_SORT[b.status or ""] or 9
+        if sa ~= sb then return sa < sb end
+        return a.name < b.name
+    end)
 
-    local data, srPlayers, present = {}, 0, 0
-    for _, name in ipairs(sorted) do
-        local status = raid.attendance[name]
-        if raid.status == "closed" and raid.result then status = raid.result[name] or status end
-        if status == "present" or status == "late" then present = present + 1 end
-        local label = status and (ns.ATT_LABEL[status] or ("|cff888888" .. status .. "|r")) or "|cff888888-|r"
-        local items = raid.sr[name] or {}
+    local counts = { present = 0, late = 0, bench = 0, excused = 0, noshow = 0, none = 0 }
+    local srPlayers = 0
+    local data = {}
+    table.insert(data, { header = true, cols = { "|cffffd100Player|r", "|cffffd100Status  /  reserved items|r",
+        closed and "|cffffd100Bonus before -> after|r" or "|cffffd100Roll bonus|r", "" } })
+
+    for _, p in ipairs(players) do
+        local name, status, items = p.name, p.status, p.items
+        local key = (status and counts[status]) and status or "none"
+        counts[key] = counts[key] + 1
         if #items > 0 then srPlayers = srPlayers + 1 end
-        local btn
-        if editable then
+        local label = status and (ns.ATT_LABEL[status] or ("|cff888888" .. status .. "|r")) or "|cffff8040no status|r"
+        local srText = #items > 0 and string.format("   |cffaaaaaa(%d SR)|r", #items) or "   |cff666666(no SR)|r"
+
+        local btn, btn2
+        if officer and not closed then
             local raidId = raid.id
             btn = { text = "Status...", w = 80, fn = function(anchor)
                 local r = ns:GetRaid(raidId)
                 if not r then return end
                 local cur = r.attendance[name]
                 local entries = {}
-                for _, st in ipairs(ns.ATT_ORDER) do
-                    table.insert(entries, { text = ns.ATT_LABEL[st], checked = cur == st, fn = function()
-                        ns:DoOp({ op = "attend", id = raidId, name = name, status = st })
+                for _, s in ipairs(ns.ATT_ORDER) do
+                    table.insert(entries, { text = ns.ATT_LABEL[s], checked = cur == s, fn = function()
+                        ns:DoOp({ op = "attend", id = raidId, name = name, status = s })
                     end })
                 end
                 table.insert(entries, { text = "|cff888888(clear)|r", checked = cur == nil, fn = function()
@@ -789,55 +831,65 @@ function UI:RefreshRaid()
                 end })
                 UI:ShowMenu(anchor, entries)
             end }
-        end
-        local editBtn
-        if editable then
-            editBtn = { text = "Edit SR", w = 70, fn = function()
+            btn2 = { text = "Edit SR", w = 70, fn = function()
                 UI.srTarget = (name ~= ns.PlayerName()) and name or nil
                 UI.page = "sr"
                 UI:Refresh()
             end }
         end
-        if #items == 0 then
-            table.insert(data, { cols = { ns:ClassColorName(name), "|cff888888no SR|r", "", label }, btn = btn, btn2 = editBtn })
-        else
-            for i, id in ipairs(items) do
-                local got = raid.awarded[name .. ":" .. id]
-                local bonus = ns.Points.Get(st, name, raid.instance, id)
-                table.insert(data, {
-                    itemID = id, icon = ns.ItemIcon(id),
-                    cols = {
-                        i == 1 and ns:ClassColorName(name) or "",
-                        ns.ItemColored(id) .. (got and "  |cff40ff40(won)|r" or ""),
-                        "+" .. bonus,
-                        i == 1 and label or "",
-                    },
-                    btn = (i == 1) and btn or nil,
-                    btn2 = (i == 1) and editBtn or nil,
-                })
+        table.insert(data, { group = true, cols = { ns:ClassColorName(name), label .. srText, "", "" }, btn = btn, btn2 = btn2 })
+
+        for _, id in ipairs(items) do
+            local won = raid.awarded[name .. ":" .. id]
+            local bonusText
+            local ch = change[name .. ":" .. id]
+            if ch then
+                local function fmt(v) return v and ("+" .. v) or "-" end
+                local col = (ch.new or 0) > (ch.old or 0) and "|cff40ff40" or ((ch.new or 0) < (ch.old or 0) and "|cffff6060" or "|cffaaaaaa")
+                bonusText = col .. fmt(ch.old) .. " -> " .. fmt(ch.new) .. "|r"
+            else
+                local b = ns.Points.Get(st, name, raid.instance, id)
+                bonusText = b > 0 and ("|cff40ff40+" .. b .. "|r") or "|cffaaaaaa+0|r"
             end
+            table.insert(data, {
+                itemID = id, icon = ns.ItemIcon(id),
+                cols = { "", ns.ItemColored(id) .. (won and "  |cff40ff40(won)|r" or ""), bonusText, "" },
+            })
         end
     end
 
     if #raid.awards > 0 then
-        table.insert(data, { header = true, cols = { "|cffffd100Awarded items|r" } })
+        table.insert(data, { header = true, cols = { "|cffffd100Awarded items|r", "", "", "" } })
         for _, a in ipairs(raid.awards) do
-            local how = a.sr and string.format("SR %d+%d", a.roll or 0, a.bonus or 0) or ("roll " .. tostring(a.roll or "-"))
+            local how
+            if a.sr and a.roll then
+                how = string.format("SR roll %d + %d = %d", a.roll, a.bonus or 0, a.roll + (a.bonus or 0))
+            elseif a.roll then
+                how = "roll " .. a.roll
+            else
+                how = "awarded by " .. tostring(a.by or "officer")
+            end
             table.insert(data, { itemID = a.item, icon = ns.ItemIcon(a.item),
-                cols = { ns:ClassColorName(a.name), ns.ItemColored(a.item), "", how } })
+                cols = { ns:ClassColorName(a.name), ns.ItemColored(a.item), "|cffaaaaaa" .. how .. "|r", "" } })
         end
     end
     self.rList:SetData(data)
 
-    local unmarked = 0
-    for n, items in pairs(raid.sr) do
-        if #items > 0 and not raid.attendance[n] then unmarked = unmarked + 1 end
+    local summary = string.format("%s %d   %s %d   %s %d   %s %d   %s %d",
+        ns.ATT_LABEL.present, counts.present, ns.ATT_LABEL.late, counts.late, ns.ATT_LABEL.bench, counts.bench,
+        ns.ATT_LABEL.excused, counts.excused, ns.ATT_LABEL.noshow, counts.noshow)
+    if counts.none > 0 and not closed then
+        summary = summary .. string.format("   |cffff8040No status %d (= No-show on close)|r", counts.none)
     end
-    local txt = string.format("Players with SR: %d   Present: %d   SR per player: %d", srPlayers, present, raid.srCount)
-    if raid.status ~= "closed" and unmarked > 0 then
-        txt = txt .. string.format("   |cffff8040No status: %d (= No-show on close)|r", unmarked)
+    local second
+    if closed then
+        second = string.format("|cff888888Closed %s - points applied.  Players with SR: %d  |  %d SR each|r",
+            date("%d.%m. %H:%M", raid.closedAt or 0), srPlayers, raid.srCount)
+    else
+        second = string.format("Players with SR: %d  |  %d SR each  |  SRs %s", srPlayers, raid.srCount,
+            raid.status == "locked" and "|cffffd100locked|r" or "|cff40ff40open|r")
     end
-    self.rInfo:SetText(txt)
+    self.rInfo:SetText(summary .. "\n" .. second)
 end
 
 function UI:LoadPresent()
