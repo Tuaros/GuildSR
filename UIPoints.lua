@@ -132,7 +132,7 @@ function UI:RefreshPoints()
                         H.muted .. date("%d.%m. ", e.t or 0) .. tostring(e.reason or "") .. "|r" } })
             end
         end
-        if #data == 0 then table.insert(data, { cols = { H.muted .. "No changes yet.|r" } }) end
+        if #data == 0 then table.insert(data, { wide = true, cols = { H.muted .. "No changes yet.|r" } }) end
         self.pHistList:SetData(data)
         return
     end
@@ -169,7 +169,8 @@ function UI:RefreshPoints()
         if not r then r = ItemRow(content) self.pRows[i] = r end
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-        r:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+        r:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y)
+        r:SetHeight(48)
         W.SetItemIcon(r.icon, it.id)
         r.name:SetText(ns.ItemColored(it.id))
         r.sub:SetText(string.format("%d player%s with points", #it.list, #it.list == 1 and "" or "s"))
@@ -216,7 +217,8 @@ function UI:RefreshPoints()
         if not r then r = RankRow(rc) rp.ranks[i] = r end
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", rc, "TOPLEFT", 0, -ry)
-        r:SetPoint("RIGHT", rc, "RIGHT", 0, 0)
+        r:SetPoint("TOPRIGHT", rc, "TOPRIGHT", 0, -ry)
+        r:SetHeight(58)
         r.rank:SetText((i == 1 and H.yellow or H.text) .. "#" .. i .. "|r")
         W.SetClassIcon(r.cls, e.name)
         local c = W.ClassColor(e.name)

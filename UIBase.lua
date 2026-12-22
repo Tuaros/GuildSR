@@ -432,6 +432,8 @@ function W.Scroll(parent)
     end)
     thumb:SetScript("OnMouseUp", function() thumb:SetScript("OnUpdate", nil) end)
     function sf:SetContentHeight(hh)
+        local w = sf:GetWidth()
+        if w and w > 20 then content:SetWidth(w - 8) end
         content:SetHeight(math.max(1, hh))
         self:ScrollTo(self:GetVerticalScroll())
     end
@@ -446,7 +448,8 @@ local function CreateRow(list, i)
     local row = CreateFrame("Button", nil, list.content)
     row:SetHeight(rh - 2)
     row:SetPoint("TOPLEFT", list.content, "TOPLEFT", 0, -(i - 1) * rh)
-    row:SetPoint("RIGHT", list.content, "RIGHT", 0, 0)
+    row:SetPoint("TOPRIGHT", list.content, "TOPRIGHT", 0, -(i - 1) * rh)
+    row:SetHeight(rh - 2)
     row.bg = row:CreateTexture(nil, "BACKGROUND")
     row.bg:SetAllPoints()
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
@@ -519,7 +522,10 @@ local function ListSetData(list, data)
         else
             row.icon:Hide()
         end
-        for c, fs in ipairs(row.cols) do fs:SetText(d.cols and d.cols[c] or "") end
+        for c, fs in ipairs(row.cols) do
+            fs:SetText(d.cols and d.cols[c] or "")
+            fs:SetWidth((c == 1 and d.wide) and 900 or list.columns[c].w)
+        end
         if d.header then
             local a = UI:Accent()
             row.bg:SetColorTexture(a[1] * 0.25, a[2] * 0.25, a[3] * 0.25, 0.9)
@@ -724,6 +730,7 @@ function UI:SelectRaid(id)
     GuildSRDB.ui.selectedRaid = id
     local r = ns:GetRaid(id)
     if r then
+        if self.srInst ~= r.instance then self.srBoss = nil self.srItem = nil end
         self.srInst = r.instance
         self.treeOpen[r.instance] = true
     end
@@ -745,6 +752,17 @@ function UI:RaidForLoot()
                 self:Refresh()
                 return open[i]
             end
+        end
+    end
+    if not sel or sel.status == "closed" then
+        local open = ns:OpenRaids()
+        local pick = open[#open]
+        if pick then
+            self.selectedRaid = pick.id
+            GuildSRDB.ui.selectedRaid = pick.id
+            ns:Print("Using raid: " .. ns:RaidLabel(pick))
+            self:Refresh()
+            return pick
         end
     end
     return sel

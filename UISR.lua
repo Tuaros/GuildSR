@@ -316,7 +316,7 @@ function UI:RefreshTree()
         if not r then r = TreeRow(content) self.treeRows[i] = r end
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-        r:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+        r:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y)
         r.exp:Hide() r.pill:Hide() r.bar:Hide()
         r.sel:SetColorTexture(0, 0, 0, 0)
         r.text:ClearAllPoints()
@@ -461,6 +461,11 @@ function UI:RefreshSR()
     local inst = self:SRInstance()
     local raid = self:SRRaid()
     local d = ns.LootData[inst]
+    if self.srBoss then
+        local ok = false
+        for _, e in ipairs(ns.Loot:GetItems(inst)) do if e.boss == self.srBoss then ok = true break end end
+        if not ok then self.srBoss = nil end
+    end
 
     self:RefreshTree()
 
@@ -518,7 +523,8 @@ function UI:RefreshSR()
             if not hr then hr = HeadRow(content) self.headRows[nh] = hr end
             hr:ClearAllPoints()
             hr:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-            hr:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+            hr:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y)
+            hr:SetHeight(ROW_HEAD)
             hr.text:SetText(e.boss)
             hr:Show()
             y = y + ROW_HEAD + 4
@@ -529,7 +535,8 @@ function UI:RefreshSR()
         if not r then r = ItemRow(content) self.itemRows[ni] = r end
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-        r:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+        r:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y)
+        r:SetHeight(ROW_ITEM - 6)
         local id = e.id
         r.itemID = id
         W.SetItemIcon(r.icon, id)
@@ -578,7 +585,8 @@ function UI:RefreshSR()
         if not hr then hr = HeadRow(content) self.headRows[nh] = hr end
         hr:ClearAllPoints()
         hr:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
-        hr:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+        hr:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, 0)
+        hr:SetHeight(ROW_HEAD)
         hr.text:SetText(H.muted .. (filter ~= "" and ("No item matches \"" .. filter .. "\".") or "No items match this filter.") .. "|r")
         hr:Show()
         y = ROW_HEAD

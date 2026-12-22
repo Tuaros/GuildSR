@@ -218,7 +218,7 @@ function UI:RefreshOfficer()
             })
         end
     end
-    if #data == 0 then table.insert(data, { cols = { H.muted .. "No upcoming raids. Plan one on the left.|r" } }) end
+    if #data == 0 then table.insert(data, { wide = true, cols = { H.muted .. "No upcoming raids. Plan one on the left.|r" } }) end
     self.oRaids:SetData(data)
 
     for key, e in pairs(self.oFields) do

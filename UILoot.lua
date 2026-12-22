@@ -178,7 +178,7 @@ function UI:RefreshLoot()
         self.lh.crumb:SetText("Loot")
         self.lh.sub:SetText("No raid selected")
         for _, b in pairs(self.lStats) do b.val:SetText("-") end
-        self.lList:SetData({ { cols = { H.muted .. "No raid. Plan one in the Officer tab or pick one at the top right.|r" } } })
+        self.lList:SetData({ { wide = true, cols = { H.muted .. "No raid. Plan one in the Officer tab or pick one at the top right.|r" } } })
         return
     end
     self.lh.crumb:SetText("Loot  >  " .. ns.Loot:InstanceName(raid.instance) .. "  >  " .. H.text .. date("%a %d.%m. %H:%M", ns.RaidDate(raid)) .. "|r")
@@ -221,7 +221,7 @@ function UI:RefreshLoot()
         })
     end
     if #data == 0 then
-        table.insert(data, { cols = { H.muted .. "Nothing looted yet. Drops appear here when an officer opens a boss loot window or loot is received.|r" } })
+        table.insert(data, { wide = true, cols = { H.muted .. (raid.status == "closed" and "No drops were recorded in this raid. Pick another raid at the top right." or "Nothing looted yet. Drops appear here when the raid manager opens a boss loot window, or Alt+clicks an item.") .. "|r" } })
     end
     self.lList:SetData(data)
     self.lStats.drops.val:SetText(#drops)
