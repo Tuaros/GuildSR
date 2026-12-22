@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.0
+- New modern look: icon rail on the left, flat dark panels, item icons with quality borders, accent themes (Royal, Emerald, Crimson, Gold, Violet, Midnight).
+- My SR: instance tree with raid dates and bosses, search, filters (Weapons, Armor, Jewelry, My class, Reserved), "+ Reserve" buttons and a progress bar.
+- Item detail panel: your roll bonus and progress, priority queue, loot history.
+- Raids have a date and time. Officers plan them in the Officer tab and players pick the date they reserve for.
+- Raid tab (officers only): player cards with the bonus next to every reserved item, attendance bar.
+- Points tab: item leaderboard showing who is next in line for each item.
+- New roll window for everyone with the addon: countdown bar, roll + bonus bars, SR players still waiting.
+- The raid manager can set the roll time per raid (10-60 s) in the Loot tab or the loot panel.
+
 ## v0.2.5
 - Dungeon loot tables: Stratholme and Scholomance (rare items are tracked there).
 - Log moved to a side panel left of the main window, toggled with the Log button bottom left.

@@ -9,13 +9,13 @@ ns.Ops = Ops
 local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
 }
 
 -- Kým má raid správcu, tieto operácie smie robiť iba správca (alebo GM)
 local MANAGED = {
     status = true, attend = true, attendBulk = true, close = true, award = true, delete = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
 }
 
 -- Môže tento hráč meniť raid? (officer, a ak má raid správcu, tak iba správca alebo GM)
@@ -85,6 +85,7 @@ function Ops.create(st, op, sender)
     st.raids[op.id] = {
         id = op.id, instance = op.inst, srCount = count,
         status = "open", created = op.created or ns.Now(), createdBy = sender,
+        date = tonumber(op.date) or op.created or ns.Now(),
         sr = {}, attendance = {}, awards = {}, awarded = {},
     }
     table.insert(st.raidOrder, op.id)
@@ -295,5 +296,15 @@ function Ops.manager(st, op)
         if not ns:IsOfficer(name) then return false, name .. " is not an officer" end
     end
     r.manager = name
+    return true
+end
+
+-- Čas na roll v sekundách pre konkrétny raid (nastavuje správca raidu)
+function Ops.rolltime(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    local sec = tonumber(op.sec)
+    if sec and (sec < 5 or sec > 120) then return false, "roll time must be 5-120 s" end
+    r.rollTime = sec and math.floor(sec) or nil
     return true
 end

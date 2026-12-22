@@ -1,0 +1,218 @@
+-- GuildSR - Roll okno (v0.3). Vyskočí každému s addonom, keď správca raidu spustí roll.
+local ADDON, ns = ...
+local UI = ns.UI
+local W = UI.W
+local C = W.C
+local H = W.HEX
+
+local FW, FH = 380, 420
+local MAX_ROWS = 8
+
+function UI:CreateRollFrame()
+    local f = W.Window("GuildSRRollFrame", FW, FH, "LOOT ROLL")
+    f:SetPoint("RIGHT", UIParent, "RIGHT", -240, 60)
+    f:Hide()
+    f.close:SetScript("OnClick", function()
+        local c = ns.Roll.current
+        if c and c.remote then ns.Roll.current = nil end
+        f:Hide()
+    end)
+
+    f.icon = W.ItemIcon(f, 48)
+    f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -36)
+    f.icon:EnableMouse(true)
+    f.icon:SetScript("OnEnter", function(self)
+        local c = ns.Roll.current
+        if c then GameTooltip:SetOwner(self, "ANCHOR_LEFT") GameTooltip:SetItemByID(c.item) GameTooltip:Show() end
+    end)
+    f.icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.name = W.Label(f, "", "GameFontNormalLarge")
+    f.name:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 12, -2)
+    f.name:SetPoint("RIGHT", f, "RIGHT", -16, 0)
+    f.name:SetWordWrap(false)
+    f.sub = W.Label(f, "", "GameFontHighlightSmall", C.muted)
+    f.sub:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -5)
+    f.sub:SetPoint("RIGHT", f, "RIGHT", -16, 0)
+    f.sub:SetWordWrap(false)
+
+    f.timeBar = W.Bar(f, 6)
+    f.timeBar:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -100)
+    f.timeBar:SetWidth(FW - 32)
+    f.timeBar.wantWidth = FW - 32
+    f.timer = W.Label(f, "", "GameFontHighlightSmall", C.text)
+    f.timer:SetPoint("TOPLEFT", f.timeBar, "BOTTOMLEFT", 0, -6)
+    f.mode = W.Label(f, "", "GameFontHighlightSmall", C.muted)
+    f.mode:SetPoint("TOPRIGHT", f.timeBar, "BOTTOMRIGHT", 0, -6)
+
+    local cap = W.Caption(f, "RESULTS  (roll + bonus)")
+    cap:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -136)
+    f.rows = {}
+    for i = 1, MAX_ROWS do
+        local r = CreateFrame("Frame", nil, f)
+        r:SetSize(FW - 32, 26)
+        r:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -154 - (i - 1) * 28)
+        r.cls = W.ClassIcon(r, 16)
+        r.cls:SetPoint("LEFT", 0, 0)
+        r.name = W.Label(r, "", "GameFontHighlightSmall")
+        r.name:SetPoint("LEFT", r.cls, "RIGHT", 6, 0)
+        r.name:SetWidth(100)
+        r.name:SetWordWrap(false)
+        r.bar = W.Bar(r, 10)
+        r.bar:SetPoint("LEFT", r, "LEFT", 126, 0)
+        r.bar:SetWidth(150)
+        r.bar.wantWidth = 150
+        r.val = W.Label(r, "", "GameFontHighlightSmall")
+        r.val:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+        f.rows[i] = r
+    end
+    f.waiting = W.Label(f, "Waiting for rolls...", "GameFontHighlightSmall", C.muted)
+    f.waiting:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -158)
+
+    f.roll = W.Btn(f, "Roll (1-100)", FW - 32, function()
+        if RandomRoll then RandomRoll(1, 100) else SlashCmdList.RANDOM("1 100") end
+    end, "primary", 34)
+    f.roll:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 52)
+
+    -- iba pre toho, kto roll spustil
+    f.finish = W.Btn(f, "End roll", 84, function() ns.Roll:Finish() end, nil, 28)
+    f.finish:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 14)
+    f.award = W.Btn(f, "Award", 132, function()
+        local c = ns.Roll.current
+        if c and c.winner then ns.Roll:Award(c.winner.name) end
+    end, "success", 28)
+    f.award:SetPoint("LEFT", f.finish, "RIGHT", 6, 0)
+    f.reroll = W.Btn(f, "Reroll tie", 74, function() ns.Roll:RerollTie() end, nil, 28)
+    f.reroll:SetPoint("LEFT", f.award, "RIGHT", 6, 0)
+    f.cancel = W.Btn(f, "Cancel", 50, function() ns.Roll:Cancel() end, "danger", 28)
+    f.cancel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
+
+    f:SetScript("OnUpdate", function(self, elapsed)
+        self.acc = (self.acc or 0) + elapsed
+        if self.acc < 0.1 then return end
+        self.acc = 0
+        local c = ns.Roll.current
+        if c and not c.finished then
+            local left = math.max(0, c.endsAt - GetTime())
+            local dur = math.max(1, c.duration or 20)
+            W.SetBar(self.timeBar, left / dur, left < 5 and C.red or UI:Accent())
+            self.timer:SetText(string.format("%s%ds|r left", left < 5 and H.red or H.white, math.ceil(left)))
+        end
+    end)
+    self.rollFrame = f
+    f:SetScale(self:Scale())
+end
+
+function UI:RefreshRoll()
+    local c = ns.Roll.current
+    if not c then
+        if self.rollFrame then self.rollFrame:Hide() end
+        return
+    end
+    if not self.rollFrame then self:CreateRollFrame() end
+    local f = self.rollFrame
+    local master = not c.remote
+    local me = ns.PlayerName()
+
+    W.SetItemIcon(f.icon, c.item)
+    f.name:SetText(ns.ItemColored(c.item))
+    local raid = ns:GetRaid(c.raidId)
+    local bossTxt = raid and ns.Loot:BossOf(raid.instance, c.item)
+    local nSR = 0
+    for _ in pairs(c.holders or {}) do nSR = nSR + 1 end
+    f.sub:SetText(string.format("%s%s  ·  started by %s", bossTxt and (bossTxt .. "  ·  ") or "", W.ItemSlotText(c.item), c.master or "?"))
+    if c.tie then
+        f.mode:SetText(H.yellow .. "Tie reroll|r")
+    elseif c.hasSR then
+        f.mode:SetText(H.green .. nSR .. " SR - only SR rolls count|r")
+    else
+        f.mode:SetText(H.muted .. "No SR - free roll|r")
+    end
+
+    -- výsledky: rolly + SR hráči, ktorí ešte nerollli
+    local list = ns.Roll:Evaluate() or {}
+    local rolled = {}
+    for _, e in ipairs(list) do rolled[e.name] = true end
+    local waiting = {}
+    for n, b in pairs(c.holders or {}) do
+        if not rolled[n] then table.insert(waiting, { name = n, bonus = b }) end
+    end
+    table.sort(waiting, function(a, b) return a.bonus > b.bonus end)
+    local maxTotal = 100
+    for _, e in ipairs(list) do maxTotal = math.max(maxTotal, e.total) end
+    for _, e in ipairs(waiting) do maxTotal = math.max(maxTotal, 100 + e.bonus) end
+
+    local winnerName = c.winner and c.winner.name or c.winnerName
+    local i = 0
+    local function row(name, roll, bonus, eligible, pending)
+        i = i + 1
+        local r = f.rows[i]
+        if not r then return end
+        W.SetClassIcon(r.cls, name)
+        local cc = W.ClassColor(name)
+        local isWin = winnerName == name
+        r.name:SetText((isWin and "> " or "") .. name)
+        if eligible then r.name:SetTextColor(cc[1], cc[2], cc[3]) else r.name:SetTextColor(0.45, 0.45, 0.45) end
+        if pending then
+            W.SetBar(r.bar, 0, nil, bonus / maxTotal, C.green)
+            r.val:SetText(H.muted .. "+" .. bonus .. " · waiting|r")
+        else
+            local a = eligible and (isWin and { 0.98, 0.8, 0.08 } or UI:Accent()) or { 0.35, 0.35, 0.35 }
+            W.SetBar(r.bar, roll / maxTotal, a, bonus > 0 and (bonus / maxTotal) or nil, C.green)
+            if bonus > 0 then
+                r.val:SetText(string.format("%d %s+ %d|r = %s%d|r", roll, H.green, bonus, isWin and H.yellow or H.white, roll + bonus))
+            else
+                r.val:SetText((eligible and (isWin and H.yellow or H.white) or H.muted) .. roll .. (eligible and "" or " (no SR)") .. "|r")
+            end
+        end
+        r:Show()
+    end
+    for _, e in ipairs(list) do row(e.name, e.roll, e.bonus, e.eligible, false) end
+    if not c.finished then
+        for _, e in ipairs(waiting) do row(e.name, 0, e.bonus, true, true) end
+    end
+    for j = i + 1, MAX_ROWS do f.rows[j]:Hide() end
+    f.waiting:SetShown(i == 0)
+
+    local myRoll = c.rolls and c.rolls[me]
+    local canRoll = not c.finished and not myRoll and (not c.tie or (c.holders and c.holders[me] ~= nil))
+    f.roll:SetEnabled(canRoll)
+    if myRoll then
+        f.roll:SetText("You rolled " .. myRoll)
+    elseif c.hasSR and c.holders and c.holders[me] then
+        f.roll:SetText("Roll (1-100)  +" .. c.holders[me] .. " bonus")
+    else
+        f.roll:SetText("Roll (1-100)")
+    end
+
+    f.finish:SetShown(master)
+    f.award:SetShown(master)
+    f.reroll:SetShown(master)
+    f.cancel:SetShown(master)
+    if master then
+        f.finish:SetEnabled(not c.finished)
+        f.award:SetEnabled(c.finished and c.winner ~= nil)
+        f.award:SetText(c.winner and ("Award: " .. c.winner.name) or "Award")
+        f.reroll:SetEnabled(c.finished and c.tied ~= nil)
+    end
+    f:SetHeight(master and FH or (FH - 40))
+    f.roll:ClearAllPoints()
+    f.roll:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, master and 52 or 14)
+
+    if c.finished then
+        W.SetBar(f.timeBar, 0)
+        local txt
+        if master then
+            txt = c.winner and (H.green .. "Done - press Award to confirm.|r") or (c.tied and (H.yellow .. "Tie - reroll.|r") or (H.muted .. "Nobody rolled.|r"))
+        else
+            txt = winnerName and (H.green .. "Winner: " .. winnerName .. "|r") or (c.tied and (H.yellow .. "Tie - reroll|r") or (H.muted .. "Finished|r"))
+        end
+        f.timer:SetText(txt)
+    end
+    if f.lastRoll ~= c then
+        f.lastRoll = c
+        f:Show()
+        f:Raise()
+        if PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850) end
+    end
+    f:Show()
+end

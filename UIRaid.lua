@@ -1,0 +1,439 @@
+-- GuildSR - záložka Raid (v0.3, iba officeri): dochádzka, karty hráčov s SR itemami a bonusmi
+local ADDON, ns = ...
+local UI = ns.UI
+local W = UI.W
+local C = W.C
+local H = W.HEX
+
+local STATUS_SORT = { present = 1, late = 2, bench = 3, excused = 4, noshow = 5 }
+local STATUS_KIND = { present = "green", late = "yellow", bench = "blue", excused = "muted", noshow = "red" }
+local STATUS_TEXT = { present = "Present", late = "Late", bench = "Bench", excused = "Excused", noshow = "No-show" }
+local SEG_COLOR = {
+    present = { 0.086, 0.639, 0.290 }, late = { 0.792, 0.541, 0.016 }, bench = { 0.145, 0.388, 0.922 },
+    excused = { 0.42, 0.45, 0.5 }, noshow = { 0.863, 0.149, 0.149 }, none = { 0.25, 0.28, 0.33 },
+}
+
+function UI:BuildRaidPage(p)
+    self.rh = self:PageHeader(p, true)
+    self.rh.title:SetText("Raid roster")
+
+    -- prázdny stav
+    self.rEmpty = W.Label(p, "", "GameFontHighlight", C.muted)
+    self.rEmpty:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -110)
+    self.rCreate = W.Btn(p, "Plan a raid", 140, function() UI.page = "officer" UI:Refresh() end, "primary", 30)
+    self.rCreate:SetPoint("TOPLEFT", self.rEmpty, "BOTTOMLEFT", 0, -12)
+
+    -- lišta dochádzky
+    self.rBar = CreateFrame("Frame", nil, p)
+    self.rBar:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -96)
+    self.rBar:SetPoint("TOPRIGHT", p, "TOPRIGHT", -20, -96)
+    self.rBar:SetHeight(12)
+    self.rBar.bg = self.rBar:CreateTexture(nil, "BACKGROUND")
+    self.rBar.bg:SetAllPoints()
+    W.Fill(self.rBar.bg, C.panel2)
+    self.rSegs, self.rLegend = {}, {}
+    for i, key in ipairs({ "present", "late", "bench", "excused", "noshow", "none" }) do
+        local t = self.rBar:CreateTexture(nil, "ARTWORK")
+        local c = SEG_COLOR[key]
+        t:SetColorTexture(c[1], c[2], c[3], 1)
+        self.rSegs[key] = t
+        if key ~= "none" then
+            local sw = p:CreateTexture(nil, "ARTWORK")
+            sw:SetSize(10, 10)
+            sw:SetColorTexture(c[1], c[2], c[3], 1)
+            sw:SetPoint("TOPLEFT", p, "TOPLEFT", 20 + (i - 1) * 130, -118)
+            local lbl = W.Label(p, "", "GameFontHighlightSmall", C.text)
+            lbl:SetPoint("LEFT", sw, "RIGHT", 6, 0)
+            self.rLegend[key] = { sw = sw, lbl = lbl }
+        end
+    end
+    self.rNone = W.Label(p, "", "GameFontHighlightSmall")
+    self.rNone:SetPoint("TOPLEFT", p, "TOPLEFT", 670, -116)
+
+    -- tlačidlá
+    local bx = 20
+    local function add(text, w, fn, style)
+        local b = W.Btn(p, text, w, fn, style, 28)
+        b:SetPoint("TOPLEFT", p, "TOPLEFT", bx, -140)
+        bx = bx + w + 6
+        return b
+    end
+    self.rLoad = add("Load present", 110, function() UI:LoadPresent() end)
+    self.rLock = add("Lock SR", 90, function()
+        local r = ns:GetRaid(UI.selectedRaid)
+        if r then ns:DoOp({ op = "status", id = r.id, status = r.status == "open" and "locked" or "open" }) end
+    end)
+    self.rAnnounce = add("Announce SR", 106, function() ns.Whisper:Announce(ns:GetRaid(UI.selectedRaid)) end)
+    self.rAdd = add("Add player", 96, function()
+        W.Ask("Player name (added as Present):", "", function(txt)
+            local name = ns.Short(strtrim(txt or ""))
+            local r = ns:GetRaid(UI.selectedRaid)
+            if name and r then ns:DoOp({ op = "attend", id = r.id, name = name, status = "present" }) end
+        end)
+    end)
+    self.rManager = add("Manager: none", 190, function(btn) UI:ManagerMenu(btn) end)
+    self.rManager:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Raid manager")
+        GameTooltip:AddLine("After the SRs are locked, pick one officer who runs this raid. While a manager is set, only the manager (or the GM) can change attendance, roll, award loot and close the raid.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.rManager:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.rClose = add("Close raid", 110, function() UI:CloseRaid() end, "primary")
+
+    self.rInfo = W.Label(p, "", "GameFontHighlightSmall", C.muted)
+    self.rInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -176)
+
+    self.rScroll = W.Scroll(p)
+    self.rScroll:SetPoint("TOPLEFT", p, "TOPLEFT", 16, -196)
+    self.rScroll:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -12, 22)
+    self.rCards = {}
+    self.rAwardRows = {}
+end
+
+function UI:ManagerMenu(anchor)
+    local raid = ns:GetRaid(self.selectedRaid)
+    if not raid then return end
+    if raid.status ~= "locked" and not raid.manager then
+        ns:Print("Lock the SRs first, then pick a raid manager.", "important")
+        return
+    end
+    local names, me = {}, ns.PlayerName()
+    for _, m in ipairs(ns.LootMaster:GroupMembers()) do
+        if ns:IsOfficer(m.name) then table.insert(names, m.name) end
+    end
+    local hasMe = false
+    for _, n in ipairs(names) do if n == me then hasMe = true end end
+    if not hasMe and ns:IsOfficer() then table.insert(names, me) end
+    table.sort(names)
+    local entries = {}
+    for _, n in ipairs(names) do
+        table.insert(entries, { text = ns:ClassColorName(n) .. (n == me and ("  " .. H.muted .. "(me)|r") or ""), checked = raid.manager == n,
+            fn = function() ns:DoOp({ op = "manager", id = raid.id, name = n }) end })
+    end
+    table.insert(entries, { text = H.muted .. "None - every officer can manage|r", checked = raid.manager == nil,
+        fn = function() ns:DoOp({ op = "manager", id = raid.id }) end })
+    self:ShowMenu(anchor, entries)
+end
+
+function UI:StatusMenu(anchor, raidId, name)
+    local r = ns:GetRaid(raidId)
+    if not r then return end
+    local cur = r.attendance[name]
+    local entries = {}
+    for _, s in ipairs(ns.ATT_ORDER) do
+        table.insert(entries, { text = ns.ATT_LABEL[s], checked = cur == s, fn = function()
+            ns:DoOp({ op = "attend", id = raidId, name = name, status = s })
+        end })
+    end
+    table.insert(entries, { text = H.muted .. "(clear)|r", checked = cur == nil, fn = function()
+        ns:DoOp({ op = "attend", id = raidId, name = name })
+    end })
+    self:ShowMenu(anchor, entries)
+end
+
+---------------------------------------------------------------------------
+-- Karta hráča
+---------------------------------------------------------------------------
+local function Card(parent)
+    local c = CreateFrame("Frame", nil, parent)
+    W.Skin(c, C.panel, C.border)
+    c.cls = W.ClassIcon(c, 34)
+    c.cls:SetPoint("TOPLEFT", c, "TOPLEFT", 12, -12)
+    c.name = W.Label(c, "", "GameFontNormalLarge")
+    c.name:SetPoint("TOPLEFT", c.cls, "TOPRIGHT", 10, -1)
+    c.sub = W.Label(c, "", "GameFontHighlightSmall", C.muted)
+    c.sub:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -3)
+    c.edit = W.Btn(c, "Edit SR", 70, nil, nil, 22)
+    c.edit:SetPoint("TOPRIGHT", c, "TOPRIGHT", -12, -12)
+    c.status = W.Btn(c, "", 96, nil, nil, 22)
+    c.status:SetPoint("RIGHT", c.edit, "LEFT", -6, 0)
+    c.statusPill = W.Pill(c, 80, 22)
+    c.statusPill:SetPoint("TOPRIGHT", c, "TOPRIGHT", -12, -12)
+    c.items = {}
+    return c
+end
+
+local function CardItem(card, i)
+    local it = card.items[i]
+    if it then return it end
+    it = CreateFrame("Frame", nil, card)
+    it:SetHeight(24)
+    it:EnableMouse(true)
+    it.icon = W.ItemIcon(it, 20)
+    it.icon:SetPoint("LEFT", it, "LEFT", 0, 0)
+    it.name = W.Label(it, "", "GameFontHighlightSmall")
+    it.name:SetPoint("LEFT", it.icon, "RIGHT", 8, 0)
+    it.name:SetWordWrap(false)
+    it.bonus = W.Label(it, "", "GameFontHighlight")
+    it.bonus:SetPoint("RIGHT", it, "RIGHT", 0, 0)
+    it.name:SetPoint("RIGHT", it.bonus, "LEFT", -8, 0)
+    it:SetScript("OnEnter", function(self)
+        if self.itemID then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") GameTooltip:SetItemByID(self.itemID) GameTooltip:Show() end
+    end)
+    it:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    card.items[i] = it
+    return it
+end
+
+function UI:RefreshRaid()
+    if not self.rScroll then return end
+    local raid = ns:GetRaid(self.selectedRaid)
+    local canManage = ns:IsOfficer() and ns:CanManage(raid)
+    local closed = raid and raid.status == "closed"
+    local h = self.rh
+    h.chip:SetText(self:RaidChipText(raid))
+
+    local hasRaid = raid ~= nil
+    self.rEmpty:SetShown(not hasRaid)
+    self.rCreate:SetShown(not hasRaid)
+    for _, el in ipairs({ self.rBar, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rManager, self.rClose, self.rInfo, self.rScroll, self.rNone }) do
+        el:SetShown(hasRaid)
+    end
+    for _, l in pairs(self.rLegend) do l.sw:SetShown(hasRaid) l.lbl:SetShown(hasRaid) end
+    if not raid then
+        h.crumb:SetText("Raid")
+        h.sub:SetText("Officers only")
+        self.rEmpty:SetText("No raid selected. Plan one in the Officer tab, or pick one with the button at the top right.")
+        return
+    end
+    local section = (ns.LootData[raid.instance] and (ns.LootData[raid.instance].size or 0) >= 10) and "Raids" or "Dungeons"
+    h.crumb:SetText(string.format("%s  >  %s  >  %s%s|r", section, ns.Loot:InstanceName(raid.instance), H.text, date("%a %d.%m. %H:%M", ns.RaidDate(raid))))
+
+    for _, b in ipairs({ self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rClose }) do
+        b:SetShown(not closed)
+        b:SetEnabled(canManage)
+    end
+    self.rManager:SetShown(not closed)
+    self.rManager:SetText("Manager: " .. (raid.manager or "none"))
+    self.rManager:SetEnabled(canManage and (raid.status == "locked" or raid.manager ~= nil))
+    self.rLock:SetText(raid.status == "locked" and "Unlock SR" or "Lock SR")
+
+    local st = ns:S()
+    local change = {}
+    if closed then
+        for _, e in ipairs(st.log or {}) do
+            if e.raid == raid.id and e.name and e.item then
+                local k = e.name .. ":" .. e.item
+                if not change[k] then change[k] = { old = e.old } end
+                change[k].new = e.new
+            end
+        end
+    end
+
+    -- hráči
+    local names = {}
+    for n in pairs(raid.sr) do names[n] = true end
+    for n in pairs(raid.attendance) do names[n] = true end
+    local players = {}
+    for n in pairs(names) do
+        local status = raid.attendance[n]
+        if closed and raid.result then status = raid.result[n] or status end
+        table.insert(players, { name = n, status = status, items = raid.sr[n] or {} })
+    end
+    table.sort(players, function(a, b)
+        local sa, sb = STATUS_SORT[a.status or ""] or 9, STATUS_SORT[b.status or ""] or 9
+        if sa ~= sb then return sa < sb end
+        return a.name < b.name
+    end)
+
+    local counts = { present = 0, late = 0, bench = 0, excused = 0, noshow = 0, none = 0 }
+    local srPlayers = 0
+    for _, pl in ipairs(players) do
+        local k = (pl.status and counts[pl.status]) and pl.status or "none"
+        counts[k] = counts[k] + 1
+        if #pl.items > 0 then srPlayers = srPlayers + 1 end
+    end
+    h.sub:SetText(string.format("Officers only  ·  %d players  ·  %d with SR  ·  %d SR per player", #players, srPlayers, raid.srCount))
+
+    -- lišta dochádzky
+    local total = math.max(1, #players)
+    local bw = self.rBar:GetWidth()
+    if not bw or bw <= 0 then bw = 900 end
+    local x = 0
+    for _, key in ipairs({ "present", "late", "bench", "excused", "noshow", "none" }) do
+        local seg = self.rSegs[key]
+        local w = bw * counts[key] / total
+        seg:ClearAllPoints()
+        if w > 0 then
+            seg:SetPoint("TOPLEFT", self.rBar, "TOPLEFT", x, 0)
+            seg:SetPoint("BOTTOMLEFT", self.rBar, "BOTTOMLEFT", x, 0)
+            seg:SetWidth(w)
+            seg:Show()
+        else
+            seg:Hide()
+        end
+        x = x + w
+    end
+    for key, l in pairs(self.rLegend) do l.lbl:SetText(STATUS_TEXT[key] .. " " .. counts[key]) end
+    self.rNone:SetText(counts.none > 0 and not closed and (H.yellow .. counts.none .. " without status (= No-show on close)|r") or "")
+
+    if closed then
+        self.rInfo:SetText(string.format("Closed %s - points applied. Bonus shows before -> after.", date("%d.%m. %H:%M", raid.closedAt or 0)))
+    elseif raid.manager and not canManage then
+        self.rInfo:SetText(H.yellow .. "Managed by " .. raid.manager .. " - view only.|r")
+    else
+        self.rInfo:SetText(raid.status == "locked" and "SRs are locked." or "SRs are open - players can still change them.")
+    end
+
+    -- karty v dvoch stĺpcoch
+    local content = self.rScroll.content
+    local cw = content:GetWidth()
+    if not cw or cw < 100 then cw = 1000 end
+    local colW = (cw - 12) / 2
+    local colY = { 0, 0 }
+    local a = self:Accent()
+    for i, pl in ipairs(players) do
+        local card = self.rCards[i]
+        if not card then card = Card(content) self.rCards[i] = card end
+        local col = (colY[1] <= colY[2]) and 1 or 2
+        local nItems = math.max(1, #pl.items)
+        local ch = 58 + nItems * 26 + 6
+        card:ClearAllPoints()
+        card:SetPoint("TOPLEFT", content, "TOPLEFT", (col - 1) * (colW + 12), -colY[col])
+        card:SetSize(colW, ch)
+        colY[col] = colY[col] + ch + 10
+
+        W.SetClassIcon(card.cls, pl.name)
+        local cc = W.ClassColor(pl.name)
+        card.name:SetText(pl.name)
+        card.name:SetTextColor(cc[1], cc[2], cc[3])
+        card.sub:SetText(W.ClassName(pl.name))
+        local raidId, name = raid.id, pl.name
+        if canManage and not closed then
+            card.status:Show() card.edit:Show() card.statusPill:Hide()
+            card.status:SetText(STATUS_TEXT[pl.status] or "no status")
+            card.status:SetScript("OnClick", function(btn) UI:StatusMenu(btn, raidId, name) end)
+            local sc = SEG_COLOR[pl.status or "none"]
+            card.status.bgTex:SetColorTexture(sc[1] * 0.35, sc[2] * 0.35, sc[3] * 0.35, 1)
+            W.SetBorderColor(card.status, { sc[1] * 0.7, sc[2] * 0.7, sc[3] * 0.7, 1 })
+            card.edit:SetScript("OnClick", function()
+                UI.srTarget = (name ~= ns.PlayerName()) and name or nil
+                UI:SelectRaid(raidId)
+                UI.page = "sr"
+                UI:Refresh()
+            end)
+        else
+            card.status:Hide() card.edit:Hide() card.statusPill:Show()
+            W.SetPill(card.statusPill, STATUS_TEXT[pl.status] or "no status", STATUS_KIND[pl.status] or "muted")
+        end
+
+        for j, it in ipairs(card.items) do it:Hide() end
+        if #pl.items == 0 then
+            local it = CardItem(card, 1)
+            it:ClearAllPoints()
+            it:SetPoint("TOPLEFT", card, "TOPLEFT", 56, -56)
+            it:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+            it.itemID = nil
+            it.icon:Hide()
+            it.name:SetText(H.muted .. "no SR|r")
+            it.bonus:SetText("")
+            it:Show()
+        else
+            for j, id in ipairs(pl.items) do
+                local it = CardItem(card, j)
+                it:ClearAllPoints()
+                it:SetPoint("TOPLEFT", card, "TOPLEFT", 56, -56 - (j - 1) * 26)
+                it:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+                it.itemID = id
+                it.icon:Show()
+                W.SetItemIcon(it.icon, id)
+                local won = raid.awarded[name .. ":" .. id]
+                it.name:SetText(ns.ItemColored(id) .. (won and ("  " .. H.green .. "(won)|r") or ""))
+                local chg = change[name .. ":" .. id]
+                if chg then
+                    local function fmt(v) return v and ("+" .. v) or "-" end
+                    local col2 = (chg.new or 0) > (chg.old or 0) and H.green or (((chg.new or 0) < (chg.old or 0)) and H.red or H.muted)
+                    it.bonus:SetText(col2 .. fmt(chg.old) .. " -> " .. fmt(chg.new) .. "|r")
+                else
+                    local b = ns.Points.Get(st, name, raid.instance, id)
+                    it.bonus:SetText((b > 0 and H.green or H.muted) .. "+" .. b .. "|r")
+                end
+                it:Show()
+            end
+        end
+        card:Show()
+    end
+    for i = #players + 1, #self.rCards do self.rCards[i]:Hide() end
+
+    -- pridelené itemy
+    local y = math.max(colY[1], colY[2])
+    local nr = 0
+    if #raid.awards > 0 then
+        nr = 1
+        local hdr = self.rAwardRows[1]
+        if not hdr then
+            hdr = W.Label(content, "", "GameFontNormal")
+            self.rAwardRows[1] = hdr
+        end
+        hdr:ClearAllPoints()
+        hdr:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -(y + 8))
+        hdr:SetText("Awarded items")
+        hdr:Show()
+        y = y + 30
+        for _, aw in ipairs(raid.awards) do
+            nr = nr + 1
+            local row = self.rAwardRows[nr]
+            if not row then
+                row = CreateFrame("Frame", nil, content)
+                row:SetHeight(26)
+                row.icon = W.ItemIcon(row, 20)
+                row.icon:SetPoint("LEFT", 2, 0)
+                row.text = W.Label(row, "", "GameFontHighlightSmall")
+                row.text:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                self.rAwardRows[nr] = row
+            end
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+            row:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+            W.SetItemIcon(row.icon, aw.item)
+            local how = aw.sr and aw.roll and string.format("SR roll %d + %d = %d", aw.roll, aw.bonus or 0, aw.roll + (aw.bonus or 0))
+                or (aw.roll and ("roll " .. aw.roll)) or ("awarded by " .. tostring(aw.by or "officer"))
+            row.text:SetText(string.format("%s  ->  %s   %s%s|r", ns.ItemColored(aw.item), ns:ClassColorName(aw.name), H.muted, how))
+            row:Show()
+            y = y + 28
+        end
+    end
+    for i = nr + 1, #self.rAwardRows do self.rAwardRows[i]:Hide() end
+    self.rScroll:SetContentHeight(y + 10)
+end
+
+function UI:LoadPresent()
+    local raid = ns:GetRaid(self.selectedRaid)
+    if not raid then ns:Print("Plan a raid first (Officer tab).", "important") return end
+    if raid.status == "closed" then ns:Print("This raid is already closed.", "important") return end
+    if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
+    local map = {}
+    for i = 1, GetNumGroupMembers() do
+        local name, online
+        if IsInRaid() then
+            local n, _, _, _, _, _, _, isOnline = GetRaidRosterInfo(i)
+            name, online = n, isOnline
+        else
+            local unit = (i == GetNumGroupMembers()) and "player" or ("party" .. i)
+            name, online = UnitName(unit), UnitIsConnected(unit)
+        end
+        name = ns.Short(name)
+        if name and not ns.IsSecret(name) and online and not raid.attendance[name] then map[name] = "present" end
+    end
+    ns:DoOp({ op = "attendBulk", id = raid.id, map = map })
+end
+
+function UI:CloseRaid()
+    local raid = ns:GetRaid(self.selectedRaid)
+    if not raid then return end
+    local unmarked = {}
+    for n, items in pairs(raid.sr) do
+        if #items > 0 and not raid.attendance[n] then table.insert(unmarked, n) end
+    end
+    local text = "Close the raid and recalculate points?\n\nThis cannot be undone."
+    if #unmarked > 0 then
+        text = text .. "\n\n" .. H.yellow .. "No status (will get No-show -" .. ns:S().config.noShowPenalty .. "):|r\n" .. table.concat(unmarked, ", ")
+    end
+    W.Confirm(text, function()
+        if ns:DoOp({ op = "close", id = raid.id }) then
+            ns:Print("Raid closed, points recalculated. Sending data to the guild...")
+            ns.Comm:BroadcastFull(true)
+        end
+    end)
+end

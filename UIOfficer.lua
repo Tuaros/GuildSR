@@ -1,0 +1,243 @@
+-- GuildSR - záložka Officer (v0.3): plánovanie raidov s dátumom, pravidlá bodov, itemy, dáta
+local ADDON, ns = ...
+local UI = ns.UI
+local W = UI.W
+local C = W.C
+local H = W.HEX
+
+local CONFIG_FIELDS = {
+    { "srPerRaid", "SR per raid" },
+    { "bonusPerRaid", "Bonus per raid" },
+    { "benchBonus", "Bench bonus" },
+    { "latePenalty", "Late penalty" },
+    { "noShowPenalty", "No-show penalty" },
+    { "resetAfterMisses", "Reset after X absences" },
+    { "rollTime", "Default roll time (s)" },
+    { "minQuality", "Min. quality in loot window" },
+    { "officerMaxRank", "Officer rank (0=GM) - GM only" },
+}
+
+local function Section(parent, title, x, y, w, h)
+    local box = W.Panel(parent)
+    box:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    box:SetSize(w, h)
+    local cap = W.Caption(box, title)
+    cap:SetPoint("TOPLEFT", box, "TOPLEFT", 16, -14)
+    return box
+end
+
+function UI:BuildOfficerPage(p)
+    self.oh = self:PageHeader(p, false)
+    self.oh.crumb:SetText("Officer")
+    self.oh.title:SetText("Officer tools")
+    self.oNotice = W.Label(p, "", "GameFontHighlight", C.muted)
+    self.oNotice:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -100)
+
+    local b = CreateFrame("Frame", nil, p)
+    b:SetAllPoints()
+    self.oBox = b
+
+    -- Naplánovať raid
+    local s1 = Section(b, "PLAN A RAID", 20, -96, 520, 250)
+    self.newInst = self.newInst or ns.Loot:CurrentInstance() or ns.Loot:Instances()[1]
+    local l1 = W.Label(s1, "Instance", "GameFontHighlightSmall", C.muted)
+    l1:SetPoint("TOPLEFT", s1, "TOPLEFT", 16, -40)
+    self.oInst = W.Btn(s1, "", 240, function(btn)
+        UI:InstanceMenu(btn, UI.newInst, function(key) UI.newInst = key UI:Refresh() end)
+    end, nil, 28)
+    self.oInst:SetPoint("TOPLEFT", l1, "BOTTOMLEFT", 0, -4)
+
+    local l2 = W.Label(s1, "Date (dd.mm.)", "GameFontHighlightSmall", C.muted)
+    l2:SetPoint("TOPLEFT", s1, "TOPLEFT", 16, -100)
+    self.oDay = W.EditBox(s1, 90, "24.12.")
+    self.oDay:SetPoint("TOPLEFT", l2, "BOTTOMLEFT", 0, -4)
+    local l3 = W.Label(s1, "Time (hh:mm)", "GameFontHighlightSmall", C.muted)
+    l3:SetPoint("TOPLEFT", s1, "TOPLEFT", 120, -100)
+    self.oTime = W.EditBox(s1, 80, "20:00")
+    self.oTime:SetPoint("TOPLEFT", l3, "BOTTOMLEFT", 0, -4)
+    local l4 = W.Label(s1, "SR per player", "GameFontHighlightSmall", C.muted)
+    l4:SetPoint("TOPLEFT", s1, "TOPLEFT", 214, -100)
+    self.oSR = W.EditBox(s1, 50)
+    self.oSR:SetPoint("TOPLEFT", l4, "BOTTOMLEFT", 0, -4)
+    -- rýchle tlačidlá dní
+    self.oQuick = {}
+    for i = 0, 6 do
+        local qb = W.Btn(s1, "", 62, function()
+            local t = ns.Now() + i * 86400
+            UI.oDay:SetText(date("%d.%m.", t))
+            if strtrim(UI.oTime:GetText() or "") == "" then UI.oTime:SetText("20:00") end
+            UI:RefreshOfficer()
+        end, nil, 22)
+        qb:SetPoint("TOPLEFT", s1, "TOPLEFT", 16 + i * 68, -158)
+        self.oQuick[i] = qb
+    end
+    self.oPreview = W.Label(s1, "", "GameFontHighlightSmall")
+    self.oPreview:SetPoint("BOTTOMLEFT", s1, "BOTTOMLEFT", 16, 22)
+    self.oCreate = W.Btn(s1, "Create raid", 130, function()
+        local when
+        local day, tm = strtrim(UI.oDay:GetText() or ""), strtrim(UI.oTime:GetText() or "")
+        if day == "" and tm == "" then
+            when = UI:DefaultRaidDate()
+        else
+            when = UI:ParseRaidDate(day, tm ~= "" and tm or "20:00")
+            if not when then ns:Print("Date must be dd.mm. and time hh:mm, e.g. 24.12. and 20:00.", "important") return end
+        end
+        UI:CreateRaid(UI.newInst, tonumber(UI.oSR:GetText()), when)
+        UI.oDay:SetText("") UI.oTime:SetText("")
+    end, "primary", 32)
+    self.oCreate:SetPoint("BOTTOMRIGHT", s1, "BOTTOMRIGHT", -16, 14)
+    for _, e in ipairs({ self.oDay, self.oTime }) do
+        e:HookScript("OnTextChanged", function() UI:UpdateRaidPreview() end)
+    end
+
+    -- Naplánované raidy
+    local s2 = Section(b, "PLANNED RAIDS", 556, -96, 0, 250)
+    s2:SetPoint("RIGHT", p, "RIGHT", -20, 0)
+    self.oRaids = W.CreateList(s2, { { w = 230 }, { w = 80 } }, 12, 30)
+    self.oRaids.sf:SetPoint("TOPLEFT", s2, "TOPLEFT", 6, -36)
+    self.oRaids.sf:SetPoint("BOTTOMRIGHT", s2, "BOTTOMRIGHT", -6, 8)
+
+    -- Pravidlá bodov
+    local s3 = Section(b, "POINT RULES", 20, -360, 520, 210)
+    self.oFields = {}
+    for i, f in ipairs(CONFIG_FIELDS) do
+        local col = (i - 1) % 2
+        local rowN = math.floor((i - 1) / 2)
+        local lab = W.Label(s3, f[2], "GameFontHighlightSmall", C.text)
+        lab:SetPoint("TOPLEFT", s3, "TOPLEFT", 16 + col * 250, -44 - rowN * 30)
+        lab:SetWidth(170)
+        local e = W.EditBox(s3, 56)
+        e:SetPoint("LEFT", lab, "RIGHT", 6, 0)
+        self.oFields[f[1]] = e
+    end
+    self.oSave = W.Btn(s3, "Save rules", 120, function() UI:SaveConfig() end, "primary", 28)
+    self.oSave:SetPoint("BOTTOMRIGHT", s3, "BOTTOMRIGHT", -16, 12)
+
+    -- Pridať item + dáta
+    local s4 = Section(b, "ADD ITEM TO INSTANCE", 556, -360, 0, 120)
+    s4:SetPoint("RIGHT", p, "RIGHT", -20, 0)
+    self.oItem = W.EditBox(s4, 200, "ItemID or shift-click an item")
+    self.oItem:SetPoint("TOPLEFT", s4, "TOPLEFT", 16, -40)
+    UI.itemEdit = self.oItem
+    self.oBoss = W.EditBox(s4, 140, "Boss (optional)")
+    self.oBoss:SetPoint("LEFT", self.oItem, "RIGHT", 8, 0)
+    self.oAddItem = W.Btn(s4, "Add", 70, function()
+        local id = ns.ItemIDFromLink(UI.oItem:GetText())
+        if not id then ns:Print("Enter an ItemID or paste an item link.", "important") return end
+        if ns:DoOp({ op = "additem", inst = UI.newInst, item = id, boss = strtrim(UI.oBoss:GetText() or "") }) then
+            ns:Print("Added: " .. ns.ItemColored(id) .. " -> " .. ns.Loot:InstanceName(UI.newInst))
+            UI.oItem:SetText("")
+        end
+    end, nil, 26)
+    self.oAddItem:SetPoint("LEFT", self.oBoss, "RIGHT", 8, 0)
+    self.oItemHint = W.Label(s4, "", "GameFontHighlightSmall", C.muted)
+    self.oItemHint:SetPoint("TOPLEFT", self.oItem, "BOTTOMLEFT", 0, -10)
+
+    local s5 = Section(b, "DATA", 556, -494, 0, 76)
+    s5:SetPoint("RIGHT", p, "RIGHT", -20, 0)
+    local x = 16
+    local function add(text, w, fn)
+        local bt = W.Btn(s5, text, w, fn, nil, 26)
+        bt:SetPoint("TOPLEFT", s5, "TOPLEFT", x, -34)
+        x = x + w + 6
+        return bt
+    end
+    add("Send data to guild", 136, function() ns.Comm:BroadcastFull(true) end)
+    add("Request SRs", 100, function() ns.Comm:RequestSR() end)
+    add("Versions", 76, function() ns.Comm:PrintVersions() end)
+    add("Export", 64, function() UI:ShowExport() end)
+    self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
+    self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
+
+    if ChatEdit_InsertLink then
+        hooksecurefunc("ChatEdit_InsertLink", function(link)
+            if UI.itemEdit and UI.itemEdit:HasFocus() and type(link) == "string" then
+                UI.itemEdit:SetText(link)
+            end
+        end)
+    end
+end
+
+function UI:UpdateRaidPreview()
+    if not self.oPreview then return end
+    local day, tm = strtrim(self.oDay:GetText() or ""), strtrim(self.oTime:GetText() or "")
+    local when, ok
+    if day == "" and tm == "" then
+        when, ok = self:DefaultRaidDate(), true
+    else
+        when = self:ParseRaidDate(day, tm ~= "" and tm or "20:00")
+        ok = when ~= nil
+    end
+    if ok then
+        self.oPreview:SetText(string.format("%s%s|r  ·  %s", H.white, ns.Loot:InstanceName(self.newInst), date("%A %d.%m.%Y  %H:%M", when)))
+    else
+        self.oPreview:SetText(H.red .. "Invalid date or time (use 24.12. and 20:00)|r")
+    end
+    self.oCreate:SetEnabled(ok)
+end
+
+function UI:RefreshOfficer()
+    if not self.oBox then return end
+    local officer = ns:IsOfficer()
+    local st = ns:S()
+    self.oBox:SetShown(officer)
+    self.oNotice:SetShown(not officer)
+    if not officer then
+        self.oh.sub:SetText("")
+        self.oNotice:SetText("Officers only (guild rank <= " .. st.config.officerMaxRank .. ").")
+        return
+    end
+    self.oh.sub:SetText("Plan raids, set point rules and manage data")
+    self.oInst:SetText(ns.Loot:InstanceName(self.newInst))
+    if not self.oSR:HasFocus() and strtrim(self.oSR:GetText() or "") == "" then self.oSR:SetText(tostring(st.config.srPerRaid)) end
+    for i, qb in pairs(self.oQuick) do
+        local t = ns.Now() + i * 86400
+        qb:SetText(i == 0 and "Today" or date("%a %d.", t))
+        W.SetActive(qb, strtrim(self.oDay:GetText() or "") == date("%d.%m.", t))
+    end
+    self:UpdateRaidPreview()
+
+    -- zoznam naplánovaných raidov
+    local data = {}
+    for _, r in ipairs(self:RaidsByDate()) do
+        if r.status ~= "closed" then
+            local id = r.id
+            local nSR = 0
+            for _, items in pairs(r.sr) do if #items > 0 then nSR = nSR + 1 end end
+            table.insert(data, {
+                cols = { string.format("%s%s|r  %s", id == self.selectedRaid and H.white or H.text, ns.Loot:InstanceName(r.instance),
+                    H.muted .. date("%a %d.%m. %H:%M", ns.RaidDate(r)) .. "|r"),
+                    (r.status == "open" and H.green .. "open" or H.yellow .. "locked") .. "|r " .. H.muted .. nSR .. " SR|r" },
+                btn = { text = "Delete", w = 60, style = "danger", enabled = ns:CanManage(r), fn = function()
+                    W.Confirm("Really delete raid " .. ns:RaidLabel(r) .. "?\nSRs and attendance will be lost (points stay).", function()
+                        ns:DoOp({ op = "delete", id = id })
+                        if UI.selectedRaid == id then UI.selectedRaid = nil GuildSRDB.ui.selectedRaid = nil end
+                    end)
+                end },
+                btn2 = { text = "Open", w = 54, fn = function() UI:SelectRaid(id) UI.page = "sr" UI:Refresh() end },
+            })
+        end
+    end
+    if #data == 0 then table.insert(data, { cols = { H.muted .. "No upcoming raids. Plan one on the left.|r" } }) end
+    self.oRaids:SetData(data)
+
+    for key, e in pairs(self.oFields) do
+        if not e:HasFocus() then e:SetText(tostring(st.config[key])) end
+    end
+    local rankBox = self.oFields.officerMaxRank
+    if ns:IsGM() then rankBox:Enable() rankBox:SetAlpha(1) else rankBox:Disable() rankBox:SetAlpha(0.5) end
+    self.oItemHint:SetText("Added to " .. ns.Loot:InstanceName(self.newInst) .. " (instance under Plan a raid). Boss loot items are added automatically.")
+    self.oRev:SetText(string.format("Data rev %d  ·  last change by %s  ·  GuildSR %s", st.rev, st.updatedBy or "-", ns.VERSION))
+end
+
+function UI:SaveConfig()
+    local st = ns:S()
+    local changed = 0
+    for key, e in pairs(self.oFields) do
+        local v = tonumber(e:GetText())
+        if v and v ~= st.config[key] then
+            if ns:DoOp({ op = "config", key = key, value = v }) then changed = changed + 1 end
+        end
+    end
+    ns:Print(changed > 0 and ("Saved changes: " .. changed) or "No changes.", "important")
+end

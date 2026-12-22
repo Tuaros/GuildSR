@@ -66,10 +66,11 @@ function Roll:Start(itemID, link, onlyNames, dropKey)
         holders = filtered
     end
     local hasSR = next(holders) ~= nil
+    local rollTime = tonumber(raid.rollTime) or st.config.rollTime or 20
 
     self.current = {
         raidId = raid.id, item = itemID, link = link, holders = holders, hasSR = hasSR, key = dropKey,
-        rolls = {}, order = {}, master = ns.PlayerName(), endsAt = GetTime() + st.config.rollTime,
+        rolls = {}, order = {}, master = ns.PlayerName(), endsAt = GetTime() + rollTime, duration = rollTime,
         tie = onlyNames and true or false,
     }
 
@@ -80,17 +81,17 @@ function Roll:Start(itemID, link, onlyNames, dropKey)
         table.sort(parts, function(a, b) return a.b > b.b end)
         local txt = {}
         for _, e in ipairs(parts) do table.insert(txt, e.name .. "(+" .. e.b .. ")") end
-        Announce(string.format("[GuildSR] %s - SR: %s. /roll %ds", link, table.concat(txt, ", "), st.config.rollTime))
+        Announce(string.format("[GuildSR] %s - SR: %s. /roll %ds", link, table.concat(txt, ", "), rollTime))
     else
-        Announce(string.format("[GuildSR] %s - no SR, free roll. /roll %ds", link, st.config.rollTime))
+        Announce(string.format("[GuildSR] %s - no SR, free roll. /roll %ds", link, rollTime))
     end
 
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = st.config.rollTime, raidId = raid.id }, ch)
+        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id }, ch)
     end
 
-    self.timer = C_Timer.NewTimer(st.config.rollTime, function() Roll:Finish() end)
+    self.timer = C_Timer.NewTimer(rollTime, function() Roll:Finish() end)
     ns:Fire("GSR_ROLL_UPDATE")
 end
 
@@ -208,7 +209,7 @@ ns.Comm:Register("ROLL", function(d, sender)
     if not ns:IsOfficer(sender) then return end
     Roll.current = {
         raidId = d.raidId, item = d.item, holders = d.holders or {}, hasSR = d.hasSR,
-        rolls = {}, order = {}, master = sender, endsAt = GetTime() + (d.time or 20), remote = true,
+        rolls = {}, order = {}, master = sender, endsAt = GetTime() + (d.time or 20), duration = d.time or 20, remote = true,
     }
     local _, link = ns.ItemInfo(d.item)
     Roll.current.link = link or ("Item #" .. d.item)

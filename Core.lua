@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.2.5"
+ns.VERSION = "0.3.0"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -432,7 +432,7 @@ function ns:RaidLabel(r)
     local st = r.status == "open" and "|cff40ff40open|r"
         or r.status == "locked" and "|cffffd100locked|r"
         or "|cff888888closed|r"
-    return string.format("%s %s (%s)", inst, date("%d.%m.", r.created or 0), st)
+    return string.format("%s %s (%s)", inst, date("%a %d.%m. %H:%M", r.date or r.created or 0), st)
 end
 
 ---------------------------------------------------------------------------
@@ -528,7 +528,7 @@ SlashCmdList.GUILDSR = function(msg)
         if key and ns.UI.THEMES[key] then
             ns.UI:SetTheme(key)
         else
-            ns:Chat("Themes: classic, royal, midnight, crimson, emerald  (e.g. /gsr theme royal), or Settings (bottom right)")
+            ns:Chat("Themes: royal, emerald, crimson, gold, violet, midnight  (e.g. /gsr theme royal), or Settings (bottom right)")
         end
     elseif cmd == "log" then
         ns.UI:Create()
