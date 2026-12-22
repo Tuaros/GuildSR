@@ -107,3 +107,11 @@ Ak niektorý item chýba, addon si ho zapíše sám, keď officer otvorí loot o
 ## Ďalšie kroky
 - **Krok 3:** prihlasovanie na raidy v addone (prihlásený / ospravedlnený / bench) a automatická dochádzka.
 - **Krok 4:** Discord bot. WoW addon nemá prístup na internet, takže prepojenie pôjde cez export/import textu (JSON export už je v záložke Officer) alebo cez malú desktop aplikáciu, ktorá číta súbor `WTF\Account\<účet>\SavedVariables\GuildSR.lua`.
+
+## Vydanie novej verzie (automaticky na GitHub a CurseForge)
+Jednorazové nastavenie v GitHube (*Settings → Secrets and variables → Actions*):
+- **Secret** `CF_API_TOKEN`: API token z CurseForge.
+- **Variable** `CF_PROJECT_ID`: číselné ID projektu na CurseForge (pravý panel na stránke projektu).
+- **Variable** `CF_GAME_VERSIONS` (nepovinné): verzie hry oddelené čiarkou, predvolene `1.60.1`.
+
+Vydanie: zvýšiť verziu v `GuildSR.toc` (`## Version:`) a v `Core.lua` (`ns.VERSION`), dopísať `## vX.Y.Z` do `CHANGELOG.md`, commitnúť a pushnúť tag `vX.Y.Z`. GitHub Actions potom skontroluje verziu, zabalí `GuildSR-vX.Y.Z.zip`, nahrá ho na CurseForge a vytvorí GitHub Release.
