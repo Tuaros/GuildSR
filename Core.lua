@@ -144,11 +144,18 @@ function ns.ItemInfo(id)
     return name, link, quality
 end
 
+-- GetItemInfoInstant je v novom klientovi iba v C_Item
+function ns.ItemInstant(id)
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not f or not id then return nil end
+    return f(id)
+end
+
 function ns.ItemIcon(id)
     if C_Item and C_Item.GetItemIconByID then
         return C_Item.GetItemIconByID(id) or 134400
     end
-    return select(5, GetItemInfoInstant(id)) or 134400
+    return select(5, ns.ItemInstant(id)) or 134400
 end
 
 function ns.ItemColored(id)

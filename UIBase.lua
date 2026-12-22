@@ -367,7 +367,7 @@ end
 
 -- Popis slotu itemu: "Two-Hand, Polearms"
 function W.ItemSlotText(itemID)
-    local _, _, subType, equipLoc, _, classID = GetItemInfoInstant(itemID)
+    local _, _, subType, equipLoc, _, classID = ns.ItemInstant(itemID)
     local slot = equipLoc and equipLoc ~= "" and _G[equipLoc] or nil
     if slot and subType and subType ~= "" and classID ~= 15 then
         return slot .. ", " .. subType
@@ -782,13 +782,23 @@ function UI:RaidMenu(anchor)
     local entries = {}
     local list = {}
     for _, r in ipairs(self:RaidsByDate()) do if r.status ~= "closed" then table.insert(list, r) end end
-    for _, r in ipairs(self:RaidsByDate()) do if r.status == "closed" then table.insert(list, r) end end
+    local nClosed = 0
+    for _, r in ipairs(self:RaidsByDate()) do
+        if r.status == "closed" then
+            nClosed = nClosed + 1
+            if GuildSRDB.ui.showClosed or r.id == self.selectedRaid then table.insert(list, r) end
+        end
+    end
     for i, r in ipairs(list) do
         if i > 25 then break end
         local id = r.id
         table.insert(entries, { text = ns:RaidLabel(r), checked = id == self.selectedRaid, fn = function() UI:SelectRaid(id) end })
     end
-    if #entries == 0 then table.insert(entries, { text = W.HEX.muted .. "No raids yet|r" }) end
+    if #entries == 0 then table.insert(entries, { text = W.HEX.muted .. "No open raids|r" }) end
+    if nClosed > 0 then
+        table.insert(entries, { text = W.HEX.muted .. (GuildSRDB.ui.showClosed and "Hide closed raids" or ("Show closed raids (" .. nClosed .. ")")) .. "|r",
+            fn = function() GuildSRDB.ui.showClosed = not GuildSRDB.ui.showClosed UI:Refresh() end })
+    end
     self:ShowMenu(anchor, entries)
 end
 

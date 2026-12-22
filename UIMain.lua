@@ -185,11 +185,15 @@ function UI:Refresh()
     self.versionText:SetText(ns.outdated and (W.HEX.red .. "OUTDATED - update to v" .. ns.outdated .. "|r")
         or ("GuildSR v" .. ns.VERSION))
 
-    if self.page == "sr" then self:RefreshSR()
-    elseif self.page == "raid" then self:RefreshRaid()
-    elseif self.page == "loot" then self:RefreshLoot()
-    elseif self.page == "points" then self:RefreshPoints()
-    elseif self.page == "officer" then self:RefreshOfficer() end
+    local fn = ({ sr = self.RefreshSR, raid = self.RefreshRaid, loot = self.RefreshLoot,
+        points = self.RefreshPoints, officer = self.RefreshOfficer })[self.page]
+    if fn then
+        local ok, err = pcall(fn, self)
+        if not ok and err ~= self.lastUIError then
+            self.lastUIError = err
+            ns:Print("UI error (please send to Tuaros): " .. tostring(err), "important")
+        end
+    end
 end
 
 ---------------------------------------------------------------------------

@@ -31,7 +31,7 @@ local JEWELRY = { INVTYPE_FINGER = true, INVTYPE_NECK = true, INVTYPE_TRINKET = 
 
 local function UsableBy(cls, itemID)
     if not cls then return true end
-    local _, _, _, equipLoc, _, classID, subID = GetItemInfoInstant(itemID)
+    local _, _, _, equipLoc, _, classID, subID = ns.ItemInstant(itemID)
     if classID == 2 then
         for _, s in ipairs(WEAPONS[cls] or {}) do if s == subID then return true end end
         return false
@@ -45,7 +45,7 @@ local function UsableBy(cls, itemID)
 end
 
 local function Category(itemID)
-    local _, _, _, equipLoc, _, classID = GetItemInfoInstant(itemID)
+    local _, _, _, equipLoc, _, classID = ns.ItemInstant(itemID)
     if JEWELRY[equipLoc] then return "jewelry" end
     if classID == 2 then return "weapons" end
     if classID == 4 then return "armor" end
@@ -181,7 +181,12 @@ function UI:BuildSRPage(p)
         UI:RefreshSR()
     end)
     self.treeScroll = W.Scroll(tree)
-    self.treeScroll:SetPoint("TOPLEFT", tree, "TOPLEFT", 6, -50)
+    self.srClosedBtn = W.Btn(tree, "Closed raids: hidden", TREE_W - 28, function()
+        GuildSRDB.ui.showClosed = not GuildSRDB.ui.showClosed
+        UI:RefreshSR()
+    end, nil, 22)
+    self.srClosedBtn:SetPoint("TOPLEFT", tree, "TOPLEFT", 14, -44)
+    self.treeScroll:SetPoint("TOPLEFT", tree, "TOPLEFT", 6, -74)
     self.treeScroll:SetPoint("BOTTOMRIGHT", tree, "BOTTOMRIGHT", -4, 8)
     self.treeRows = {}
 
@@ -270,25 +275,32 @@ function UI:TreeData()
     local out = {}
     local inst0 = self:SRInstance()
     local sections = { { "RAIDS", function(d) return (d.size or 0) >= 10 end }, { "DUNGEONS", function(d) return (d.size or 0) < 10 end } }
+    local showClosed = GuildSRDB.ui.showClosed
+    GuildSRDB.ui.collapsed = GuildSRDB.ui.collapsed or {}
+    local collapsed = GuildSRDB.ui.collapsed
     for _, sec in ipairs(sections) do
         local any = false
         for _, key in ipairs(ns.Loot:Instances()) do
             local d = ns.LootData[key]
             if sec[2](d) then
                 if not any then table.insert(out, { kind = "header", text = sec[1] }) any = true end
+            end
+            if sec[2](d) and not collapsed[sec[1]] then
                 local raids = self:RaidsByDate(key)
                 local hasOpen = false
                 for _, r in ipairs(raids) do if r.status ~= "closed" then hasOpen = true end end
                 table.insert(out, { kind = "inst", inst = key, text = d.name, open = hasOpen })
                 if self.treeOpen[key] then
-                    local shown = 0
+                    local shown, hidden = 0, 0
                     for _, r in ipairs(raids) do
-                        if r.status ~= "closed" or shown < 3 then
+                        if r.status ~= "closed" or (showClosed and shown < 10) or r.id == self.selectedRaid then
                             table.insert(out, { kind = "date", raid = r })
                             if r.status == "closed" then shown = shown + 1 end
+                        else
+                            hidden = hidden + 1
                         end
                     end
-                    if #raids == 0 then table.insert(out, { kind = "empty", inst = key }) end
+                    if #raids == hidden then table.insert(out, { kind = "empty", inst = key, hidden = hidden }) end
                     if key == inst0 then
                         table.insert(out, { kind = "boss", boss = nil, text = "All bosses" })
                         local seen = {}
@@ -325,9 +337,15 @@ function UI:RefreshTree()
         local h = 24
         if d.kind == "header" then
             r.text:SetPoint("LEFT", r, "LEFT", 12, -4)
-            r.text:SetText(H.muted .. d.text .. "|r")
+            local col = GuildSRDB.ui.collapsed and GuildSRDB.ui.collapsed[d.text]
+            r.text:SetText(H.muted .. d.text .. (col and "  (+)" or "") .. "|r")
             r.text:SetFontObject("GameFontNormalSmall")
-            r:EnableMouse(false)
+            local sec = d.text
+            r:SetScript("OnClick", function()
+                GuildSRDB.ui.collapsed = GuildSRDB.ui.collapsed or {}
+                GuildSRDB.ui.collapsed[sec] = not GuildSRDB.ui.collapsed[sec] or nil
+                UI:RefreshSR()
+            end)
             h = 30
         elseif d.kind == "inst" then
             r.text:SetFontObject("GameFontHighlight")
@@ -373,7 +391,11 @@ function UI:RefreshTree()
         elseif d.kind == "empty" then
             r.text:SetFontObject("GameFontDisableSmall")
             r.text:SetPoint("LEFT", r, "LEFT", 32, 0)
-            r.text:SetText(ns:IsOfficer() and "No raid planned - Officer tab" or "No raid planned yet")
+            if d.hidden and d.hidden > 0 then
+                r.text:SetText(d.hidden .. " closed raid" .. (d.hidden == 1 and "" or "s") .. " hidden")
+            else
+                r.text:SetText(ns:IsOfficer() and "No raid planned - Officer tab" or "No raid planned yet")
+            end
             if ns:IsOfficer() then
                 r:SetScript("OnClick", function() UI.page = "officer" UI.newInst = d.inst UI:Refresh() end)
             end
@@ -467,6 +489,8 @@ function UI:RefreshSR()
         if not ok then self.srBoss = nil end
     end
 
+    self.srClosedBtn:SetText(GuildSRDB.ui.showClosed and "Closed raids: shown" or "Closed raids: hidden")
+    W.SetActive(self.srClosedBtn, GuildSRDB.ui.showClosed)
     self:RefreshTree()
 
     -- hlavička
