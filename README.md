@@ -21,7 +21,7 @@ Everything runs inside the game: reserving, attendance, rolling, awarding and ha
 ## Features
 
 **Soft reserves**
-- Pick SRs from the full loot tables of Hyjal Summit, The Barrow Deeps, Onyxia's Lair and Upper Blackrock Spire, with search by item or boss name.
+- Pick SRs from the full loot tables of Hyjal Summit, The Barrow Deeps, Onyxia's Lair, Upper Blackrock Spire, Stratholme and Scholomance, with search by item or boss name.
 - Officers set the number of SRs per raid, lock and unlock reserves, and can set SRs for other players.
 - Several raids can be open at once (e.g. Hyjal and UBRS in the same week).
 - **SR by whisper** for players without the addon: `!sr Felstriker`, `!sr remove …`, `!sr list`.

@@ -85,6 +85,7 @@ Body nikdy neklesnú pod 0. Hráč so SR, ktorému officer nenastaví stav, sa p
 - **Hyjal Summit**: 13 bossov + trash, 240 itemov
 - **The Barrow Deeps**: 9 bossov (vrátane Umbrinotha) + trash, 105 itemov
 - **Onyxia's Lair**: 20 itemov (vrátane tokenov na tier helmu)
+- **Stratholme** a **Scholomance** (5 hráčov): kompletné loot tabuľky, sledujú sa aj modré (rare) itemy. Zdroj: wowtbc.gg.
 - **Upper Blackrock Spire** (10 hráčov): 10 bossov + trash, 81 itemov. Zdroj: wowtbc.gg. Táto stránka berie dropy pôvodných dungeonov z Classic tabuliek, takže niektoré itemy mohli byť vo Forever presunuté.
 
 Každý item má ItemID a anglické meno. Podľa mena sa dá v záložke *My SR* vyhľadávať (pole vpravo hore, hľadá aj podľa bossa). Skutočný názov, ikonu a tooltip si addon berie z hry.

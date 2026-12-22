@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.2.5
+- Dungeon loot tables: Stratholme and Scholomance (rare items are tracked there).
 - Log moved to a side panel left of the main window, toggled with the Log button bottom left.
 - Window size setting (70-150%) in Settings.
 - Officers saving their own SR no longer see "waiting for an officer".

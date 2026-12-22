@@ -121,9 +121,9 @@ ns:On("CHAT_MSG_LOOT", function(text)
     if not IsInGroup() or not ns:IsOfficer() then return end
     local id = tonumber(text:match("|Hitem:(%d+)"))
     if not id then return end
-    if (Quality(id) or 0) < ns:S().config.minQuality then return end
     local raid = LM:ActiveRaid()
     if not raid then return end
+    if (Quality(id) or 0) < ns.Loot:MinQuality(raid.instance) then return end
     if LM:InCharge(raid) ~= ns.PlayerName() then return end
     local who = ParseLooter(text)
     if not who then return end
@@ -153,7 +153,7 @@ ns:On("START_LOOT_ROLL", function(rollID)
     if not raid or not raid.collector then return end
     if raid.collector ~= ns.PlayerName() and not LM:UnitOf(raid.collector) then return end -- zberač nie je v skupine
     local _, name, _, quality, _, canNeed, canGreed = GetLootRollItemInfo(rollID)
-    if (quality or 0) < ns:S().config.minQuality then return end
+    if (quality or 0) < ns.Loot:MinQuality(raid.instance) then return end
     local link = GetLootRollItemLink and GetLootRollItemLink(rollID) or name
     if raid.collector == ns.PlayerName() then
         local rollType = canNeed and 1 or (canGreed and 2 or nil)

@@ -19,6 +19,8 @@ local INSTANCE_WORDS = {
     barrow = "BARROW", bd = "BARROW", barrowdeeps = "BARROW",
     ony = "ONYXIA", onyxia = "ONYXIA", onyxias = "ONYXIA",
     ubrs = "UBRS", brs = "UBRS",
+    strat = "STRAT", stratholme = "STRAT",
+    scholo = "SCHOLO", scholomance = "SCHOLO", sholo = "SCHOLO",
 }
 
 local function SendWhisper(msg, target)
@@ -123,7 +125,7 @@ end
 
 local HELP = {
     "SR by whisper: !sr <item name or link> adds an item, !sr remove <item>, !sr clear, !sr list.",
-    "More open raids? Add the raid: !sr hyjal / barrow / ony / ubrs <item>.",
+    "More open raids? Add the raid: !sr hyjal / barrow / ony / ubrs / strat / scholo <item>.",
 }
 
 function W:Handle(msg, sender)
@@ -229,7 +231,7 @@ function W:Handle(msg, sender)
 end
 
 -- Officer: oznámenie do raidu, ako si dať SR
-local KEYWORD = { HYJAL = "hyjal", BARROW = "barrow", ONYXIA = "ony", UBRS = "ubrs" }
+local KEYWORD = { HYJAL = "hyjal", BARROW = "barrow", ONYXIA = "ony", UBRS = "ubrs", STRAT = "strat", SCHOLO = "scholo" }
 
 function W:Announce(raid)
     local me = ns.PlayerName()

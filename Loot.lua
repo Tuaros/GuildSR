@@ -45,6 +45,14 @@ function Loot:CurrentInstance()
     return nil
 end
 
+-- Najnižšia sledovaná kvalita lootu (dungeony majú rare, raidy podľa nastavenia)
+function Loot:MinQuality(inst)
+    local cfg = ns:S().config.minQuality
+    local d = inst and ns.LootData[inst]
+    if d and d.minQuality then return math.min(cfg, d.minQuality) end
+    return cfg
+end
+
 function Loot:GetItems(inst)
     local out, seen = {}, {}
     local d = ns.LootData[inst]
@@ -94,10 +102,10 @@ end
 ---------------------------------------------------------------------------
 -- Loot okno: officer vidí itemy a môže spustiť roll; addon sa nové itemy naučí
 ---------------------------------------------------------------------------
-function Loot:ScanLootWindow()
+function Loot:ScanLootWindow(inst)
     local items = {}
     local n = GetNumLootItems and GetNumLootItems() or 0
-    local minQ = ns:S().config.minQuality
+    local minQ = self:MinQuality(inst)
     local seen = {}
     for slot = 1, n do
         local link = GetLootSlotLink(slot)
@@ -121,7 +129,7 @@ ns:On("LOOT_OPENED", function()
     local raid = ns.UI:RaidForLoot()
     if not raid or raid.status == "closed" then return end
     if not ns:CanManage(raid) then return end -- raid má iného správcu
-    local items = Loot:ScanLootWindow()
+    local items = Loot:ScanLootWindow(raid.instance)
     if #items == 0 then return end
 
     -- naučiť sa nové itemy do loot tabuľky inštancie
