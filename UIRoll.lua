@@ -86,6 +86,17 @@ function UI:CreateRollFrame()
     f.cancel = W.Btn(f, "Cancel", 50, function() ns.Roll:Cancel() end, "danger", 28)
     f.cancel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
 
+    -- testovací roll: simulované rolly a pohľad hráča
+    f.testBadge = W.Pill(f, 50, 18)
+    f.testBadge:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
+    f.fake = W.Btn(f, "Add fake rolls", 170, function() ns.Roll:AddFakeRolls() end, nil, 26)
+    f.fake:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 92)
+    f.view = W.Btn(f, "Player view", 170, function()
+        local c = ns.Roll.current
+        if c then c.viewAsPlayer = not c.viewAsPlayer UI:RefreshRoll() end
+    end, nil, 26)
+    f.view:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 92)
+
     f:SetScript("OnUpdate", function(self, elapsed)
         self.acc = (self.acc or 0) + elapsed
         if self.acc < 0.1 then return end
@@ -110,8 +121,19 @@ function UI:RefreshRoll()
     end
     if not self.rollFrame then self:CreateRollFrame() end
     local f = self.rollFrame
-    local master = not c.remote
+    local starter = not c.remote
+    local master = starter and not c.viewAsPlayer
     local me = ns.PlayerName()
+    local testCtl = c.test and starter
+    f.testBadge:SetShown(c.test)
+    if c.test then W.SetPill(f.testBadge, "TEST", "yellow") end
+    f.fake:SetShown(testCtl)
+    f.view:SetShown(testCtl)
+    if testCtl then
+        f.fake:SetEnabled(not c.finished)
+        f.view:SetText(c.viewAsPlayer and "Back to manager view" or "Player view")
+        W.SetActive(f.view, c.viewAsPlayer)
+    end
 
     W.SetItemIcon(f.icon, c.item)
     f.name:SetText(ns.ItemColored(c.item))
@@ -194,15 +216,20 @@ function UI:RefreshRoll()
         f.award:SetText(c.winner and ("Award: " .. c.winner.name) or "Award")
         f.reroll:SetEnabled(c.finished and c.tied ~= nil)
     end
-    f:SetHeight(master and FH or (FH - 40))
+    local base = master and 52 or 14
+    local shown = math.max(1, i)
+    f:SetHeight(160 + math.min(shown, MAX_ROWS) * 28 + 12 + 34 + base + (testCtl and 38 or 0))
+    f.fake:ClearAllPoints() f.view:ClearAllPoints()
+    f.fake:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, base)
+    f.view:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, base)
     f.roll:ClearAllPoints()
-    f.roll:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, master and 52 or 14)
+    f.roll:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, base + (testCtl and 38 or 0))
 
     if c.finished then
         W.SetBar(f.timeBar, 0)
         local txt
         if master then
-            txt = c.winner and (H.green .. "Done - press Award to confirm.|r") or (c.tied and (H.yellow .. "Tie - reroll.|r") or (H.muted .. "Nobody rolled.|r"))
+            txt = c.winner and (H.green .. (c.test and "Done - Award only ends the test." or "Done - press Award to confirm.") .. "|r") or (c.tied and (H.yellow .. "Tie - reroll.|r") or (H.muted .. "Nobody rolled.|r"))
         else
             txt = winnerName and (H.green .. "Winner: " .. winnerName .. "|r") or (c.tied and (H.yellow .. "Tie - reroll|r") or (H.muted .. "Finished|r"))
         end

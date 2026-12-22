@@ -205,10 +205,10 @@ function UI:BuildSRPage(p)
     self.srSub:SetPoint("TOPLEFT", self.srTitle, "BOTTOMLEFT", 0, -6)
 
     self.srCats = {}
-    local cats = { { "all", "All" }, { "weapons", "Weapons" }, { "armor", "Armor" }, { "jewelry", "Jewelry" }, { "class", "My class" }, { "reserved", "Reserved" } }
+    local cats = { { "all", "All", 44 }, { "weapons", "Weapons", 70 }, { "armor", "Armor", 58 }, { "jewelry", "Jewelry", 64 }, { "class", "My class", 70 }, { "reserved", "Reserved", 70 } }
     local x = 20
     for _, c in ipairs(cats) do
-        local w = c[1] == "class" and 80 or (c[1] == "reserved" and 80 or 72)
+        local w = c[3]
         local b = W.Btn(center, c[2], w, function() UI.srFilterCat = c[1] UI:RefreshSR() end, nil, 24)
         b:SetPoint("TOPLEFT", center, "TOPLEFT", x, -96)
         x = x + w + 6
@@ -228,21 +228,27 @@ function UI:BuildSRPage(p)
     self.srBottom = bp
     self.srResLabel = W.Label(bp, "", "GameFontHighlight")
     self.srResLabel:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -14)
-    self.srBar = W.Bar(bp, 8)
-    self.srBar:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -38)
-    self.srBar:SetWidth(300)
-    self.srBar.wantWidth = 300
-    self.srStatus = W.Label(bp, "", "GameFontHighlightSmall")
-    self.srStatus:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -60)
-    self.srStatus:SetPoint("RIGHT", bp, "RIGHT", -250, 0)
-    self.srSubmit = W.Btn(bp, "Submit SR", 150, function() UI:SubmitSR() end, "primary", 38)
-    self.srSubmit:SetPoint("RIGHT", bp, "RIGHT", -16, 0)
-    self.srRevert = W.Btn(bp, "Revert", 80, function()
+    self.srSubmit = W.Btn(bp, "Submit SR", 130, function() UI:SubmitSR() end, "primary", 36)
+    self.srSubmit:SetPoint("RIGHT", bp, "RIGHT", -14, 0)
+    self.srRevert = W.Btn(bp, "Revert", 70, function()
         local r = UI:SRRaid()
         if r then UI.sel[UI:SelKey(r)] = nil end
         UI:Refresh()
     end, nil, 30)
     self.srRevert:SetPoint("RIGHT", self.srSubmit, "LEFT", -8, 0)
+    self.srResLabel:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
+    self.srResLabel:SetJustifyH("LEFT")
+    self.srResLabel:SetWordWrap(false)
+    self.srBar = W.Bar(bp, 8)
+    self.srBar:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -38)
+    self.srBar:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
+    self.srBar.wantWidth = 200
+    self.srStatus = W.Label(bp, "", "GameFontHighlightSmall")
+    self.srStatus:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -56)
+    self.srStatus:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
+    self.srStatus:SetJustifyH("LEFT")
+    self.srStatus:SetJustifyV("TOP")
+    self.srStatus:SetHeight(28)
 
     -- detail vpravo
     self:BuildDetail(p)

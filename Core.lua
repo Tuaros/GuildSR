@@ -497,6 +497,15 @@ SlashCmdList.GUILDSR = function(msg)
         local id = ns.ItemIDFromLink(rest)
         if not id then ns:Chat("Usage: /gsr roll [shift-click an item]") return end
         ns.Roll:Start(id, rest:match("|H.-|h.-|h") and rest or nil)
+    elseif cmd == "testroll" then
+        local id = ns.ItemIDFromLink(rest)
+        if id then
+            ns.Roll:Start(id, rest:match("|H.-|h.-|h") and rest or nil, nil, nil, true)
+        else
+            local items = ns.Loot:GetItems(ns.Loot:CurrentInstance() or ns.Loot:Instances()[1])
+            local e = items[math.random(#items)]
+            if e then ns.Roll:Start(e.id, nil, nil, nil, true) end
+        end
     elseif cmd == "sync" then
         ns.Comm:BroadcastFull(true)
     elseif cmd == "export" then

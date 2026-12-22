@@ -30,7 +30,7 @@ end
 
 local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
 
-local function Announce(text)
+local function RealAnnounce(text)
     local ch = ns.Comm:GroupChannel()
     if not ch then ns:Print(text) return end
     if ch == "RAID" and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
@@ -41,16 +41,27 @@ local function Announce(text)
 end
 
 ---------------------------------------------------------------------------
+-- Pri testovacom rolle sa nič nepíše do raidu, iba do Logu
+local function Announce(text)
+    if Roll.current and Roll.current.test then
+        ns:Print("|cffff8040[TEST]|r " .. text, "important")
+    else
+        RealAnnounce(text)
+    end
+end
+
 -- Spustenie / vyhodnotenie (officer)
 ---------------------------------------------------------------------------
-function Roll:Start(itemID, link, onlyNames, dropKey)
+function Roll:Start(itemID, link, onlyNames, dropKey, test)
     if not ns:IsOfficer() then ns:Print("Only officers can start a roll.", "important") return end
-    local raid = ns.UI:RaidForLoot()
-    if not raid or raid.status == "closed" then
+    local raid = test and ns:GetRaid(ns.UI.selectedRaid) or ns.UI:RaidForLoot()
+    if test then
+        raid = raid or { id = "test", instance = ns.Loot:Instances()[1], sr = {}, awarded = {} }
+    elseif not raid or raid.status == "closed" then
         ns:Print("Select an open raid in the /gsr window first.", "important")
         return
     end
-    if not ns:CanManage(raid) then
+    if not test and not ns:CanManage(raid) then
         ns:Print("Only the raid manager (" .. tostring(raid.manager) .. ") can start rolls in this raid.", "important")
         return
     end
@@ -71,7 +82,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey)
     self.current = {
         raidId = raid.id, item = itemID, link = link, holders = holders, hasSR = hasSR, key = dropKey,
         rolls = {}, order = {}, master = ns.PlayerName(), endsAt = GetTime() + rollTime, duration = rollTime,
-        tie = onlyNames and true or false,
+        tie = onlyNames and true or false, test = test and true or false,
     }
 
     -- oznámenie
@@ -88,7 +99,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey)
 
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id }, ch)
+        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil }, ch)
     end
 
     self.timer = C_Timer.NewTimer(rollTime, function() Roll:Finish() end)
@@ -98,6 +109,10 @@ end
 function Roll:Cancel(silent)
     if self.timer then self.timer:Cancel() self.timer = nil end
     if self.current and not silent then Announce("[GuildSR] Roll cancelled.") end
+    if self.current and self.current.test and not silent then
+        local ch = ns.Comm:GroupChannel()
+        if ch then ns.Comm:Send("ROLLEND", { item = self.current.item, test = true, cancelled = true }, ch) end
+    end
     self.current = nil
     ns:Fire("GSR_ROLL_UPDATE")
 end
@@ -155,7 +170,7 @@ function Roll:Finish()
     end
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLLEND", { item = c.item, winner = c.winner and c.winner.name, tied = c.tied }, ch)
+        ns.Comm:Send("ROLLEND", { item = c.item, winner = c.winner and c.winner.name, tied = c.tied, test = c.test or nil }, ch)
     end
     ns:Fire("GSR_ROLL_UPDATE")
 end
@@ -163,12 +178,18 @@ end
 function Roll:RerollTie()
     local c = self.current
     if not c or not c.tied then return end
-    self:Start(c.item, c.link, c.tied, c.key)
+    self:Start(c.item, c.link, c.tied, c.key, c.test)
 end
 
 function Roll:Award(name)
     local c = self.current
     if not c then return end
+    if c.test then
+        ns:Print(string.format("|cffff8040[TEST]|r %s would go to %s. Nothing was awarded and no points changed.", c.link, name), "important")
+        self.current = nil
+        ns:Fire("GSR_ROLL_UPDATE")
+        return
+    end
     local e
     for _, x in ipairs(self:Evaluate() or {}) do if x.name == name then e = x end end
     local ok = ns:DoOp({
@@ -210,6 +231,7 @@ ns.Comm:Register("ROLL", function(d, sender)
     Roll.current = {
         raidId = d.raidId, item = d.item, holders = d.holders or {}, hasSR = d.hasSR,
         rolls = {}, order = {}, master = sender, endsAt = GetTime() + (d.time or 20), duration = d.time or 20, remote = true,
+        test = d.test and true or false,
     }
     local _, link = ns.ItemInfo(d.item)
     Roll.current.link = link or ("Item #" .. d.item)
@@ -219,8 +241,65 @@ end)
 ns.Comm:Register("ROLLEND", function(d, sender)
     local c = Roll.current
     if not c or not c.remote or type(d) ~= "table" or d.item ~= c.item then return end
+    if d.cancelled then Roll.current = nil ns:Fire("GSR_ROLL_UPDATE") return end
     c.finished = true
     c.winnerName = d.winner
     c.tied = d.tied
     ns:Fire("GSR_ROLL_UPDATE")
 end)
+
+---------------------------------------------------------------------------
+-- Testovací roll: nič sa neoznamuje v raide, nič sa neprideľuje, body sa nemenia
+---------------------------------------------------------------------------
+local FAKE = { "Testwarrior", "Testmage", "Testpriest", "Testrogue", "Testhunter" }
+
+-- Simulované rolly (aj pre SR hráčov), aby sa dal roll vyskúšať aj sólo
+function Roll:AddFakeRolls()
+    local c = self.current
+    if not c or not c.test or c.finished then return end
+    local names = {}
+    for n in pairs(c.holders) do table.insert(names, n) end
+    for i = 1, 3 do table.insert(names, FAKE[math.random(#FAKE)]) end
+    for _, n in ipairs(names) do
+        if not c.rolls[n] and n ~= ns.PlayerName() and (not c.tie or c.holders[n] ~= nil) then
+            c.rolls[n] = math.random(1, 100)
+            table.insert(c.order, n)
+        end
+    end
+    ns:Fire("GSR_ROLL_UPDATE")
+end
+
+function Roll:TestMenu(anchor)
+    local UI = ns.UI
+    local raid = ns:GetRaid(UI.selectedRaid)
+    local inst = raid and raid.instance or ns.Loot:Instances()[1]
+    local entries = {}
+    local items = ns.Loot:GetItems(inst)
+    table.insert(entries, { text = "Random item (" .. ns.Loot:InstanceName(inst) .. ")", fn = function()
+        local e = items[math.random(#items)]
+        if e then Roll:Start(e.id, nil, nil, nil, true) end
+    end })
+    if raid then
+        local seen, n = {}, 0
+        for _, list in pairs(raid.sr) do
+            for _, id in ipairs(list) do
+                if not seen[id] and n < 12 then
+                    seen[id] = true
+                    n = n + 1
+                    local cnt = 0
+                    for _ in pairs(ns.Points.Holders(ns:S(), raid, id)) do cnt = cnt + 1 end
+                    table.insert(entries, { text = ns.ItemColored(id) .. "  |cff4ade80" .. cnt .. " SR|r", fn = function()
+                        Roll:Start(id, nil, nil, nil, true)
+                    end })
+                end
+            end
+        end
+    end
+    table.insert(entries, { text = "|cff7b8494Paste or shift-click an item...|r", fn = function()
+        ns.UI.W.Ask("Item link or ItemID for the test roll:", "", function(txt)
+            local id = ns.ItemIDFromLink(txt)
+            if id then Roll:Start(id, txt:match("|H.-|h.-|h") and txt or nil, nil, nil, true) end
+        end)
+    end })
+    UI:ShowMenu(anchor, entries)
+end
