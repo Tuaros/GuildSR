@@ -181,7 +181,8 @@ local handlers = {}
 function ns:On(event, fn)
     if not handlers[event] then
         handlers[event] = {}
-        if not event:match("^GSR_") then frame:RegisterEvent(event) end
+        -- neznáma udalosť v tomto klientovi nesmie zhodiť načítanie addonu
+        if not event:match("^GSR_") then pcall(frame.RegisterEvent, frame, event) end
     end
     table.insert(handlers[event], fn)
 end

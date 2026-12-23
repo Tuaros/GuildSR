@@ -194,6 +194,7 @@ end
 
 handlers.REQSR = function(d, sender)
     if not ns:IsOfficer(sender) then return end
+    ns.Signups:ResendMine()
     local me = ns.PlayerName()
     local pending = ns:CharDB().pendingSR
     for _, r in ipairs(ns:OpenRaids()) do
@@ -273,8 +274,14 @@ function Comm:BroadcastFull(force)
     ns:Print("Sending data to the guild (rev " .. st.rev .. ").")
 end
 
+local helloResend = {}
 handlers.HELLO = function(d, sender)
     if type(d) ~= "table" then return end
+    -- prihlásil sa officer: pošli mu moje signupy (mohol byť offline, keď som sa prihlásil na raid)
+    if ns:IsOfficer(sender) and (not helloResend[sender] or GetTime() - helloResend[sender] > 600) then
+        helloResend[sender] = GetTime()
+        C_Timer.After(3 + math.random() * 6, function() ns.Signups:ResendMine() end)
+    end
     if not ns:IsOfficer() then return end
     local myRev = ns:S().rev
     if (tonumber(d.rev) or 0) >= myRev then return end
@@ -304,6 +311,7 @@ handlers.FULL = function(d, sender)
         ns:Fire("GSR_STATE_CHANGED")
         ns:Print("Data synced from " .. sender .. " (rev " .. inRev .. ").")
         Comm:ResendMySR()
+        ns.Signups:ResendMine()
     end
 end
 

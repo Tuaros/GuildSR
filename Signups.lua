@@ -104,8 +104,35 @@ function S:Set(raid, name, status, role, spec, note, class)
         local info = self:SpecInfo(class, spec)
         role = info and info.role or (raid.signups and raid.signups[name] and raid.signups[name].role) or self:DefaultRole(class)
     end
-    return ns:DoOp({ op = "signup", id = raid.id, name = name, status = status, role = role, spec = spec,
-        class = class, note = note, t = ns.Now() })
+    local t = ns.Now()
+    local ok = ns:DoOp({ op = "signup", id = raid.id, name = name, status = status, role = role, spec = spec,
+        class = class, note = note, t = t })
+    -- vlastný signup si zapamätám, aby sa dal poslať znova (officer bol offline / nikto ho nezachytil)
+    if ok and name == me then
+        local mine = ns:CharDB()
+        mine.mySignups = mine.mySignups or {}
+        local su = raid.signups and raid.signups[me]
+        mine.mySignups[raid.id] = su and { status = su.status, role = su.role, spec = su.spec, class = su.class, note = su.note, t = su.t } or nil
+    end
+    return ok
+end
+
+-- Pošle znova moje signupy, ktoré officeri ešte nemusia mať (po prihlásení officera, po synchronizácii)
+function S:ResendMine()
+    local mine = ns:CharDB().mySignups
+    if not mine then return end
+    local me = ns.PlayerName()
+    for raidId, su in pairs(mine) do
+        local r = ns:GetRaid(raidId)
+        if not r or r.status == "closed" then
+            mine[raidId] = nil
+        elseif r.signups and r.signups[me] and r.signups[me].by and not ns.SameName(r.signups[me].by, me) then
+            mine[raidId] = nil -- officer ma medzitym prihlasil inak, jeho verzia plati
+        else
+            ns:DoOp({ op = "signup", id = raidId, name = me, status = su.status, role = su.role, spec = su.spec,
+                class = su.class, note = su.note, t = su.t })
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -274,6 +301,7 @@ function S:CreateCalendarEvent(raid)
     end
     local t = date("*t", ns.RaidDate(raid))
     local steps = {
+        function() if C.OpenCalendar then C.OpenCalendar() end end,
         function() C.CloseEvent() end,
         function() C.CreatePlayerEvent() end,
         function() C.EventSetTitle(CalTitle(raid)) end,
@@ -294,8 +322,47 @@ function S:CreateCalendarEvent(raid)
             return
         end
     end
-    ns:Print("Calendar event created: " .. CalTitle(raid) .. " " .. date("%d.%m. %H:%M", ns.RaidDate(raid)) .. ". The whole guild is invited.", "important")
+    -- hra potvrdí udalosťou CALENDAR_NEW_EVENT, alebo nahlási chybu
+    S.calCreate = { title = CalTitle(raid), at = GetTime() }
+    ns:Print("Calendar event sent to the game: " .. CalTitle(raid) .. " " .. date("%d.%m. %H:%M", ns.RaidDate(raid)) .. " - waiting for confirmation...")
+    C_Timer.After(6, function()
+        if S.calCreate and GetTime() - S.calCreate.at >= 5 then
+            S.calCreate = nil
+            ns:Print("The game did not confirm the calendar event. Forever may not allow addons to create events - please create it by hand in the calendar (title must contain the instance name), then use Sync calendar.", "important")
+        end
+    end)
 end
+
+ns:On("CALENDAR_NEW_EVENT", function()
+    if S.calCreate then
+        ns:Print("Calendar event created: " .. S.calCreate.title .. ". The whole guild is invited.", "important")
+        S.calCreate = nil
+    end
+end)
+
+ns:On("CALENDAR_UPDATE_ERROR", function(msg)
+    if S.calCreate or S.pendingCal then
+        ns:Print("Calendar error from the game: " .. tostring(msg), "important")
+        S.calCreate = nil
+    end
+end)
+
+ns:On("CALENDAR_UPDATE_ERROR_WITH_COUNT", function(msg)
+    if S.calCreate then ns:Print("Calendar error from the game: " .. tostring(msg), "important") S.calCreate = nil end
+end)
+
+ns:On("ADDON_ACTION_BLOCKED", function(addon, func)
+    if addon == ADDON and type(func) == "string" and func:find("Calendar") then
+        ns:Print("The game blocked " .. func .. " for addons - this calendar action has to be done by hand.", "important")
+        S.calCreate = nil
+    end
+end)
+ns:On("ADDON_ACTION_FORBIDDEN", function(addon, func)
+    if addon == ADDON and type(func) == "string" and func:find("Calendar") then
+        ns:Print("The game does not allow addons to use " .. func .. " - this calendar action has to be done by hand.", "important")
+        S.calCreate = nil
+    end
+end)
 
 -- Nájde udalosť raidu v kalendári a otvorí ju; výsledok príde v CALENDAR_OPEN_EVENT
 function S:SyncCalendar(raid)
