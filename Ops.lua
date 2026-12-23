@@ -80,12 +80,6 @@ function ns:ApplyOp(op, sender)
             local t = tonumber(op.uid:match(":(%d+):%d+$"))
             if t and t > (st.lastOpT or 0) and t <= ns.Now() + 300 then st.lastOpT = t end
         end
-        -- história zmien (uložená): pri zlúčení dát sa moje zmeny, ktoré druhý nemá, aplikujú znova
-        if op.uid and op.op ~= "closesync" then
-            st.opLog = type(st.opLog) == "table" and st.opLog or {}
-            table.insert(st.opLog, { op = ns.DeepCopy(op), s = sender })
-            while #st.opLog > 200 do table.remove(st.opLog, 1) end
-        end
         if op.uid then
             st.seenOps[op.uid] = true
             st.seenOrder = type(st.seenOrder) == "table" and st.seenOrder or {}
@@ -104,8 +98,10 @@ end
 local opCounter = 0
 function ns:DoOp(op)
     if not op.uid then
+        -- jednoznačné id: meno + náhodné číslo + čas vzniku + počítadlo
         opCounter = (opCounter + 1) % 1000000
-        op.uid = (ns.PlayerName() or "?"):sub(1, 8) .. ":" .. ns.Now() .. ":" .. opCounter
+        if not ns.uidSalt then ns.uidSalt = math.random(0, 99999) end
+        op.uid = (ns.PlayerName() or "?"):gsub("[:%s]", "") .. ns.uidSalt .. ":" .. ns.Now() .. ":" .. opCounter
     end
     local ok, err = self:ApplyOp(op, ns.PlayerName())
     if ok then
@@ -250,6 +246,7 @@ function Ops.award(st, op, sender)
         name = name, item = item, roll = tonumber(op.roll), bonus = tonumber(op.bonus),
         sr = op.sr and true or false, os = op.os and true or nil, t = ns.OpNow(), by = sender,
         key = type(op.key) == "string" and op.key or nil,
+        afterClose = r.status == "closed" or nil,
     }
     table.insert(r.awards, entry)
     entry.prev = ns.Points.OnAward(st, r, name, item)
@@ -299,7 +296,7 @@ function Ops.unaward(st, op)
     end
     if not idx then return false, "no award found for " .. name end
     local a = table.remove(r.awards, idx)
-    ns.Points.OnUnaward(st, r, name, item, a.prev)
+    ns.Points.OnUnaward(st, r, name, item, a.prev, a.afterClose)
     if d then
         d.winner = nil
         d.status = op.status and VALID_DROP[op.status] and op.status or "pending"

@@ -34,7 +34,9 @@ function Ser.Encode(v)
     return table.concat(out)
 end
 
-local function dec(s, pos)
+local function dec(s, pos, depth)
+    depth = (depth or 0) + 1
+    if depth > 40 then error("too deep") end
     local c = s:sub(pos, pos)
     if c == "N" then
         local e = s:find(";", pos, true)
@@ -44,7 +46,8 @@ local function dec(s, pos)
         local colon = s:find(":", pos, true)
         if not colon then error("string") end
         local len = tonumber(s:sub(pos + 1, colon - 1))
-        if not len or colon + len > #s then error("string len") end
+        -- dĺžka musí byť celé nezáporné číslo (inak by sa čítanie vrátilo späť a zacyklilo)
+        if not len or len < 0 or len % 1 ~= 0 or colon + len > #s then error("string len") end
         return s:sub(colon + 1, colon + len), colon + len + 1
     elseif c == "T" then
         return true, pos + 1
@@ -58,8 +61,10 @@ local function dec(s, pos)
         while s:sub(pos, pos) ~= "}" do
             if pos > #s then error("unterminated table") end
             local k, v
-            k, pos = dec(s, pos)
-            v, pos = dec(s, pos)
+            local before = pos
+            k, pos = dec(s, pos, depth)
+            v, pos = dec(s, pos, depth)
+            if pos <= before then error("no progress") end
             if k == nil then error("nil key") end
             t[k] = v
         end

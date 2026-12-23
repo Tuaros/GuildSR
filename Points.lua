@@ -170,8 +170,9 @@ end
 
 -- Zrušenie výhry: bonus sa vráti, ak ho medzitým nikto nezmenil.
 -- Po zatvorení raidu sa pripočíta aj zisk z tohto raidu (pri zatváraní sa vynechal, lebo item vyhral).
-function P.OnUnaward(st, raid, name, itemID, prev)
-    if raid.status == "closed" and raid.result then
+function P.OnUnaward(st, raid, name, itemID, prev, afterClose)
+    -- výhra udelená až po zatvorení: zisk z raidu už hráč dostal, nepripočítavať znova
+    if raid.status == "closed" and raid.result and not afterClose then
         local cfg, status = st.config, raid.result[name]
         local hadSR = false
         for _, id in ipairs((raid.sr or {})[name] or {}) do if id == itemID then hadSR = true end end

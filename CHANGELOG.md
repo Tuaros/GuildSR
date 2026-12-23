@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.5.5
+Fixes from a fourth code review. Everyone should update.
+- Security: a crafted addon message could freeze the game (endless loop). Messages are now checked strictly; large and compressed messages are only accepted from officers.
+- Sync simplified: when data differs, the officer data with the newest change wins (a backup is made first and officers are told). Old changes are no longer re-applied after a sync, so values changed later by an officer can no longer come back. Your own SRs and signups are still re-sent until an officer confirms them.
+- Sync: a player whose data differs is fixed even when several players need data at the same time; large data by whisper is no longer rejected for taking long.
+- Undoing an award made after the raid was closed no longer adds the raid's +100 twice.
+- Change IDs can no longer collide between players with similar names.
+- Signups: signup order can no longer be faked with an old time; signup syncs are sent at most once every 10 minutes per player.
+- PUG: SRs by addon are only accepted from players in your group.
+- Faster: the data fingerprint is cached and only computed by officers.
+
 ## v0.5.4
 Fixes from a third code review. Everyone should update.
 - Sync: data that split (for example two officers changing things while not online at the same time) is now detected by a fingerprint of the content and merged - both sides' changes are kept.

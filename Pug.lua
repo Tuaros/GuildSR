@@ -686,6 +686,10 @@ end)
 ns.Comm:Register("PUGSR", function(d, sender, _, rawSender)
     local s = Pug:Active()
     if not s or type(d) ~= "table" then return end
+    -- iba hráči v mojej skupine
+    local inGroup = false
+    for _, m in ipairs(ns.LootMaster:GroupMembers()) do if ns.SameName(m.name, sender) then inGroup = true end end
+    if not inGroup then return end
     local ok, err = ApplyPlayerSR(s, sender, d.items)
     if ok then ns:Print(sender .. " (PUG) SR via addon: " .. SRLine(s, Pug:FindName(sender) or sender)) end
     ns.Comm:Send("PUGACK", { items = ok, err = err }, "WHISPER", rawSender or sender)

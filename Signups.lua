@@ -180,7 +180,12 @@ function ns.Ops.signup(st, op, sender)
     local t = tonumber(op.t) or u
     t = math.min(u, math.max(t, tonumber(r.created) or 0))
     -- hráč si nesmie dať skoršie poradie: najviac 3 h pred svojou zmenou
-    if not ns:IsOfficer(sender) then t = math.max(t, u - 3 * 3600) end
+    if not ns:IsOfficer(sender) then
+        -- u nesmie byť ľubovoľne staré: najviac 24 h pred odoslaním (čas z id zmeny, rovnaký u všetkých)
+        local ot = ns.opTime
+        if ot then u = math.max(math.min(u, ot), ot - 86400) end
+        t = math.max(math.min(t, u), u - 3 * 3600)
+    end
     -- poradie sa nemení pri zmene roly / speku; nové poradie iba keď sa hráč znova prihlási po "Can't come"
     if cur and cur.t and cur.status ~= "absent" and op.status ~= "absent" then t = cur.t end
     r.signups[name] = {

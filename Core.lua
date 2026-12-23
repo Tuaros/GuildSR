@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.5.4"
+ns.VERSION = "0.5.5"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -243,6 +243,7 @@ function ns:S()
         GuildSRDB.guilds[key] = st
     end
     FillDefaults(st, { players = {}, raids = {}, raidOrder = {}, customItems = {}, log = {} })
+    st.opLog = nil -- už sa nepoužíva (v0.5.4)
     st.config = st.config or {}
     FillDefaults(st.config, ns.DEFAULT_CONFIG)
     -- orev = počet zmien od officerov (rovnaký u všetkých, ktorí ich videli). Starší rev počítal
@@ -279,8 +280,11 @@ local function canon(v)
     return "{" .. table.concat(parts, ",") .. "}"
 end
 
+local hashCache = {}
+function ns:InvalidateHash() hashCache = {} end
 function ns:StateHash(st)
     st = st or self:S()
+    if hashCache.st == st and hashCache.rev == st.rev then return hashCache.h end
     local s = canon({ st.raids, st.players, st.config, st.customItems, st.hiddenItems or {}, st.raidOrder })
     local h
     local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
@@ -290,6 +294,7 @@ function ns:StateHash(st)
         h = 0
         for i = 1, #s do h = (h * 31 + s:byte(i)) % 4294967296 end
     end
+    hashCache = { st = st, rev = st.rev, h = h }
     return h
 end
 
@@ -305,6 +310,7 @@ end
 function ns:ReplaceState(newState)
     GuildSRDB.guilds[self:GuildKey()] = newState
     self._st = nil
+    self:InvalidateHash()
     if ns.Loot then ns.Loot:Invalidate() end
     self:S()
 end
@@ -488,6 +494,7 @@ function ns.MergeRaidNames(r)
 end
 
 function ns:MigrateNames()
+    self:InvalidateHash()
     local st = self:S()
     local C = ns.Short
     local function rekey(t, merge)
