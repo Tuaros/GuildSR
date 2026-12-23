@@ -1,0 +1,349 @@
+-- GuildSR - záložka Signups: prihlasovanie na raidy s rolou a spekom, poradie prihlásenia
+local ADDON, ns = ...
+local UI = ns.UI
+local W = UI.W
+local C = W.C
+local H = W.HEX
+local S = ns.Signups
+
+local LIST_W = 250
+local COL_W = 186
+local ROW_H = 22
+local ROLE_COLOR = { TANK = "|cff60a5fa", HEAL = "|cff4ade80", MDPS = "|cfff87171", RDPS = "|cfffacc15" }
+
+local function RoleIcon(tex, role)
+    tex:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES")
+    if role == "TANK" then tex:SetTexCoord(0, 19 / 64, 22 / 64, 41 / 64)
+    elseif role == "HEAL" then tex:SetTexCoord(20 / 64, 39 / 64, 1 / 64, 20 / 64)
+    else tex:SetTexCoord(20 / 64, 39 / 64, 22 / 64, 41 / 64) end
+end
+
+function UI:BuildSignupsPage(p)
+    self.suh = self:PageHeader(p, false)
+    self.suh.crumb:SetText("Signups")
+    self.suh.title:SetText("Raid signups")
+    self.suh.sub:SetText("Sign up with your role and spec - the number shows who signed up first")
+
+    -- vľavo: nadchádzajúce raidy
+    self.suList = W.CreateList(p, { { w = 200 } }, 12, 44)
+    self.suList.sf:SetPoint("TOPLEFT", p, "TOPLEFT", 16, -96)
+    self.suList.sf:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 22)
+    self.suList.sf:SetWidth(LIST_W)
+    local line = W.Line(p, true)
+    line:SetPoint("TOPLEFT", p, "TOPLEFT", LIST_W + 26, -96)
+    line:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", LIST_W + 26, 22)
+
+    local d = CreateFrame("Frame", nil, p)
+    d:SetPoint("TOPLEFT", p, "TOPLEFT", LIST_W + 44, -96)
+    d:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -20, 22)
+    self.suD = d
+    d.empty = W.Label(d, "", "GameFontHighlight", C.muted)
+    d.empty:SetPoint("TOPLEFT", d, "TOPLEFT", 0, -4)
+
+    d.title = W.Label(d, "", "GameFontNormalLarge")
+    d.title:SetPoint("TOPLEFT", d, "TOPLEFT", 0, 0)
+    d.me = W.Pill(d, 120, 22)
+    d.me:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, 0)
+    d.sub = W.Label(d, "", "GameFontHighlightSmall", C.muted)
+    d.sub:SetPoint("TOPLEFT", d.title, "BOTTOMLEFT", 0, -6)
+
+    -- moje prihlásenie: spek + tlačidlá
+    d.spec = W.Btn(d, "", 190, function(btn) UI:SignupSpecMenu(btn) end, nil, 30)
+    d.spec:SetPoint("TOPLEFT", d, "TOPLEFT", 0, -50)
+    d.specIcon = d.spec:CreateTexture(nil, "OVERLAY")
+    d.specIcon:SetSize(20, 20)
+    d.specIcon:SetPoint("LEFT", d.spec, "LEFT", 6, 0)
+    local x = 198
+    local function act(text, w, fn, style)
+        local b = W.Btn(d, text, w, fn, style, 30)
+        b:SetPoint("TOPLEFT", d, "TOPLEFT", x, -50)
+        x = x + w + 6
+        return b
+    end
+    d.signBtn = act("Sign up", 96, function() UI:SignupSet("signed") end, "primary")
+    d.tentBtn = act("Tentative", 84, function() UI:SignupSet("tentative") end)
+    d.benchBtn = act("Bench OK", 84, function() UI:SignupSet("bench") end)
+    d.noBtn = act("Can't come", 96, function()
+        W.Ask("Can't come - reason (optional):", "", function(txt) UI:SignupSet("absent", strtrim(txt or "")) end)
+    end, "danger")
+
+    -- počty podľa rol
+    d.stats = {}
+    local sx = 0
+    for _, key in ipairs({ "TANK", "HEAL", "MDPS", "RDPS", "absent" }) do
+        local box = W.Panel(d)
+        box:SetSize(132, 50)
+        box:SetPoint("TOPLEFT", d, "TOPLEFT", sx, -94)
+        if key ~= "absent" then
+            box.icon = box:CreateTexture(nil, "OVERLAY")
+            box.icon:SetSize(18, 18)
+            box.icon:SetPoint("TOPRIGHT", box, "TOPRIGHT", -10, -9)
+            RoleIcon(box.icon, key)
+        end
+        box.val = W.Label(box, "0", "GameFontNormalLarge")
+        box.val:SetPoint("TOPLEFT", box, "TOPLEFT", 12, -8)
+        box.lbl = W.Label(box, key == "absent" and "Can't come" or S.ROLE_NAME[key], "GameFontHighlightSmall", C.muted)
+        box.lbl:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 12, 7)
+        d.stats[key] = box
+        sx = sx + 140
+    end
+
+    -- zoznam prihlásených v stĺpcoch podľa rol
+    d.scroll = W.Scroll(d)
+    d.scroll:SetPoint("TOPLEFT", d, "TOPLEFT", 0, -156)
+    d.scroll:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 44)
+    d.colHeads, d.rows = {}, {}
+    for i, role in ipairs(S.ROLES) do
+        local h = W.Label(d.scroll.content, "", "GameFontNormal")
+        h:SetPoint("TOPLEFT", d.scroll.content, "TOPLEFT", (i - 1) * (COL_W + 10), 0)
+        d.colHeads[role] = h
+    end
+    d.absent = W.Label(d.scroll.content, "", "GameFontHighlightSmall", C.text)
+    d.absent:SetJustifyH("LEFT")
+    d.absent:SetWidth(4 * COL_W + 30)
+
+    -- officer nástroje
+    d.tools = CreateFrame("Frame", nil, d)
+    d.tools:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 0, 0)
+    d.tools:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 0)
+    d.tools:SetHeight(32)
+    local tx = 0
+    local function tool(text, w, fn)
+        local b = W.Btn(d.tools, text, w, fn, nil, 28)
+        b:SetPoint("BOTTOMLEFT", d.tools, "BOTTOMLEFT", tx, 0)
+        tx = tx + w + 6
+        return b
+    end
+    tool("Copy for Discord", 130, function() UI:SignupDiscord() end)
+    tool("Create calendar event", 160, function()
+        local r = UI:SignupRaid()
+        if r then W.Confirm("Create an in-game calendar event for " .. ns.Loot:InstanceName(r.instance) .. " " .. date("%d.%m. %H:%M", ns.RaidDate(r)) .. " and invite the whole guild?", function() S:CreateCalendarEvent(r) end) end
+    end)
+    tool("Sync calendar", 110, function() local r = UI:SignupRaid() if r then S:SyncCalendar(r) end end)
+    tool("Add player", 96, function()
+        W.Ask("Player name:", "", function(txt)
+            local n = ns.Short(strtrim(txt or ""))
+            if n and n ~= "" then UI.suEditName = n UI:SignupPlayerMenu(d.tools, n) end
+        end)
+    end)
+    tool("Apply to attendance", 150, function() S:ApplyToAttendance(UI:SignupRaid()) end)
+end
+
+function UI:SignupRaid()
+    local list = S:Upcoming()
+    local r = self.suRaid and ns:GetRaid(self.suRaid)
+    if r and r.status ~= "closed" then return r end
+    r = list[1]
+    self.suRaid = r and r.id
+    return r
+end
+
+function UI:SignupSet(status, note)
+    local r = self:SignupRaid()
+    if not r then return end
+    local spec = S:MySpec()
+    S:Set(r, nil, status, nil, status ~= "absent" and spec or nil, note ~= "" and note or nil)
+end
+
+function UI:SignupSpecMenu(anchor)
+    local cls = S.MyClass()
+    local cur = S:MySpec()
+    local entries = {}
+    for _, s in ipairs(S.SPECS[cls] or {}) do
+        local spec = s[1]
+        table.insert(entries, { text = "|T" .. "Interface\\Icons\\" .. s[3] .. ":16|t  " .. spec .. "  " .. H.muted .. S.ROLE_NAME[s[2]] .. "|r",
+            checked = cur == spec, fn = function()
+                S:SetMySpec(spec)
+                local r = UI:SignupRaid()
+                local me = ns.PlayerName()
+                local su = r and r.signups and r.signups[me]
+                if su and su.status ~= "absent" then S:Set(r, me, su.status, s[2], spec) end
+                UI:Refresh()
+            end })
+    end
+    if #entries == 0 then
+        for _, role in ipairs(S.ROLES) do
+            table.insert(entries, { text = S.ROLE_NAME[role], fn = function()
+                local r = UI:SignupRaid()
+                if r then S:Set(r, nil, "signed", role) end
+            end })
+        end
+    end
+    self:ShowMenu(anchor, entries)
+end
+
+-- Officer: zmeniť prihlásenie iného hráča
+function UI:SignupPlayerMenu(anchor, name)
+    local r = self:SignupRaid()
+    if not r then return end
+    local entries = { { text = H.muted .. name .. "|r" } }
+    for _, role in ipairs(S.ROLES) do
+        table.insert(entries, { text = "Signed up - " .. S.ROLE_NAME[role], fn = function() S:Set(r, name, "signed", role) end })
+    end
+    table.insert(entries, { text = "Tentative", fn = function() S:Set(r, name, "tentative") end })
+    table.insert(entries, { text = "Bench OK", fn = function() S:Set(r, name, "bench") end })
+    table.insert(entries, { text = H.red .. "Can't come|r", fn = function() S:Set(r, name, "absent") end })
+    table.insert(entries, { text = H.muted .. "Remove signup|r", fn = function() S:Set(r, name, nil) end })
+    self:ShowMenu(anchor, entries)
+end
+
+function UI:SignupDiscord()
+    local r = self:SignupRaid()
+    if not r then return end
+    self:ShowExport()
+    local f = self.exportFrame
+    f.eb:SetText(S:DiscordText(r))
+    f.eb:SetFocus()
+    f.eb:HighlightText()
+    ns:Print("Signup list ready: press Ctrl+C and paste it in Discord.", "important")
+end
+
+local function Row(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(COL_W, ROW_H)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.05)
+    b.num = W.Label(b, "", "GameFontHighlightSmall", C.muted)
+    b.num:SetPoint("LEFT", b, "LEFT", 0, 0)
+    b.num:SetWidth(26)
+    b.num:SetJustifyH("RIGHT")
+    b.icon = b:CreateTexture(nil, "OVERLAY")
+    b.icon:SetSize(16, 16)
+    b.icon:SetPoint("LEFT", b, "LEFT", 32, 0)
+    b.name = W.Label(b, "", "GameFontHighlightSmall")
+    b.name:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+    b.name:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+    b.name:SetJustifyH("LEFT")
+    b.name:SetWordWrap(false)
+    b:SetScript("OnEnter", function(self)
+        if self.tip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") GameTooltip:SetText(self.tip, 1, 1, 1, 1, true) GameTooltip:Show() end
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+function UI:RefreshSignups()
+    if not self.suD then return end
+    local d = self.suD
+    local officer = ns:IsOfficer()
+    local upcoming = S:Upcoming()
+    local raid = self:SignupRaid()
+
+    -- zoznam raidov
+    local data = {}
+    for _, r in ipairs(upcoming) do
+        local n = 0
+        for _, su in pairs(r.signups or {}) do if su.status ~= "absent" then n = n + 1 end end
+        local mine = r.signups and r.signups[ns.PlayerName()]
+        local id = r.id
+        table.insert(data, {
+            header = r.id == (raid and raid.id),
+            cols = { string.format("%s%s|r\n%s%s  ·  %d signed%s|r", H.white, ns.Loot:InstanceName(r.instance), H.muted,
+                date("%a %d.%m. %H:%M", ns.RaidDate(r)), n, mine and (mine.status == "absent" and "  ·  you: no" or "  ·  you: yes") or "") },
+            btn = { text = "Open", w = 44, fn = function() UI.suRaid = id UI:Refresh() end },
+        })
+    end
+    if #data == 0 then table.insert(data, { wide = true, cols = { H.muted .. "No raids planned yet.|r" } }) end
+    self.suList:SetData(data)
+    for _, row in ipairs(self.suList.rows) do
+        if row.cols[1] then row.cols[1]:SetWordWrap(true) row.cols[1]:SetHeight(36) end
+    end
+
+    local has = raid ~= nil
+    for _, el in ipairs({ d.title, d.me, d.sub, d.spec, d.signBtn, d.tentBtn, d.benchBtn, d.noBtn, d.scroll }) do el:SetShown(has) end
+    for _, b in pairs(d.stats) do b:SetShown(has) end
+    d.tools:SetShown(has and officer)
+    d.empty:SetShown(not has)
+    if not has then
+        d.empty:SetText(officer and "No raid planned. Plan one in the Officer tab - it shows up here for signups." or "No raid planned yet.")
+        return
+    end
+
+    d.title:SetText(ns.Loot:InstanceName(raid.instance) .. "  ·  " .. date("%A %d.%m. %H:%M", ns.RaidDate(raid)))
+    d.sub:SetText(string.format("%d SR per player  ·  %s  ·  whisper an officer: !signup tank / heal / melee / ranged / no", raid.srCount,
+        raid.status == "open" and "SR open" or "SR locked"))
+
+    local me = ns.PlayerName()
+    local mySU = raid.signups and raid.signups[me]
+    if mySU then
+        local kind = ({ signed = "green", tentative = "yellow", bench = "blue", absent = "red" })[mySU.status] or "muted"
+        W.SetPill(d.me, "You: " .. S.STATUS_NAME[mySU.status] .. (mySU.status ~= "absent" and mySU.role and (" · " .. S.ROLE_NAME[mySU.role]) or ""), kind)
+    else
+        W.SetPill(d.me, "You: not signed up", "muted")
+    end
+    local spec = S:MySpec()
+    local info = S:SpecInfo(S.MyClass(), spec)
+    d.spec:SetText((info and info.name or "Pick spec") .. "  " .. H.muted .. (info and S.ROLE_NAME[info.role] or "") .. "|r")
+    if info then d.specIcon:SetTexture(info.icon) d.specIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93) d.specIcon:Show() else d.specIcon:Hide() end
+    W.SetActive(d.signBtn, mySU and mySU.status == "signed")
+    W.SetActive(d.tentBtn, mySU and mySU.status == "tentative")
+    W.SetActive(d.benchBtn, mySU and mySU.status == "bench")
+    W.SetActive(d.noBtn, mySU and mySU.status == "absent")
+
+    -- stĺpce
+    local list = S:List(raid)
+    local byRole, absent, counts = {}, {}, { TANK = 0, HEAL = 0, MDPS = 0, RDPS = 0 }
+    for _, e in ipairs(list) do
+        if e.su.status == "absent" then
+            table.insert(absent, e)
+        else
+            local role = e.su.role or "MDPS"
+            byRole[role] = byRole[role] or {}
+            table.insert(byRole[role], e)
+            if e.su.status == "signed" then counts[role] = counts[role] + 1 end
+        end
+    end
+    for role, box in pairs(d.stats) do
+        if role == "absent" then
+            box.val:SetText(#absent)
+        else
+            local extra = #(byRole[role] or {}) - counts[role]
+            box.val:SetText(counts[role] .. (extra > 0 and (H.muted .. " +" .. extra .. "|r") or ""))
+        end
+    end
+
+    local n, maxRows = 0, 0
+    local content = d.scroll.content
+    for ci, role in ipairs(S.ROLES) do
+        local l = byRole[role] or {}
+        d.colHeads[role]:SetText(ROLE_COLOR[role] .. S.ROLE_NAME[role] .. "|r " .. H.muted .. "(" .. #l .. ")|r")
+        for ri, e in ipairs(l) do
+            n = n + 1
+            local row = d.rows[n]
+            if not row then row = Row(content) d.rows[n] = row end
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", content, "TOPLEFT", (ci - 1) * (COL_W + 10), -24 - (ri - 1) * ROW_H)
+            row.num:SetText("#" .. e.order)
+            local sinfo = S:SpecInfo(e.su.class, e.su.spec)
+            if sinfo then
+                row.icon:SetTexture(sinfo.icon) row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+            else
+                RoleIcon(row.icon, role)
+            end
+            local c = W.ClassColor(e.name)
+            local tag = e.su.status == "tentative" and (H.yellow .. " (tentative)|r") or (e.su.status == "bench" and (H.blue .. " (bench)|r") or "")
+            row.name:SetText(e.name .. tag)
+            if e.su.status == "signed" then row.name:SetTextColor(c[1], c[2], c[3]) else row.name:SetTextColor(0.6, 0.6, 0.6) end
+            local nSR = raid.sr[e.name] and #raid.sr[e.name] or 0
+            row.tip = string.format("%s\n%s%s\nSigned up %s\nSR: %d", e.name, e.su.spec and (e.su.spec .. " ") or "", S.ROLE_NAME[role],
+                date("%d.%m. %H:%M", e.su.t or 0), nSR)
+            local nm = e.name
+            row:SetScript("OnClick", function(btn) if officer then UI:SignupPlayerMenu(btn, nm) end end)
+            row:Show()
+        end
+        maxRows = math.max(maxRows, #l)
+    end
+    for i = n + 1, #d.rows do d.rows[i]:Hide() end
+    local y = 24 + maxRows * ROW_H + 16
+    d.absent:ClearAllPoints()
+    d.absent:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+    if #absent > 0 then
+        local parts = {}
+        for _, e in ipairs(absent) do table.insert(parts, e.name .. (e.su.note and (H.muted .. " (" .. e.su.note .. ")|r") or "")) end
+        d.absent:SetText(H.red .. "Can't come (" .. #absent .. "):|r " .. table.concat(parts, ", "))
+    else
+        d.absent:SetText(n == 0 and (H.muted .. "Nobody signed up yet.|r") or "")
+    end
+    d.scroll:SetContentHeight(y + 60)
+end

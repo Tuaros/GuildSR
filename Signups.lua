@@ -1,0 +1,374 @@
+-- GuildSR - prihlasovanie na raidy (signups)
+-- Hráč sa prihlási na naplánovaný raid s rolou a spekom (alebo Tentative / Bench / Can't come).
+-- Poradie prihlásenia sa pamätá (čas zo servera), aby bolo vidieť, kto sa prihlásil prvý.
+-- Signupy sa synchronizujú v guilde ako ostatné operácie; prepoja sa s dochádzkou a herným kalendárom.
+local ADDON, ns = ...
+
+local S = {}
+ns.Signups = S
+
+S.ROLES = { "TANK", "HEAL", "MDPS", "RDPS" }
+S.ROLE_NAME = { TANK = "Tank", HEAL = "Healer", MDPS = "Melee DPS", RDPS = "Ranged DPS" }
+S.STATUS_NAME = { signed = "Signed up", tentative = "Tentative", bench = "Bench OK", absent = "Can't come" }
+local VALID_STATUS = { signed = true, tentative = true, bench = true, absent = true }
+local VALID_ROLE = { TANK = true, HEAL = true, MDPS = true, RDPS = true }
+
+-- Speky podľa povolania (ikonka + predvolená rola)
+local I = "Interface\\Icons\\"
+S.SPECS = {
+    WARRIOR = { { "Arms", "MDPS", "Ability_Warrior_SavageBlow" }, { "Fury", "MDPS", "Ability_Warrior_InnerRage" }, { "Protection", "TANK", "Ability_Warrior_DefensiveStance" } },
+    PALADIN = { { "Holy", "HEAL", "Spell_Holy_HolyBolt" }, { "Protection", "TANK", "Spell_Holy_DevotionAura" }, { "Retribution", "MDPS", "Spell_Holy_AuraOfLight" } },
+    HUNTER  = { { "Beast Mastery", "RDPS", "Ability_Hunter_BeastTaming" }, { "Marksmanship", "RDPS", "Ability_Marksmanship" }, { "Survival", "RDPS", "Ability_Hunter_SwiftStrike" } },
+    ROGUE   = { { "Assassination", "MDPS", "Ability_Rogue_Eviscerate" }, { "Combat", "MDPS", "Ability_BackStab" }, { "Subtlety", "MDPS", "Ability_Stealth" } },
+    PRIEST  = { { "Discipline", "HEAL", "Spell_Holy_WordFortitude" }, { "Holy", "HEAL", "Spell_Holy_GreaterHeal" }, { "Shadow", "RDPS", "Spell_Shadow_ShadowWordPain" } },
+    SHAMAN  = { { "Elemental", "RDPS", "Spell_Nature_Lightning" }, { "Enhancement", "MDPS", "Spell_Nature_LightningShield" }, { "Restoration", "HEAL", "Spell_Nature_MagicImmunity" } },
+    MAGE    = { { "Arcane", "RDPS", "Spell_Holy_MagicalSentry" }, { "Fire", "RDPS", "Spell_Fire_FireBolt02" }, { "Frost", "RDPS", "Spell_Frost_FrostBolt02" } },
+    WARLOCK = { { "Affliction", "RDPS", "Spell_Shadow_DeathCoil" }, { "Demonology", "RDPS", "Spell_Shadow_Metamorphosis" }, { "Destruction", "RDPS", "Spell_Shadow_RainOfFire" } },
+    DRUID   = { { "Balance", "RDPS", "Spell_Nature_StarFall" }, { "Feral (cat)", "MDPS", "Ability_Druid_CatForm" }, { "Feral (bear)", "TANK", "Ability_Racial_BearForm" }, { "Restoration", "HEAL", "Spell_Nature_HealingTouch" } },
+}
+local CLASS_ROLE = { WARRIOR = "MDPS", PALADIN = "HEAL", HUNTER = "RDPS", ROGUE = "MDPS", PRIEST = "HEAL", SHAMAN = "HEAL", MAGE = "RDPS", WARLOCK = "RDPS", DRUID = "HEAL" }
+
+function S:SpecInfo(class, spec)
+    for _, s in ipairs(self.SPECS[class or ""] or {}) do
+        if s[1] == spec then return { name = s[1], role = s[2], icon = I .. s[3] } end
+    end
+    return nil
+end
+
+function S:DefaultRole(class)
+    return CLASS_ROLE[class or ""] or "MDPS"
+end
+
+local function MyClass()
+    local _, cls = UnitClass("player")
+    return cls
+end
+S.MyClass = MyClass
+
+-- Posledný použitý spek (pre jedno-klikové prihlásenie)
+function S:MySpec()
+    local cdb = ns:CharDB()
+    if cdb.signupSpec then return cdb.signupSpec end
+    -- skúsiť zistiť zo hry (ak klient pozná speky)
+    local cls = MyClass()
+    local ok, idx = pcall(function() return GetSpecialization and GetSpecialization() end)
+    if ok and idx and self.SPECS[cls] and self.SPECS[cls][idx] then return self.SPECS[cls][idx][1] end
+    return self.SPECS[cls] and self.SPECS[cls][1][1] or nil
+end
+
+function S:SetMySpec(spec)
+    ns:CharDB().signupSpec = spec
+end
+
+-- Raidy, na ktoré sa dá prihlásiť (nie uzavreté), od najbližšieho
+function S:Upcoming()
+    local out = {}
+    for _, r in ipairs(ns:AllRaids()) do
+        if r.status ~= "closed" then table.insert(out, r) end
+    end
+    table.sort(out, function(a, b) return ns.RaidDate(a) < ns.RaidDate(b) end)
+    return out
+end
+
+-- Zoznam prihlásených s poradím (#1 = prvý prihlásený)
+function S:List(raid)
+    local list = {}
+    for name, su in pairs(raid and raid.signups or {}) do
+        table.insert(list, { name = name, su = su })
+    end
+    table.sort(list, function(a, b)
+        local ta, tb = a.su.t or 0, b.su.t or 0
+        if ta ~= tb then return ta < tb end
+        return a.name < b.name
+    end)
+    local n = 0
+    for _, e in ipairs(list) do
+        if e.su.status ~= "absent" then n = n + 1 e.order = n end
+    end
+    return list
+end
+
+-- Prihlásiť sa (seba alebo, pre officera, iného hráča)
+function S:Set(raid, name, status, role, spec, note, class)
+    if not raid then return end
+    local me = ns.PlayerName()
+    name = name or me
+    if name == me then
+        class = class or MyClass()
+        if spec then self:SetMySpec(spec) end
+    else
+        local r = ns.roster[name]
+        class = class or (r and r.class)
+    end
+    if status and status ~= "absent" and not role then
+        local info = self:SpecInfo(class, spec)
+        role = info and info.role or (raid.signups and raid.signups[name] and raid.signups[name].role) or self:DefaultRole(class)
+    end
+    return ns:DoOp({ op = "signup", id = raid.id, name = name, status = status, role = role, spec = spec,
+        class = class, note = note, t = ns.Now() })
+end
+
+---------------------------------------------------------------------------
+-- Operácia (overí ju každý addon v guilde)
+---------------------------------------------------------------------------
+function ns.Ops.signup(st, op, sender)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    if r.status == "closed" then return false, "raid is closed" end
+    local name = ns.Short(op.name) or sender
+    if not ns:IsOfficer(sender) then
+        if name ~= sender and not ns.SameName(name, sender) then
+            return false, "you can only change your own signup"
+        end
+        name = sender
+    end
+    r.signups = r.signups or {}
+    if op.status == nil then
+        r.signups[name] = nil
+        return true
+    end
+    if not VALID_STATUS[op.status] then return false, "bad signup status" end
+    if op.role ~= nil and not VALID_ROLE[op.role] then return false, "bad role" end
+    local cur = r.signups[name]
+    local t = tonumber(op.t) or ns.Now()
+    -- poradie sa nemení pri zmene roly / speku; nové poradie iba keď sa hráč znova prihlási po "Can't come"
+    if cur and cur.t and cur.status ~= "absent" and op.status ~= "absent" then t = cur.t end
+    r.signups[name] = {
+        status = op.status,
+        role = op.role or (cur and cur.role),
+        spec = type(op.spec) == "string" and op.spec:sub(1, 30) or (cur and cur.spec),
+        class = type(op.class) == "string" and op.class:sub(1, 20) or (cur and cur.class),
+        note = type(op.note) == "string" and op.note:sub(1, 80) or nil,
+        t = t, by = sender,
+    }
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Signupy -> dochádzka (Can't come = Excused, Bench OK = Bench)
+---------------------------------------------------------------------------
+function S:ApplyToAttendance(raid)
+    if not raid then return end
+    local map, n = {}, 0
+    for name, su in pairs(raid.signups or {}) do
+        if not raid.attendance[name] then
+            if su.status == "absent" then map[name] = "excused" n = n + 1
+            elseif su.status == "bench" then map[name] = "bench" n = n + 1 end
+        end
+    end
+    if n == 0 then ns:Print("Nothing to apply: everyone who said Can't come / Bench OK already has a status.", "important") return end
+    if ns:DoOp({ op = "attendBulk", id = raid.id, map = map }) then
+        ns:Print(string.format("Signups applied: %d players set to Excused / Bench. Players who signed up but don't show up stay No-show.", n), "important")
+    end
+end
+
+---------------------------------------------------------------------------
+-- Text pre Discord
+---------------------------------------------------------------------------
+local ROLE_EMOJI = { TANK = ":shield:", HEAL = ":green_heart:", MDPS = ":crossed_swords:", RDPS = ":bow_and_arrow:" }
+
+function S:DiscordText(raid)
+    local lines = {}
+    table.insert(lines, string.format("**%s** - %s", ns.Loot:InstanceName(raid.instance), date("%A %d.%m. %H:%M", ns.RaidDate(raid))))
+    local list = self:List(raid)
+    local byRole, absent, counts = {}, {}, { signed = 0, tentative = 0, bench = 0 }
+    for _, e in ipairs(list) do
+        if e.su.status == "absent" then
+            table.insert(absent, e.name .. (e.su.note and (" (" .. e.su.note .. ")") or ""))
+        else
+            counts[e.su.status] = (counts[e.su.status] or 0) + 1
+            local role = e.su.role or "MDPS"
+            byRole[role] = byRole[role] or {}
+            local extra = e.su.status == "tentative" and " *(tentative)*" or (e.su.status == "bench" and " *(bench)*" or "")
+            table.insert(byRole[role], string.format("%d. %s%s%s", e.order, e.name, e.su.spec and (" - " .. e.su.spec) or "", extra))
+        end
+    end
+    for _, role in ipairs(self.ROLES) do
+        local l = byRole[role] or {}
+        table.insert(lines, string.format("%s **%s (%d)**: %s", ROLE_EMOJI[role], self.ROLE_NAME[role], #l, #l > 0 and table.concat(l, ", ") or "-"))
+    end
+    if #absent > 0 then table.insert(lines, string.format(":x: **Can't come (%d)**: %s", #absent, table.concat(absent, ", "))) end
+    table.insert(lines, string.format("Signed up: %d - Tentative: %d - Bench: %d", counts.signed, counts.tentative, counts.bench))
+    return table.concat(lines, "\n")
+end
+
+---------------------------------------------------------------------------
+-- Šepot: !signup tank | heal | melee | ranged | tentative | bench | no [dôvod]
+---------------------------------------------------------------------------
+local WORD_ROLE = { tank = "TANK", heal = "HEAL", healer = "HEAL", melee = "MDPS", mdps = "MDPS", ranged = "RDPS", range = "RDPS", rdps = "RDPS" }
+local WORD_STATUS = { tentative = "tentative", maybe = "tentative", bench = "bench", no = "absent", absent = "absent", cant = "absent", ["can't"] = "absent", out = "absent" }
+
+local function Reply(target, msg) ns.SendWhisper("[GuildSR] " .. msg, target) end
+
+function S:HandleWhisper(msg, sender)
+    local rest = msg:match("^%s*![sS][iI][gG][nN][uU][pP]%s*(.-)%s*$") or msg:match("^%s*![sS][uU]%s+(.-)%s*$")
+    if not rest then return end
+    if not ns:IsOfficer() or ns.Pug:Active() then return end
+    local raids = self:Upcoming()
+    if #raids == 0 then Reply(sender, "there is no planned raid right now.") return end
+    local word, after = rest:match("^(%S+)%s*(.-)$")
+    word = (word or ""):lower()
+    -- voliteľná inštancia: "!signup hyjal tank"
+    local raid = raids[1]
+    for _, r in ipairs(raids) do
+        local nm = ns.Loot:InstanceName(r.instance):lower()
+        if word ~= "" and (nm:find(word, 1, true) or r.instance:lower() == word) then
+            raid = r
+            word, after = (after or ""):match("^(%S*)%s*(.-)$")
+            word = (word or ""):lower()
+            break
+        end
+    end
+    local when = ns.Loot:InstanceName(raid.instance) .. " " .. date("%a %d.%m. %H:%M", ns.RaidDate(raid))
+    if word == "" or word == "help" then
+        Reply(sender, "Sign up: !signup tank / heal / melee / ranged, or !signup tentative / bench / no <reason>. Next raid: " .. when)
+        return
+    end
+    local role, status = WORD_ROLE[word], WORD_STATUS[word]
+    if not role and not status then Reply(sender, "unknown option \"" .. word .. "\". Use tank, heal, melee, ranged, tentative, bench or no.") return end
+    local name = sender
+    local r0 = ns.roster[name]
+    local ok, err = ns:ApplyOp({ op = "signup", id = raid.id, name = name, status = status or "signed",
+        role = role or (raid.signups and raid.signups[name] and raid.signups[name].role) or self:DefaultRole(r0 and r0.class),
+        class = r0 and r0.class, note = status == "absent" and after ~= "" and after or nil, t = ns.Now() }, ns.PlayerName())
+    if not ok then Reply(sender, tostring(err)) return end
+    ns.Comm:Send("OP", { op = "signup", id = raid.id, name = name, status = status or "signed", role = raid.signups[name].role,
+        class = r0 and r0.class, note = raid.signups[name].note, t = raid.signups[name].t })
+    local order
+    for _, e in ipairs(self:List(raid)) do if e.name == name then order = e.order end end
+    Reply(sender, string.format("%s: %s%s%s.", when, self.STATUS_NAME[status or "signed"],
+        (status == nil or status == "tentative" or status == "bench") and (" as " .. self.ROLE_NAME[raid.signups[name].role]) or "",
+        order and (" (#" .. order .. ")") or ""))
+    ns:Print(name .. " signed up by whisper: " .. when .. " - " .. self.STATUS_NAME[status or "signed"])
+end
+
+ns:On("CHAT_MSG_WHISPER", function(msg, sender)
+    if type(msg) ~= "string" or ns.IsSecret(msg) or ns.IsSecret(sender) then return end
+    if not msg:find("^%s*![sS][iI][gG][nN][uU][pP]") and not msg:find("^%s*![sS][uU]%s") then return end
+    local name = ns.Short(sender)
+    if not name or name == ns.PlayerName() then return end
+    S:HandleWhisper(msg, name)
+end)
+
+---------------------------------------------------------------------------
+-- Herný kalendár (experimentálne - závisí od toho, čo Forever addonom dovolí)
+---------------------------------------------------------------------------
+local CAL_STATUS = { INVITED = 0, AVAILABLE = 1, DECLINED = 2, CONFIRMED = 3, OUT = 4, STANDBY = 5, SIGNEDUP = 6, NOT_SIGNEDUP = 7, TENTATIVE = 8 }
+local FROM_CAL = { [1] = "signed", [3] = "signed", [6] = "signed", [8] = "tentative", [5] = "bench", [2] = "absent", [4] = "absent" }
+local TO_CAL = { signed = CAL_STATUS.CONFIRMED, tentative = CAL_STATUS.TENTATIVE, bench = CAL_STATUS.STANDBY, absent = CAL_STATUS.DECLINED }
+
+local function CalTitle(raid)
+    return ns.Loot:InstanceName(raid.instance) .. " (GuildSR)"
+end
+
+local function Try(fn, ...)
+    if type(fn) ~= "function" then return false, "missing" end
+    return pcall(fn, ...)
+end
+
+function S:CreateCalendarEvent(raid)
+    local C = C_Calendar
+    if not C or not C.CreatePlayerEvent or not C.AddEvent then
+        ns:Print("The in-game calendar is not available for addons in this client.", "important")
+        return
+    end
+    local t = date("*t", ns.RaidDate(raid))
+    local steps = {
+        function() C.CloseEvent() end,
+        function() C.CreatePlayerEvent() end,
+        function() C.EventSetTitle(CalTitle(raid)) end,
+        function() C.EventSetDescription("Sign up in GuildSR (/gsr -> Signups) or here in the calendar. SR: whisper an officer !sr <item>.") end,
+        function() C.EventSetType((Enum and Enum.CalendarEventType and Enum.CalendarEventType.Raid) or 0) end,
+        function() C.EventSetDate(t.month, t.day, t.year) end,
+        function() C.EventSetTime(t.hour, t.min) end,
+        function()
+            local maxLevel = (GetMaxPlayerLevel and GetMaxPlayerLevel()) or 60
+            C.MassInviteGuild(1, maxLevel, 10)
+        end,
+        function() C.AddEvent() end,
+    }
+    for i, fn in ipairs(steps) do
+        local ok, err = pcall(fn)
+        if not ok then
+            ns:Print("Calendar event could not be created (step " .. i .. "): " .. tostring(err), "important")
+            return
+        end
+    end
+    ns:Print("Calendar event created: " .. CalTitle(raid) .. " " .. date("%d.%m. %H:%M", ns.RaidDate(raid)) .. ". The whole guild is invited.", "important")
+end
+
+-- Nájde udalosť raidu v kalendári a otvorí ju; výsledok príde v CALENDAR_OPEN_EVENT
+function S:SyncCalendar(raid)
+    local C = C_Calendar
+    if not C or not C.OpenEvent or not C.GetNumDayEvents then
+        ns:Print("The in-game calendar is not available for addons in this client.", "important")
+        return
+    end
+    local t = date("*t", ns.RaidDate(raid))
+    Try(C.OpenCalendar)
+    Try(C.SetAbsMonth, t.month, t.year)
+    C_Timer.After(1, function()
+        local okN, n = Try(C.GetNumDayEvents, 0, t.day)
+        if not okN then n = 0 end
+        local inst = ns.Loot:InstanceName(raid.instance):lower()
+        for i = 1, n or 0 do
+            local ok, ev = Try(C.GetDayEvent, 0, t.day, i)
+            local title = ok and type(ev) == "table" and ev.title or ""
+            if not ns.IsSecret(title) and title:lower():find(inst, 1, true) then
+                S.pendingCal = raid.id
+                Try(C.OpenEvent, 0, t.day, i)
+                return
+            end
+        end
+        ns:Print("No calendar event for " .. ns.Loot:InstanceName(raid.instance) .. " on " .. date("%d.%m.", ns.RaidDate(raid)) .. ". Create it first (or name it with the raid's instance).", "important")
+    end)
+end
+
+local function CalTime(ct)
+    if type(ct) ~= "table" then return nil end
+    local ok, v = pcall(time, { year = ct.year, month = ct.month, day = ct.monthDay or ct.day, hour = ct.hour or 0, min = ct.minute or 0, sec = 0 })
+    return ok and v or nil
+end
+
+ns:On("CALENDAR_OPEN_EVENT", function()
+    local raid = S.pendingCal and ns:GetRaid(S.pendingCal)
+    S.pendingCal = nil
+    if not raid or not ns:IsOfficer() then return end
+    local C = C_Calendar
+    local okN, n = Try(C.GetNumInvites)
+    if not okN then ns:Print("Could not read the calendar invites.", "important") return end
+    local canEdit = select(2, Try(C.EventCanEdit))
+    local seen, imported, updated = {}, 0, 0
+    for i = 1, n or 0 do
+        local ok, inv = Try(C.EventGetInvite, i)
+        if ok and type(inv) == "table" and inv.name and not ns.IsSecret(inv.name) then
+            local name = ns.Short(inv.name)
+            seen[name:lower()] = true
+            local su = raid.signups and raid.signups[name]
+            local calStatus = FROM_CAL[inv.inviteStatus]
+            if not su and calStatus then
+                -- odpoveď z kalendára (hráč bez addonu)
+                local okT, ct = Try(C.EventGetInviteResponseTime, i)
+                local cls = inv.classFilename
+                ns:DoOp({ op = "signup", id = raid.id, name = name, status = calStatus,
+                    role = calStatus ~= "absent" and S:DefaultRole(cls) or nil, class = cls,
+                    t = (okT and CalTime(ct)) or ns.Now(), note = calStatus == "absent" and "calendar" or nil })
+                imported = imported + 1
+            elseif su and canEdit and TO_CAL[su.status] and inv.inviteStatus ~= TO_CAL[su.status] then
+                -- signup z addonu -> stav v kalendári
+                if Try(C.EventSetInviteStatus, i, TO_CAL[su.status]) then updated = updated + 1 end
+            end
+        end
+    end
+    -- prihlásení cez addon, ktorí v udalosti ešte nie sú: pozvať (stav sa nastaví pri ďalšej synchronizácii)
+    local invited = 0
+    if canEdit then
+        for name in pairs(raid.signups or {}) do
+            if not seen[name:lower()] and invited < 20 then
+                if Try(C.EventInvite, name) then invited = invited + 1 end
+            end
+        end
+    end
+    ns:Print(string.format("Calendar synced: %d replies imported, %d statuses written to the calendar, %d players invited%s.",
+        imported, updated, invited, canEdit and "" or " (you can't edit this event, so nothing was written to it)"), "important")
+end)

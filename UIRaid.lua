@@ -71,6 +71,14 @@ function UI:BuildRaidPage(p)
             if name and r then ns:DoOp({ op = "attend", id = r.id, name = name, status = "present" }) end
         end)
     end)
+    self.rApplySU = add("Apply signups", 110, function() ns.Signups:ApplyToAttendance(ns:GetRaid(UI.selectedRaid)) end)
+    self.rApplySU:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Apply signups")
+        GameTooltip:AddLine("Players who said Can't come get Excused (no penalty), Bench OK gets Bench. Use it after Load present.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.rApplySU:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.rManager = add("Manager: none", 190, function(btn) UI:ManagerMenu(btn) end)
     self.rManager:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
@@ -187,7 +195,7 @@ function UI:RefreshRaid()
     local hasRaid = raid ~= nil
     self.rEmpty:SetShown(not hasRaid)
     self.rCreate:SetShown(not hasRaid)
-    for _, el in ipairs({ self.rBar, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rManager, self.rClose, self.rInfo, self.rScroll, self.rNone }) do
+    for _, el in ipairs({ self.rBar, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rManager, self.rClose, self.rInfo, self.rScroll, self.rNone }) do
         el:SetShown(hasRaid)
     end
     for _, l in pairs(self.rLegend) do l.sw:SetShown(hasRaid) l.lbl:SetShown(hasRaid) end
@@ -200,7 +208,7 @@ function UI:RefreshRaid()
     local section = (ns.LootData[raid.instance] and (ns.LootData[raid.instance].size or 0) >= 10) and "Raids" or "Dungeons"
     h.crumb:SetText(string.format("%s  >  %s  >  %s%s|r", section, ns.Loot:InstanceName(raid.instance), H.text, date("%a %d.%m. %H:%M", ns.RaidDate(raid))))
 
-    for _, b in ipairs({ self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rClose }) do
+    for _, b in ipairs({ self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rClose }) do
         b:SetShown(not closed)
         b:SetEnabled(canManage)
     end

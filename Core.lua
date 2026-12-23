@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.4.0"
+ns.VERSION = "0.5.0"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -370,7 +370,7 @@ function ns.MergeRaidNames(r)
             end
         end
     end
-    collect(r.sr) collect(r.attendance) collect(r.srBy)
+    collect(r.sr) collect(r.attendance) collect(r.srBy) collect(r.signups)
     for _, d in ipairs(r.drops or {}) do
         if d.winner and d.winner:find(" ") then collect({ [d.winner] = true }) end
     end
@@ -382,7 +382,7 @@ function ns.MergeRaidNames(r)
         changed = true
     end
     local shorts = {}
-    for _, t in ipairs({ r.sr or {}, r.attendance or {}, r.srBy or {} }) do
+    for _, t in ipairs({ r.sr or {}, r.attendance or {}, r.srBy or {}, r.signups or {} }) do
         for k in pairs(t) do
             if type(k) == "string" and not k:find(" ") then shorts[k] = true end
         end
@@ -394,6 +394,7 @@ function ns.MergeRaidNames(r)
             move(r.sr, short, full, function(s, f) return (not f or #f == 0) and s and #s > 0 end)
             move(r.attendance, short, full)
             move(r.srBy, short, full)
+            move(r.signups, short, full)
             if r.result then move(r.result, short, full) end
             for _, d in ipairs(r.drops or {}) do
                 if d.winner == short then d.winner = full changed = true end

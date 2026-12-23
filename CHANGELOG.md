@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.5.0
+- New Signups tab: sign up for planned raids as Tank, Healer, Melee DPS or Ranged DPS with your spec (icon), or Tentative, Bench OK, Can't come (with a reason).
+- The number next to each name shows the signup order (#1 = first to sign up). Changing role or spec keeps your place.
+- Role counts, a roster in four columns and the Can't come list. Officers can change or add signups for others.
+- Whisper signups for players without the addon: !signup tank / heal / melee / ranged / tentative / bench / no <reason>.
+- Apply signups (Raid tab or Signups tab): Can't come becomes Excused (no penalty), Bench OK becomes Bench.
+- Copy for Discord: a ready-to-paste signup list.
+- In-game calendar (experimental): create a raid event for the guild, read replies from players without the addon and write addon signups into the event.
+
 ## v0.4.0
 - New PUG mode (PUG tab) for groups from the world. Local only: nothing is sent to your guild and guild points do not change.
   - Start a session: instance, SR per player (1-3), roll time.

@@ -9,6 +9,7 @@ local FRAME_W, FRAME_H, RAIL_W = 1120, 700, 64
 -- Stránky: kľúč, popis, ikona, iba pre officerov
 UI.PAGES = {
     { key = "sr",      label = "My SR",   icon = "Interface\\Icons\\INV_Misc_Note_01" },
+    { key = "signups", label = "Signups", icon = "Interface\\Icons\\INV_Letter_15" },
     { key = "raid",    label = "Raid",    icon = "Interface\\Icons\\INV_Misc_GroupLooking", officer = true },
     { key = "loot",    label = "Loot",    icon = "Interface\\Icons\\INV_Misc_Bag_10" },
     { key = "points",  label = "Points",  icon = "Interface\\Icons\\INV_Misc_Coin_02" },
@@ -134,6 +135,7 @@ function UI:Create()
     self:BuildPointsPage(self.pages.points)
     self:BuildOfficerPage(self.pages.officer)
     self:BuildPugPage(self.pages.pug)
+    self:BuildSignupsPage(self.pages.signups)
     f.close:Raise()
 
     self:CreateLogPanel(f)
@@ -188,7 +190,7 @@ function UI:Refresh()
         or ("GuildSR v" .. ns.VERSION))
 
     local fn = ({ sr = self.RefreshSR, raid = self.RefreshRaid, loot = self.RefreshLoot,
-        points = self.RefreshPoints, officer = self.RefreshOfficer, pug = self.RefreshPug })[self.page]
+        points = self.RefreshPoints, officer = self.RefreshOfficer, pug = self.RefreshPug, signups = self.RefreshSignups })[self.page]
     if fn then
         local ok, err = pcall(fn, self)
         if not ok and err ~= self.lastUIError then
