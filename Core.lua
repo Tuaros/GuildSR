@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.3.1"
+ns.VERSION = "0.3.2"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -313,6 +313,64 @@ function ns:RefreshRoster()
 end
 
 -- Zlúči záznamy uložené pod krstným menom do celého mena (napr. "Tuaros" -> "Tuaros Whychuck")
+-- V jednom raide môže ten istý hráč prísť raz iba s krstným menom ("Metapal", napr. cez whisper)
+-- a raz s priezviskom ("Metapal Oathbroken", z addonu alebo rosteru). Zlúči ich pod plné meno.
+local function FirstName(n) return n and n:match("^(%S+)"):lower() end
+
+function ns.MergeRaidNames(r)
+    if type(r) ~= "table" then return false end
+    local fulls = {}
+    local function collect(t)
+        for k in pairs(t or {}) do
+            if type(k) == "string" and k:find(" ") then
+                local f = FirstName(k)
+                if fulls[f] and fulls[f] ~= k then fulls[f] = false else fulls[f] = fulls[f] == nil and k or fulls[f] end
+            end
+        end
+    end
+    collect(r.sr) collect(r.attendance) collect(r.srBy)
+    for _, d in ipairs(r.drops or {}) do
+        if d.winner and d.winner:find(" ") then collect({ [d.winner] = true }) end
+    end
+    local changed = false
+    local function move(t, short, full, prefer)
+        if not t or t[short] == nil then return end
+        if t[full] == nil or (prefer and prefer(t[short], t[full])) then t[full] = t[short] end
+        t[short] = nil
+        changed = true
+    end
+    local shorts = {}
+    for _, t in ipairs({ r.sr or {}, r.attendance or {}, r.srBy or {} }) do
+        for k in pairs(t) do
+            if type(k) == "string" and not k:find(" ") then shorts[k] = true end
+        end
+    end
+    for short in pairs(shorts) do
+        local full = fulls[short:lower()]
+        if full then
+            -- SR: ponechať neprázdny zoznam (ak majú oba, novší je ten, ktorý prišiel z addonu = plné meno)
+            move(r.sr, short, full, function(s, f) return (not f or #f == 0) and s and #s > 0 end)
+            move(r.attendance, short, full)
+            move(r.srBy, short, full)
+            if r.result then move(r.result, short, full) end
+            for _, d in ipairs(r.drops or {}) do
+                if d.winner == short then d.winner = full changed = true end
+                if d.holder == short then d.holder = full changed = true end
+            end
+            for _, a in ipairs(r.awards or {}) do
+                if a.name == short then a.name = full changed = true end
+            end
+            if r.awarded then
+                for k, v in pairs(r.awarded) do
+                    local n, id = k:match("^(.*):(%d+)$")
+                    if n == short then r.awarded[k] = nil r.awarded[full .. ":" .. id] = v changed = true end
+                end
+            end
+        end
+    end
+    return changed
+end
+
 function ns:MigrateNames()
     local st = self:S()
     local C = ns.Short
@@ -374,6 +432,7 @@ function ns:MigrateNames()
             d.holder = d.holder and (C(d.holder) or d.holder)
         end
         r.collector = r.collector and (C(r.collector) or r.collector)
+        ns.MergeRaidNames(r)
     end
     for _, e in ipairs(st.log or {}) do e.name = e.name and (C(e.name) or e.name) end
     self:Fire("GSR_STATE_CHANGED")

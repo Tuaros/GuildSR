@@ -53,7 +53,7 @@ end
 
 function LM:UnitOf(name)
     for _, m in ipairs(self:GroupMembers()) do
-        if m.name == name then return m.unit end
+        if ns.SameName(m.name, name) then return m.unit end
     end
     return nil
 end
@@ -251,7 +251,7 @@ function LM:PendingFor(name)
     local me, out = ns.PlayerName(), {}
     for _, r in ipairs(ns:AllRaids()) do
         for _, d in ipairs(r.drops or {}) do
-            if d.status == "awarded" and d.winner == name and (d.holder == nil or d.holder == me) then
+            if d.status == "awarded" and ns.SameName(d.winner, name) and (d.holder == nil or d.holder == me) then
                 table.insert(out, { raid = r, drop = d })
             end
         end

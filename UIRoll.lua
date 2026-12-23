@@ -87,15 +87,30 @@ function UI:CreateRollFrame()
     -- iba pre toho, kto roll spustil
     f.finish = W.Btn(f, "End roll", 72, function() ns.Roll:Finish() end, nil, 28)
     f.finish:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 14)
-    f.award = W.Btn(f, "Award", 116, function()
+    f.award = W.Btn(f, "Award", 92, function()
         local c = ns.Roll.current
         if c and c.winner then ns.Roll:Award(c.winner.name) end
     end, "success", 28)
     f.award:SetPoint("LEFT", f.finish, "RIGHT", 6, 0)
-    f.award:GetFontString():SetWidth(106)
+    f.award:GetFontString():SetWidth(84)
     f.award:GetFontString():SetWordWrap(false)
+    -- šípka vedľa Award: prideliť niekomu inému (obísť výsledok rollu)
+    f.awardTo = W.Btn(f, "", 22, function(btn) UI:AwardOtherMenu(btn) end, "success", 28)
+    f.awardTo:SetPoint("LEFT", f.award, "RIGHT", 2, 0)
+    f.awardTo.arrow = f.awardTo:CreateTexture(nil, "OVERLAY")
+    f.awardTo.arrow:SetTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
+    f.awardTo.arrow:SetTexCoord(0.22, 0.78, 0.25, 0.75)
+    f.awardTo.arrow:SetSize(14, 12)
+    f.awardTo.arrow:SetPoint("CENTER", 0, 0)
+    f.awardTo:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Award to someone else")
+        GameTooltip:AddLine("Pick any player in the group, ignoring the roll result.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f.awardTo:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.reroll = W.Btn(f, "Reroll tie", 78, function() ns.Roll:RerollTie() end, nil, 28)
-    f.reroll:SetPoint("LEFT", f.award, "RIGHT", 6, 0)
+    f.reroll:SetPoint("LEFT", f.awardTo, "RIGHT", 6, 0)
     f.cancel = W.Btn(f, "Cancel", 64, function() ns.Roll:Cancel() end, "danger", 28)
     f.cancel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
 
@@ -227,11 +242,13 @@ function UI:RefreshRoll()
 
     f.finish:SetShown(master)
     f.award:SetShown(master)
+    f.awardTo:SetShown(master)
     f.reroll:SetShown(master)
     f.cancel:SetShown(master)
     if master then
         f.finish:SetEnabled(not c.finished)
         f.award:SetEnabled(c.finished and c.winner ~= nil)
+        f.awardTo:SetEnabled(c.finished)
         f.award:SetText(c.winner and ("Award " .. (c.winner.name:match("^(%S+)") or c.winner.name)) or "Award")
         f.reroll:SetEnabled(c.finished and c.tied ~= nil)
     end
@@ -270,4 +287,33 @@ function UI:RefreshRoll()
         if PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850) end
     end
     f:Show()
+end
+
+-- Menu "prideliť inému": najprv rollujúci (podľa výsledku), potom SR hráči a zvyšok skupiny
+function UI:AwardOtherMenu(anchor)
+    local c = ns.Roll.current
+    if not c or not c.finished then return end
+    local entries, seen = {}, {}
+    local function add(name, extra)
+        if not name or seen[name:lower()] then return end
+        seen[name:lower()] = true
+        table.insert(entries, { text = ns:ClassColorName(name) .. (extra and ("  " .. extra) or ""),
+            checked = c.winner and c.winner.name == name,
+            fn = function()
+                W.Confirm(string.format("Award %s to %s?\n(ignores the roll result)", c.link or "item", name), function()
+                    ns.Roll:Award(name)
+                end)
+            end })
+    end
+    for _, e in ipairs(ns.Roll:Evaluate() or {}) do
+        local txt = e.sr and string.format("%sSR %d+%d|r", H.green, e.roll, e.bonus) or string.format("%s%s %d|r", H.muted, e.kind, e.roll)
+        add(e.name, txt)
+    end
+    for n, b in pairs(c.holders or {}) do add(n, H.green .. "SR +" .. b .. "|r") end
+    local others = {}
+    for _, m in ipairs(ns.LootMaster:GroupMembers()) do table.insert(others, m.name) end
+    table.sort(others)
+    for _, n in ipairs(others) do add(n) end
+    if #entries == 0 then table.insert(entries, { text = H.muted .. "Nobody in the group|r" }) end
+    self:ShowMenu(anchor, entries)
 end

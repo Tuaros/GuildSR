@@ -146,6 +146,7 @@ function Ops.sr(st, op, sender)
     if name == ns.PlayerName() and sender ~= name then
         ns:CharDB().pendingSR[op.id] = nil
     end
+    ns.MergeRaidNames(r)
     return true
 end
 
@@ -156,6 +157,7 @@ function Ops.attend(st, op)
     if not name then return false, "missing name" end
     if op.status ~= nil and not VALID_ATT[op.status] then return false, "bad status" end
     r.attendance[name] = op.status
+    ns.MergeRaidNames(r)
     return true
 end
 
@@ -166,6 +168,7 @@ function Ops.attendBulk(st, op)
     for name, status in pairs(op.map) do
         if VALID_ATT[status] then r.attendance[ns.Short(name)] = status end
     end
+    ns.MergeRaidNames(r)
     return true
 end
 

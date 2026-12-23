@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.2
+- Roll window: an arrow next to Award lets the raid manager give the item to anyone in the group, ignoring the roll result.
+- Fixed: a player could appear twice in a raid (first name only from an !sr whisper, full name from the addon). The two entries are now merged automatically, also in existing raids.
+- Fixed: auto-trade did not find items awarded to a player stored under a different form of their name.
+
 ## v0.3.1
 - Off spec rolls: /roll 100 = main spec, /roll 99 = off spec. Order: SR (roll + bonus) > main spec > off spec. The roll window has Main spec and Off spec buttons and shows MS/OS next to every roll.
 - Master loot from the corpse: awarded items are given automatically when the master looter opens the loot window (also when it was closed during the roll). Clearer message when an item could not be given and why.
