@@ -129,18 +129,46 @@ ns:On("CHAT_MSG_LOOT", function(text)
     if not who then return end
 
     -- drop z loot okna, ktorý ešte nemá majiteľa
+    local key
     for _, d in ipairs(raid.drops or {}) do
         if d.item == id and not d.holder and d.status ~= "de" and d.status ~= "bank" then
             ns:DoOp({ op = "dropset", id = raid.id, key = d.key, holder = who })
-            return
+            key = d.key
+            if d.status ~= "pending" then return end
+            break
         end
     end
     -- nový drop (napr. group loot roll bez otvorenia loot okna officerom)
-    local key = "L:" .. id .. ":" .. who .. ":" .. math.floor(ns.Now() / 30)
-    if not ns.FindDrop(raid, key) then
+    if not key then
+        key = "L:" .. id .. ":" .. who .. ":" .. math.floor(ns.Now() / 30)
+        if ns.FindDrop(raid, key) then return end
         ns:DoOp({ op = "drop", id = raid.id, key = key, item = id, boss = "", holder = who })
     end
+    -- Voľný loot (bez collectora a bez master lootu): každý si rolloval need/greed sám.
+    -- Zapíšeme, kto item vyhral. Ak ho mal v SR, je to výhra SR itemu -> bonus sa resetuje.
+    if not raid.collector and not LM:IsMasterLoot() then
+        local holders = ns.Points.Holders(ns:S(), raid, id)
+        local srName
+        for n in pairs(holders) do if ns.SameName(n, who) then srName = n end end
+        if srName then
+            ns:DoOp({ op = "award", id = raid.id, name = srName, item = id, key = key, sr = true })
+            ns:DoOp({ op = "dropset", id = raid.id, key = key, how = "group" })
+            ns:Print(string.format("%s won %s (group loot) - it was in their SR, bonus reset.", srName, ns.ItemColored(id)))
+        else
+            ns:DoOp({ op = "dropset", id = raid.id, key = key, status = "done", winner = who, how = "group" })
+        end
+    end
 end)
+
+function LM:IsMasterLoot()
+    local f = (C_PartyInfo and C_PartyInfo.GetLootMethod) or GetLootMethod
+    if not f then return false end
+    local ok, method = pcall(f)
+    if not ok then return false end
+    if method == "master" then return true end
+    local ML = Enum and Enum.LootMethod and (Enum.LootMethod.Masterlooter or Enum.LootMethod.MasterLooter)
+    return ML ~= nil and method == ML
+end
 
 ---------------------------------------------------------------------------
 -- Zberač: auto-pass pre ostatných, need/greed pre zberača

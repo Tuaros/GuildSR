@@ -160,6 +160,9 @@ end
 
 local function DropStatusText(d, me)
     if d.status == "done" then
+        if d.how == "group" then
+            return ns:ClassColorName(d.winner or d.holder or "?") .. " " .. H.muted .. "(won need/greed)|r"
+        end
         return H.green .. (d.winner or d.holder or "?") .. " (done)|r"
     elseif d.status == "awarded" then
         local extra = ""

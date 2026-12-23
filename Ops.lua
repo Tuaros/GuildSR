@@ -232,6 +232,7 @@ function Ops.dropset(st, op)
     if not d then return false, "drop not found" end
     if op.holder then d.holder = (op.holder ~= "") and ns.Short(op.holder) or nil end
     if op.winner then d.winner = (op.winner ~= "") and ns.Short(op.winner) or nil end
+    if op.how then d.how = (op.how ~= "") and tostring(op.how) or nil end
     if op.status then
         if not VALID_DROP[op.status] then return false, "bad drop status" end
         d.status = op.status

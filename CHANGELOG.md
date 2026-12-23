@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.3.3
+- Free loot tracking: with no collector and no master loot, everyone rolls need/greed/pass themselves and GuildSR records who won each item ("won need/greed" on the Loot page). If the winner had the item in SR, it counts as an SR win and their bonus resets.
+
 ## v0.3.2
 - Roll window: an arrow next to Award lets the raid manager give the item to anyone in the group, ignoring the roll result.
 - Fixed: a player could appear twice in a raid (first name only from an !sr whisper, full name from the addon). The two entries are now merged automatically, also in existing raids.
