@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.1
+- Players who log in now get the current signups right away (no /reload needed); messages that arrive before the guild roster loads are no longer dropped.
+- Your own signups are re-sent automatically when an officer logs in, so signups made while officers were offline are not lost.
+- Calendar: Create calendar event now makes a guild sign-up event (the whole guild sees it and can sign up) instead of mass-inviting, which failed with "Did not find any players".
+- Calendar errors from the game are shown as readable text.
+
 ## v0.5.0
 - New Signups tab: sign up for planned raids as Tank, Healer, Melee DPS or Ranged DPS with your spec (icon), or Tentative, Bench OK, Can't come (with a reason).
 - The number next to each name shows the signup order (#1 = first to sign up). Changing role or spec keeps your place.
@@ -7,8 +13,6 @@
 - Whisper signups for players without the addon: !signup tank / heal / melee / ranged / tentative / bench / no <reason>.
 - Apply signups (Raid tab or Signups tab): Can't come becomes Excused (no penalty), Bench OK becomes Bench.
 - Copy for Discord: a ready-to-paste signup list.
-- Players who log in now get the current signups right away (no /reload needed); messages that arrive before the guild roster loads are no longer dropped.
-- Your own signups are re-sent automatically when an officer logs in, so signups made while officers were offline are not lost.
 - In-game calendar (experimental): create a raid event for the guild, read replies from players without the addon and write addon signups into the event.
 
 ## v0.4.0
