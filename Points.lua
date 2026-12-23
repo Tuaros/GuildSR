@@ -86,6 +86,16 @@ function P.CloseRaid(st, raid)
         if p.bonus and p.bonus[inst] and next(p.bonus[inst]) then names[n] = true end
     end
 
+    -- paralelné skupiny: kto je v inom raide tej istej inštancie (±3 dni), nedostane absenciu
+    local elsewhere = {}
+    local myDate = ns.RaidDate(raid) or 0
+    for _, o in pairs(st.raids) do
+        if o ~= raid and o.instance == inst and math.abs((ns.RaidDate(o) or 0) - myDate) <= 3 * 86400 then
+            for n in pairs(o.sr or {}) do elsewhere[n] = true end
+            for n in pairs(o.attendance or {}) do elsewhere[n] = true end
+        end
+    end
+
     local summary = {}
     for name in pairs(names) do
         local p = P.PlayerRec(st, name)
@@ -94,7 +104,10 @@ function P.CloseRaid(st, raid)
         local sr = (raid.sr and raid.sr[name]) or {}
         local hasSR = #sr > 0
         local status = raid.attendance[name]
-        if not status then status = hasSR and "noshow" or "missed" end
+        if not status then
+            if elsewhere[name] and not hasSR then status = "excused"
+            else status = hasSR and "noshow" or "missed" end
+        end
 
         local srSet = {}
         for _, id in ipairs(sr) do srSet[id] = true end
@@ -155,8 +168,19 @@ function P.OnAward(st, raid, name, itemID)
     return old
 end
 
--- Zrušenie výhry: bonus sa vráti, ak ho medzitým nikto nezmenil
+-- Zrušenie výhry: bonus sa vráti, ak ho medzitým nikto nezmenil.
+-- Po zatvorení raidu sa pripočíta aj zisk z tohto raidu (pri zatváraní sa vynechal, lebo item vyhral).
 function P.OnUnaward(st, raid, name, itemID, prev)
+    if raid.status == "closed" and raid.result then
+        local cfg, status = st.config, raid.result[name]
+        local hadSR = false
+        for _, id in ipairs((raid.sr or {})[name] or {}) do if id == itemID then hadSR = true end end
+        if hadSR and (status == "present" or status == "late" or status == "bench") then
+            local gain = (status == "bench") and cfg.benchBonus or cfg.bonusPerRaid
+            if status == "late" then gain = gain - cfg.latePenalty end
+            prev = math.max(0, (prev or 0) + gain)
+        end
+    end
     local still = false
     for _, a in ipairs(raid.awards or {}) do
         if a.name == name and a.item == itemID then still = true break end
@@ -175,4 +199,39 @@ function P.Adjust(st, name, inst, itemID, value, by)
     local old = p.bonus[inst][itemID]
     p.bonus[inst][itemID] = value
     ns:Log(st, { name = name, inst = inst, item = itemID, old = old, new = value, reason = "manual: " .. (by or "?") })
+end
+
+-- Výsledok zatvoreného raidu (raid + body inštancie) - officer ho po zatvorení pošle všetkým,
+-- aby mali všetci rovnaké body, aj keď mali pred zatvorením trochu iné dáta.
+function P.ExportClose(st, raid)
+    local inst, bonus, miss = raid.instance, {}, {}
+    for n, p in pairs(st.players) do
+        if p.bonus and p.bonus[inst] and next(p.bonus[inst]) then bonus[n] = ns.DeepCopy(p.bonus[inst]) end
+        if p.miss and p.miss[inst] and p.miss[inst] > 0 then miss[n] = p.miss[inst] end
+    end
+    return { raid = ns.DeepCopy(raid), bonus = bonus, miss = miss }
+end
+
+function P.ImportClose(st, data)
+    local raid = data.raid
+    local inst = raid.instance
+    for n, p in pairs(st.players) do
+        if p.bonus then p.bonus[inst] = nil end
+        if p.miss then p.miss[inst] = nil end
+    end
+    for n, b in pairs(data.bonus or {}) do
+        local name = ns.Short(n)
+        if name and type(b) == "table" then
+            local p = P.PlayerRec(st, name)
+            p.bonus[inst] = {}
+            for id, v in pairs(b) do
+                id, v = tonumber(id), tonumber(v)
+                if id and v then p.bonus[inst][id] = math.max(0, math.floor(v)) end
+            end
+        end
+    end
+    for n, m in pairs(data.miss or {}) do
+        local name = ns.Short(n)
+        if name and tonumber(m) then P.PlayerRec(st, name).miss[inst] = math.floor(tonumber(m)) end
+    end
 end

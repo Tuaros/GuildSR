@@ -293,6 +293,12 @@ local function InsertIntoFocused(link)
 end
 UI.InsertIntoFocused = InsertIntoFocused
 if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", InsertIntoFocused) end
+
+-- vloženie linku do chatu (shift-klik) - funkcia sa v rôznych klientoch volá inak
+function ns.InsertLink(link)
+    if ChatEdit_InsertLink then return ChatEdit_InsertLink(link) end
+    if ChatFrameUtil and ChatFrameUtil.InsertLink then return ChatFrameUtil.InsertLink(link) end
+end
 if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", InsertIntoFocused) end
 if HandleModifiedItemClick then
     hooksecurefunc("HandleModifiedItemClick", function(link)
@@ -530,7 +536,7 @@ local function CreateRow(list, i)
     row:SetScript("OnClick", function(self)
         if self.itemID and IsModifiedClick("CHATLINK") then
             local _, link = ns.ItemInfo(self.itemID)
-            if link then ChatEdit_InsertLink(link) end
+            if link then ns.InsertLink(link) end
         end
     end)
     return row

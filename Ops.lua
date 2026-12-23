@@ -10,14 +10,14 @@ local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
     drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
-    delitem = true, unaward = true,
+    delitem = true, unaward = true, closesync = true,
 }
 
 -- Kým má raid správcu, tieto operácie smie robiť iba správca (alebo GM)
 local MANAGED = {
     status = true, attend = true, attendBulk = true, close = true, award = true, delete = true,
     drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
-    unaward = true,
+    unaward = true, closesync = true,
 }
 
 -- Môže tento hráč meniť raid? (officer, a ak má raid správcu, tak iba správca alebo GM)
@@ -41,8 +41,11 @@ end
 local VALID_ATT = { present = true, late = true, bench = true, excused = true, noshow = true }
 local MAX_RAIDS = 40
 
+local SEEN_MAX = 400
+
 function ns:ApplyOp(op, sender)
     if type(op) ~= "table" or type(op.op) ~= "string" then return false, "bad message" end
+    if op.uid ~= nil and type(op.uid) ~= "string" then return false, "bad message" end
     local handler = Ops[op.op]
     if not handler then return false, "unknown operation " .. tostring(op.op) end
     sender = ns.Short(sender)
@@ -50,6 +53,9 @@ function ns:ApplyOp(op, sender)
         return false, "no permission (officer rank required)"
     end
     local st = self:S()
+    -- tá istá zmena druhýkrát (opakované odoslanie, prehranie po synchronizácii) -> ignorovať
+    st.seenOps = type(st.seenOps) == "table" and st.seenOps or {}
+    if op.uid and st.seenOps[op.uid] then return false, "duplicate" end
     local r = type(op.id) == "string" and st.raids[op.id] or nil
     if r and r.manager then
         local editsOther = op.op == "sr" and ns.Short(op.name) and not ns.SameName(ns.Short(op.name), sender)
@@ -62,6 +68,12 @@ function ns:ApplyOp(op, sender)
         st.rev = st.rev + 1
         -- verzia dát pre synchronizáciu rastie iba pri zmenách od officerov
         if self:IsOfficer(sender) then st.orev = (st.orev or 0) + 1 end
+        if op.uid then
+            st.seenOps[op.uid] = true
+            st.seenOrder = type(st.seenOrder) == "table" and st.seenOrder or {}
+            table.insert(st.seenOrder, op.uid)
+            while #st.seenOrder > SEEN_MAX do st.seenOps[table.remove(st.seenOrder, 1)] = nil end
+        end
         if ns.Comm and ns.Comm.Remember then ns.Comm:Remember(op, sender) end
         st.updatedAt = ns.Now()
         st.updatedBy = sender or "?"
@@ -71,10 +83,23 @@ function ns:ApplyOp(op, sender)
 end
 
 -- Lokálna akcia hráča: aplikuj a pošli ostatným
+local opCounter = 0
 function ns:DoOp(op)
+    if not op.uid then
+        opCounter = (opCounter + 1) % 1000000
+        op.uid = (ns.PlayerName() or "?"):sub(1, 8) .. ":" .. ns.Now() .. ":" .. opCounter
+    end
     local ok, err = self:ApplyOp(op, ns.PlayerName())
     if ok then
-        ns.Comm:Send("OP", op)
+        -- ak sa správu nepodarí odoslať (napr. počas boja), skúsiť neskôr znova (najviac 3x)
+        local tries = 0
+        local function send()
+            ns.Comm:Send("OP", op, nil, nil, nil, function()
+                tries = tries + 1
+                if tries <= 3 then C_Timer.After(30, send) end
+            end)
+        end
+        send()
     else
         self:Print("|cffff4040" .. tostring(err or "error") .. "|r", "important")
     end
@@ -223,6 +248,23 @@ function Ops.award(st, op, sender)
     return true
 end
 
+-- Výsledok zatvoreného raidu od officera: prepíše raid a body jeho inštancie (všetci rovnako)
+function Ops.closesync(st, op)
+    local d = op.data
+    if type(d) ~= "table" or type(d.raid) ~= "table" then return false, "bad data" end
+    local raid = d.raid
+    if type(op.id) ~= "string" or raid.id ~= op.id or raid.status ~= "closed" then return false, "bad raid" end
+    if not ns.LootData[raid.instance] then return false, "unknown instance" end
+    if type(raid.sr) ~= "table" or type(raid.attendance) ~= "table" then return false, "bad raid" end
+    raid.awards = type(raid.awards) == "table" and raid.awards or {}
+    raid.awarded = type(raid.awarded) == "table" and raid.awarded or {}
+    raid.srCount = tonumber(raid.srCount) or 2
+    if not st.raids[op.id] then table.insert(st.raidOrder, op.id) end
+    st.raids[op.id] = raid
+    ns.Points.ImportClose(st, d)
+    return true
+end
+
 -- Zrušenie pridelenia (omyl): odstráni výhru, vráti bonus, drop späť na "pending"
 function Ops.unaward(st, op)
     local r = st.raids[op.id]
@@ -315,6 +357,7 @@ function Ops.additem(st, op)
     st.customItems[op.inst] = st.customItems[op.inst] or {}
     st.customItems[op.inst][id] = type(op.boss) == "string" and op.boss or ""
     if st.hiddenItems and st.hiddenItems[op.inst] then st.hiddenItems[op.inst][id] = nil end
+    ns.Loot:Invalidate()
     return true
 end
 
@@ -326,6 +369,7 @@ function Ops.delitem(st, op)
     st.hiddenItems = st.hiddenItems or {}
     st.hiddenItems[op.inst] = st.hiddenItems[op.inst] or {}
     st.hiddenItems[op.inst][id] = true
+    ns.Loot:Invalidate()
     return true
 end
 

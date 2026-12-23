@@ -53,7 +53,25 @@ function Loot:MinQuality(inst)
     return cfg
 end
 
+-- Zoznam itemov inštancie sa ráta často -> cache, zmaže sa pri zmene loot tabuľky
+local itemCache, cacheState = {}, nil
+function Loot:Invalidate() itemCache = {} end
+
+function Loot:IsHidden(inst, id)
+    local h = ns:S().hiddenItems
+    return h and h[inst] and h[inst][id] and true or false
+end
+
 function Loot:GetItems(inst)
+    local st = ns:S()
+    if cacheState ~= st then itemCache, cacheState = {}, st end
+    if itemCache[inst or ""] then return itemCache[inst or ""] end
+    local out = self:BuildItems(inst)
+    itemCache[inst or ""] = out
+    return out
+end
+
+function Loot:BuildItems(inst)
     local hidden = ns:S().hiddenItems
     hidden = hidden and hidden[inst] or {}
     local out, seen = {}, {}
@@ -146,7 +164,7 @@ ns:On("LOOT_OPENED", function()
     local boss = UnitExists("target") and UnitName("target") or ""
     if ns.IsSecret(boss) then boss = "" end
     for _, it in ipairs(items) do
-        if not Loot:IsInInstance(raid.instance, it.id) then
+        if not Loot:IsInInstance(raid.instance, it.id) and not Loot:IsHidden(raid.instance, it.id) then
             ns:DoOp({ op = "additem", inst = raid.instance, item = it.id, boss = boss })
         end
         -- zapísať drop do zoznamu lootu raidu

@@ -444,8 +444,12 @@ function UI:CloseRaid()
     end
     W.Confirm(text, function()
         if ns:DoOp({ op = "close", id = raid.id }) then
-            ns:Print("Raid closed, points recalculated. Sending data to the guild...")
-            ns.Comm:BroadcastFull(false)
+            -- výsledok (raid + body) pošleme všetkým, aby mali rovnaké body aj pri trochu iných dátach
+            local closed = ns:GetRaid(raid.id)
+            if closed then
+                ns:DoOp({ op = "closesync", id = raid.id, data = ns.Points.ExportClose(ns:S(), closed) })
+            end
+            ns:Print("Raid closed, points recalculated and sent to the guild.")
         end
     end)
 end

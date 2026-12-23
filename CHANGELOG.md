@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.5.3
+Fixes from a second code review. Everyone should update.
+- SR: an SR made while no officer was online is now re-sent until an officer confirms it.
+- Closing a raid sends the final result (raid and points) to everyone, so all players have the same points even if their data differed a little.
+- Sync: full data is built at the moment it is sent (not when it was queued), and every change has an ID, so changes are never lost or applied twice after a sync.
+- Sync: a player who needs data gets it by whisper (not the whole guild), at most once every 2 minutes; only one officer answers.
+- Sync: messages that cannot be sent (for example during a boss fight) are retried later instead of being lost; a failed message no longer blocks the others.
+- Large messages are compressed (raid results, signup lists).
+- Signups: officers confirm signups, so your signup is only re-sent when needed; signup times are the same for everyone, so logins rarely trigger a signup sync; signup order can be moved at most 3 hours back.
+- Rolls: a second officer's roll no longer overwrites a roll that is still running.
+- Players from other realms: PUG replies, whisper replies and PUG SR confirmations now reach them; they cannot fake a roll outside a PUG.
+- Two groups in the same instance (within 3 days) no longer give each other absences.
+- Undoing an award after the raid is closed also gives back that raid's +100.
+- Items removed from a loot table no longer come back when loot is opened.
+- Smaller fixes: names with spaces at the start, shift-click link insertion on all clients, faster loot table and data access.
+
 ## v0.5.2
 Fixes from a full code review. Everyone in the guild should update - older versions no longer receive data syncs.
 - Sync: the data version now counts only officer changes, so it no longer drifts between players. Players who were online for a long time no longer stop receiving officer data.

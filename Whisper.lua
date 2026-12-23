@@ -29,7 +29,9 @@ local function SendWhisper(msg, target)
 end
 ns.SendWhisper = SendWhisper
 
+local rawFor = {} -- meno -> meno s realmom (odpoveď musí ísť na celé meno)
 local function Reply(target, msg)
+    target = rawFor[target] or target
     -- WoW chat správa má limit 255 znakov
     if #msg > 250 then msg = msg:sub(1, 247) .. "..." end
     SendWhisper("[GuildSR] " .. msg, target)
@@ -288,6 +290,7 @@ ns:On("CHAT_MSG_WHISPER", function(msg, sender)
     if not msg:find("^%s*![sS][rR]") then return end
     local name = ns.Short(sender)
     if not name or name == ns.PlayerName() then return end
+    rawFor[name] = sender
     W:Handle(msg, name)
 end)
 

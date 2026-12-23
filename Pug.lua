@@ -654,7 +654,7 @@ function Pug:SubmitMySR(items)
     ns:Fire("GSR_STATE_CHANGED")
 end
 
-ns.Comm:Register("PUGINFO", function(d, sender)
+ns.Comm:Register("PUGINFO", function(d, sender, _, rawSender)
     if type(d) ~= "table" then return end
     if Pug:Active() then return end
     if not ns.Roll.IsGroupLead(sender) then return end
@@ -670,25 +670,25 @@ ns.Comm:Register("PUGINFO", function(d, sender)
             Pug.remote = r
             ns:Print(sender .. " runs a PUG with GuildSR: " .. ns.Loot:InstanceName(d.inst) .. ". Pick your SR in the My SR tab (or whisper !sr [item]).", "important")
         end
-        r.inst, r.n, r.st, r.id, r.leader, r.multi = d.inst, tonumber(d.n) or 1, d.st, d.id, sender, d.m and true or false
+        r.inst, r.n, r.st, r.id, r.leader, r.multi = d.inst, tonumber(d.n) or 1, d.st, d.id, rawSender or sender, d.m and true or false
         if type(d.mySR) == "table" then r.mySR = d.mySR end
     end
     ns:Fire("GSR_STATE_CHANGED")
 end)
 
-ns.Comm:Register("PUGREQ", function(_, sender)
+ns.Comm:Register("PUGREQ", function(_, sender, _, rawSender)
     local s = Pug:Active()
     if not s then return end
     local key = Pug:FindName(sender)
-    ns.Comm:Send("PUGINFO", { inst = s.instance, n = s.srCount, st = s.status, id = s.id, m = s.multiSR or nil, mySR = key and s.sr[key] or nil }, "WHISPER", sender)
+    ns.Comm:Send("PUGINFO", { inst = s.instance, n = s.srCount, st = s.status, id = s.id, m = s.multiSR or nil, mySR = key and s.sr[key] or nil }, "WHISPER", rawSender or sender)
 end)
 
-ns.Comm:Register("PUGSR", function(d, sender)
+ns.Comm:Register("PUGSR", function(d, sender, _, rawSender)
     local s = Pug:Active()
     if not s or type(d) ~= "table" then return end
     local ok, err = ApplyPlayerSR(s, sender, d.items)
     if ok then ns:Print(sender .. " (PUG) SR via addon: " .. SRLine(s, Pug:FindName(sender) or sender)) end
-    ns.Comm:Send("PUGACK", { items = ok, err = err }, "WHISPER", sender)
+    ns.Comm:Send("PUGACK", { items = ok, err = err }, "WHISPER", rawSender or sender)
 end)
 
 ns.Comm:Register("PUGACK", function(d, sender)

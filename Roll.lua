@@ -337,6 +337,12 @@ ns.Comm:Register("ROLL", function(d, sender)
     if d.pug then
         if not Roll.IsGroupLead(sender) then return end
     elseif not ns:IsOfficer(sender) then return end
+    -- práve beží iný roll (môj alebo iného officera) -> nový ho nesmie prepísať
+    local c = Roll.current
+    if c and not c.finished and not ns.SameName(c.master, sender) and (not c.endsAt or c.endsAt > GetTime() - 5) then
+        ns:Print(sender .. " started a roll for " .. tostring(d.item) .. " while another roll is running - ignored.", "important")
+        return
+    end
     Roll.current = {
         raidId = d.raidId, item = d.item, holders = d.holders or {}, hasSR = d.hasSR,
         rolls = {}, order = {}, master = sender, endsAt = GetTime() + dur, duration = dur, remote = true,

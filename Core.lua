@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.5.2"
+ns.VERSION = "0.5.3"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -62,7 +62,9 @@ end
 local function StripRealm(name)
     if type(name) ~= "string" or name == "" then return nil end
     if issecretvalue and issecretvalue(name) then return nil end
-    return name:match("^([^%-]+)") or name
+    local n = (name:match("^([^%-]+)") or name):gsub("^%s+", ""):gsub("%s+$", "")
+    if n == "" then return nil end
+    return n
 end
 ns.StripRealm = StripRealm
 ns.alias = {}   -- krstné meno (malými) -> celé meno
@@ -232,6 +234,9 @@ end
 
 function ns:S()
     local key = self:GuildKey()
+    -- rýchla cesta (volá sa veľmi často, napr. pri každom IsOfficer)
+    local c = self._st
+    if c and self._stKey == key and GuildSRDB.guilds[key] == c and c.orev ~= nil then return c end
     local st = GuildSRDB.guilds[key]
     if not st then
         st = self:NewState()
@@ -246,11 +251,14 @@ function ns:S()
         st.orev = 0
         if self:IsOfficer() then st.orev = st.rev or 0 end
     end
+    self._st, self._stKey = st, key
     return st
 end
 
 function ns:ReplaceState(newState)
     GuildSRDB.guilds[self:GuildKey()] = newState
+    self._st = nil
+    if ns.Loot then ns.Loot:Invalidate() end
     self:S()
 end
 
@@ -372,7 +380,10 @@ end
 -- Zlúči záznamy uložené pod krstným menom do celého mena (napr. "Tuaros" -> "Tuaros Whychuck")
 -- V jednom raide môže ten istý hráč prísť raz iba s krstným menom ("Metapal", napr. cez whisper)
 -- a raz s priezviskom ("Metapal Oathbroken", z addonu alebo rosteru). Zlúči ich pod plné meno.
-local function FirstName(n) return n and n:match("^(%S+)"):lower() end
+local function FirstName(n)
+    local f = type(n) == "string" and n:match("^%s*(%S+)")
+    return f and f:lower() or ""
+end
 
 function ns.MergeRaidNames(r)
     if type(r) ~= "table" then return false end

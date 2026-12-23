@@ -498,7 +498,7 @@ local function ItemRow(parent)
     r:SetScript("OnClick", function(self)
         if IsModifiedClick("CHATLINK") then
             local _, link = ns.ItemInfo(self.itemID)
-            if link then ChatEdit_InsertLink(link) end
+            if link then ns.InsertLink(link) end
             return
         end
         UI.srItem = self.itemID

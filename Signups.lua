@@ -105,14 +105,15 @@ function S:Set(raid, name, status, role, spec, note, class)
         role = info and info.role or (raid.signups and raid.signups[name] and raid.signups[name].role) or self:DefaultRole(class)
     end
     local t = ns.Now()
-    local ok = ns:DoOp({ op = "signup", id = raid.id, name = name, status = status, role = role, spec = spec,
-        class = class, note = note, t = t })
+    local op = { op = "signup", id = raid.id, name = name, status = status, role = role, spec = spec,
+        class = class, note = note, t = t, u = t }
+    local ok = ns:DoOp(op)
     -- vlastný signup si zapamätám, aby sa dal poslať znova (officer bol offline / nikto ho nezachytil)
     if ok and name == me then
         local mine = ns:CharDB()
         mine.mySignups = mine.mySignups or {}
         local su = raid.signups and raid.signups[me]
-        mine.mySignups[raid.id] = su and { status = su.status, role = su.role, spec = su.spec, class = su.class, note = su.note, t = su.t, at = ns.Now() } or nil
+        mine.mySignups[raid.id] = su and { status = su.status, role = su.role, spec = su.spec, class = su.class, note = su.note, t = su.t, at = t, uid = op.uid } or nil
     end
     return ok
 end
@@ -131,12 +132,15 @@ function S:ResendMine(onlyMissing)
             mine[raidId] = nil -- officer ma medzitym prihlasil inak, jeho verzia plati
         elseif r.suDel and r.suDel[me] and r.suDel[me] >= (su.at or su.t or 0) then
             mine[raidId] = nil -- signup bol odstránený neskôr
+        elseif su.acked and not onlyMissing then
+            -- officer ho potvrdil, netreba posielať
         elseif onlyMissing and r.signups and r.signups[me] and r.signups[me].status == su.status
             and r.signups[me].role == su.role and r.signups[me].spec == su.spec then
-            -- už ho majú, netreba posielať
+            su.acked = true -- dáta od officera ho už majú
         else
-            ns:DoOp({ op = "signup", id = raidId, name = me, status = su.status, role = su.role, spec = su.spec,
-                class = su.class, note = su.note, t = su.t })
+            local op = { op = "signup", id = raidId, name = me, status = su.status, role = su.role, spec = su.spec,
+                class = su.class, note = su.note, t = su.t, u = su.at }
+            if ns:DoOp(op) then su.uid = op.uid end
         end
     end
 end
@@ -159,7 +163,7 @@ function ns.Ops.signup(st, op, sender)
     r.suDel = r.suDel or {}
     if op.status == nil then
         r.signups[name] = nil
-        r.suDel[name] = ns.Now() -- záznam o odstránení, aby ho synchronizácia nevrátila
+        r.suDel[name] = math.min(ns.Now() + 300, tonumber(op.u) or ns.Now()) -- záznam o odstránení, aby ho synchronizácia nevrátila
         if ns.SameName(name, ns.PlayerName()) and not ns.SameName(sender, name) then
             local mine = ns:CharDB().mySignups
             if mine then mine[op.id] = nil end
@@ -170,8 +174,11 @@ function ns.Ops.signup(st, op, sender)
     if op.role ~= nil and not VALID_ROLE[op.role] then return false, "bad role" end
     local cur = r.signups[name]
     -- čas prihlásenia (poradie): nie skôr ako vznikol raid, nie v budúcnosti
-    local t = tonumber(op.t) or ns.Now()
-    t = math.min(ns.Now() + 300, math.max(t, tonumber(r.created) or 0))
+    local now = ns.Now()
+    local t = tonumber(op.t) or now
+    t = math.min(now + 300, math.max(t, tonumber(r.created) or 0))
+    -- hráč si nesmie dať skoršie poradie: najviac 3 h dozadu (opätovné poslanie po výpadku officera)
+    if not ns:IsOfficer(sender) then t = math.max(t, now - 3 * 3600) end
     -- poradie sa nemení pri zmene roly / speku; nové poradie iba keď sa hráč znova prihlási po "Can't come"
     if cur and cur.t and cur.status ~= "absent" and op.status ~= "absent" then t = cur.t end
     r.signups[name] = {
@@ -180,7 +187,7 @@ function ns.Ops.signup(st, op, sender)
         spec = type(op.spec) == "string" and op.spec:sub(1, 30) or (cur and cur.spec),
         class = type(op.class) == "string" and op.class:sub(1, 20) or (cur and cur.class),
         note = type(op.note) == "string" and op.note:sub(1, 80) or nil,
-        t = t, by = sender, u = ns.Now(),
+        t = t, by = sender, u = math.min(now + 300, tonumber(op.u) or now),
     }
     r.suDel[name] = nil
     -- officer mi zmenil signup -> moju starú verziu už neposielať znova
@@ -305,7 +312,8 @@ end
 local WORD_ROLE = { tank = "TANK", heal = "HEAL", healer = "HEAL", melee = "MDPS", mdps = "MDPS", ranged = "RDPS", range = "RDPS", rdps = "RDPS" }
 local WORD_STATUS = { tentative = "tentative", maybe = "tentative", bench = "bench", no = "absent", absent = "absent", cant = "absent", ["can't"] = "absent", out = "absent" }
 
-local function Reply(target, msg) ns.SendWhisper("[GuildSR] " .. msg, target) end
+local rawFor = {}
+local function Reply(target, msg) ns.SendWhisper("[GuildSR] " .. msg, rawFor[target] or target) end
 
 function S:HandleWhisper(msg, sender)
     local rest = msg:match("^%s*![sS][iI][gG][nN][uU][pP]%s*(.-)%s*$") or msg:match("^%s*![sS][uU]%s+(.-)%s*$")
@@ -354,6 +362,7 @@ ns:On("CHAT_MSG_WHISPER", function(msg, sender)
     if not msg:find("^%s*![sS][iI][gG][nN][uU][pP]") and not msg:find("^%s*![sS][uU]%s") then return end
     local name = ns.Short(sender)
     if not name or name == ns.PlayerName() then return end
+    rawFor[name] = sender
     S:HandleWhisper(msg, name)
 end)
 
