@@ -114,12 +114,12 @@ function UI:BuildOfficerPage(p)
     self.oSave:SetPoint("BOTTOMRIGHT", s3, "BOTTOMRIGHT", -16, 12)
 
     -- Pridať item + dáta
-    local s4 = Section(b, "ADD ITEM TO INSTANCE", 556, -360, 0, 120)
+    local s4 = Section(b, "LOOT TABLE - ADD / REMOVE ITEM", 556, -360, 0, 120)
     s4:SetPoint("RIGHT", p, "RIGHT", -20, 0)
-    self.oItem = W.EditBox(s4, 200, "ItemID or shift-click an item")
+    self.oItem = W.EditBox(s4, 170, "ItemID or shift-click item")
     self.oItem:SetPoint("TOPLEFT", s4, "TOPLEFT", 16, -40)
     UI.itemEdit = self.oItem
-    self.oBoss = W.EditBox(s4, 140, "Boss (optional)")
+    self.oBoss = W.EditBox(s4, 120, "Boss (optional)")
     self.oBoss:SetPoint("LEFT", self.oItem, "RIGHT", 8, 0)
     self.oAddItem = W.Btn(s4, "Add", 70, function()
         local id = ns.ItemIDFromLink(UI.oItem:GetText())
@@ -129,9 +129,29 @@ function UI:BuildOfficerPage(p)
             UI.oItem:SetText("")
         end
     end, nil, 26)
+    self.oAddItem:SetWidth(56)
     self.oAddItem:SetPoint("LEFT", self.oBoss, "RIGHT", 8, 0)
+    self.oDelItem = W.Btn(s4, "Remove", 70, function()
+        local id = ns.ItemIDFromLink(UI.oItem:GetText())
+        if not id then ns:Print("Enter an ItemID or paste an item link.", "important") return end
+        local inst = UI.newInst
+        if not ns.Loot:IsInInstance(inst, id) then
+            ns:Print(ns.ItemColored(id) .. " is not in the " .. ns.Loot:InstanceName(inst) .. " loot table.", "important")
+            return
+        end
+        W.Confirm(string.format("Remove %s from the %s loot table for the whole guild?\n\nUse it when the item no longer drops. Points stay. If it drops again, it comes back automatically.",
+            ns.ItemColored(id), ns.Loot:InstanceName(inst)), function()
+            if ns:DoOp({ op = "delitem", inst = inst, item = id }) then
+                ns:Print("Removed: " .. ns.ItemColored(id) .. " <- " .. ns.Loot:InstanceName(inst))
+                UI.oItem:SetText("")
+            end
+        end)
+    end, "danger", 26)
+    self.oDelItem:SetPoint("LEFT", self.oAddItem, "RIGHT", 6, 0)
     self.oItemHint = W.Label(s4, "", "GameFontHighlightSmall", C.muted)
     self.oItemHint:SetPoint("TOPLEFT", self.oItem, "BOTTOMLEFT", 0, -10)
+    self.oItemHint:SetPoint("RIGHT", s4, "RIGHT", -16, 0)
+    self.oItemHint:SetJustifyH("LEFT")
 
     local s5 = Section(b, "DATA", 556, -494, 0, 76)
     s5:SetPoint("RIGHT", p, "RIGHT", -20, 0)
@@ -142,11 +162,11 @@ function UI:BuildOfficerPage(p)
         x = x + w + 6
         return bt
     end
-    add("Send data to guild", 136, function() ns.Comm:BroadcastFull(true) end)
-    add("Request SRs", 100, function() ns.Comm:RequestSR() end)
-    add("Versions", 76, function() ns.Comm:PrintVersions() end)
-    add("Export", 64, function() UI:ShowExport() end)
-    add("Backups", 74, function(btn) UI:BackupMenu(btn) end)
+    add("Send data", 92, function() ns.Comm:BroadcastFull(true) end)
+    add("Request SRs", 96, function() ns.Comm:RequestSR() end)
+    add("Versions", 72, function() ns.Comm:PrintVersions() end)
+    add("Export", 60, function() UI:ShowExport() end)
+    add("Backups", 72, function(btn) UI:BackupMenu(btn) end)
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
@@ -227,7 +247,7 @@ function UI:RefreshOfficer()
     end
     local rankBox = self.oFields.officerMaxRank
     if ns:IsGM() then rankBox:Enable() rankBox:SetAlpha(1) else rankBox:Disable() rankBox:SetAlpha(0.5) end
-    self.oItemHint:SetText("Added to " .. ns.Loot:InstanceName(self.newInst) .. " (instance under Plan a raid). Boss loot items are added automatically.")
+    self.oItemHint:SetText("Instance: " .. ns.Loot:InstanceName(self.newInst) .. " (pick it under Plan a raid). Items from boss loot are added automatically.")
     self.oRev:SetText(string.format("Data rev %d  ·  last change by %s  ·  GuildSR %s", st.rev, st.updatedBy or "-", ns.VERSION))
 end
 
@@ -252,7 +272,7 @@ function UI:BackupMenu(anchor)
             fn = function()
                 W.Confirm(string.format("Restore the backup from %s?\nYour current data is backed up first.", date("%d.%m. %H:%M", b.t)), function()
                     if ns:RestoreBackup(i) then
-                        ns:Print("Backup restored on your side. Use Send data to guild to share it (GM / raid manager).", "important")
+                        ns:Print("Backup restored on your side. Use Officer -> Send data to share it (GM / raid manager).", "important")
                     end
                 end)
             end })

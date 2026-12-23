@@ -612,7 +612,7 @@ SlashCmdList.GUILDSR = function(msg)
         local n = tonumber(rest)
         if cmd == "restore" and n then
             if ns:RestoreBackup(n) then
-                ns:Print("Backup " .. n .. " restored on your side. To send it to the guild: Officer tab -> Send data to guild (GM / raid manager).", "important")
+                ns:Print("Backup " .. n .. " restored on your side. To send it to the guild: Officer -> Send data (GM / raid manager).", "important")
             else
                 ns:Print("No backup number " .. n .. ".", "important")
             end
