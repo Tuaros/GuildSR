@@ -130,7 +130,11 @@ function UI:SubmitSR()
     local raid = self:SRRaid()
     if not raid then return end
     local target = self:SRTarget()
-    local items = ns.DeepCopy(self:GetSel(raid))
+    -- itemy, ktoré officer medzitým odstránil z loot tabuľky, sa vynechajú
+    local items = {}
+    for _, id in ipairs(self:GetSel(raid)) do
+        if ns.Loot:IsInInstance(raid.instance, id) then table.insert(items, id) end
+    end
     if ns:DoOp({ op = "sr", id = raid.id, name = target, items = items }) then
         if target == ns.PlayerName() then
             ns:CharDB().pendingSR[raid.id] = items
@@ -687,6 +691,18 @@ function UI:BuildDetail(p)
     d.slot:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -4)
     d.src = W.Label(body, "", "GameFontHighlightSmall", C.muted)
     d.src:SetPoint("TOPLEFT", d.slot, "BOTTOMLEFT", 0, -3)
+    d.remove = W.Btn(body, "Remove item", 96, function()
+        local id, inst = UI.srItem, UI:SRInstance()
+        if not id then return end
+        W.Confirm(string.format("Remove %s from the %s loot table for the whole guild?\n\nUse it when the item no longer drops. Points stay. If it drops again, it comes back automatically.",
+            ns.ItemColored(id), ns.Loot:InstanceName(inst)), function()
+            if ns:DoOp({ op = "delitem", inst = inst, item = id }) then
+                UI.srItem = nil
+                UI:Refresh()
+            end
+        end)
+    end, "danger", 20)
+    d.remove:SetPoint("TOPRIGHT", body, "TOPRIGHT", -16, -14)
 
     local c2 = W.Caption(body, "YOUR PROGRESS")
     c2:SetPoint("TOPLEFT", body, "TOPLEFT", 20, -128)
@@ -745,6 +761,7 @@ function UI:RefreshDetail()
     local raid = self:SRRaid()
     local target = self:SRTarget()
 
+    d.remove:SetShown(ns:IsOfficer())
     W.SetItemIcon(d.icon, id)
     d.name:SetText(ns.ItemColored(id))
     d.slot:SetText(W.ItemSlotText(id))

@@ -54,7 +54,10 @@ function Loot:MinQuality(inst)
 end
 
 function Loot:GetItems(inst)
+    local hidden = ns:S().hiddenItems
+    hidden = hidden and hidden[inst] or {}
     local out, seen = {}, {}
+    for id in pairs(hidden) do seen[id] = true end
     local d = ns.LootData[inst]
     if d then
         for _, boss in ipairs(d.bosses) do

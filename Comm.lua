@@ -260,6 +260,10 @@ function Comm:BroadcastFull(force)
         ns:Print("Only officers can sync data.", "important")
         return
     end
+    if force and not ns:CanForceSync() then
+        ns:Print("Only the GM or the raid manager can overwrite the guild's data. Sending normally (only newer data is accepted).", "important")
+        force = false
+    end
     local st = ns.DeepCopy(ns:S())
     -- log posielame iba posledných 100 záznamov
     local log = {}
@@ -291,7 +295,11 @@ handlers.FULL = function(d, sender)
         pendingFull:Cancel()
         pendingFull = nil
     end
-    if inRev > myRev or d.force then
+    local force = d.force and ns:CanForceSync(sender)
+    if inRev > myRev or force then
+        if not ns.SameName(sender, ns.PlayerName()) then
+            ns:Backup("data from " .. sender)
+        end
         ns:ReplaceState(d.state)
         ns:Fire("GSR_STATE_CHANGED")
         ns:Print("Data synced from " .. sender .. " (rev " .. inRev .. ").")

@@ -10,6 +10,7 @@ local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
     drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
+    delitem = true,
 }
 
 -- Kým má raid správcu, tieto operácie smie robiť iba správca (alebo GM)
@@ -123,8 +124,11 @@ function Ops.sr(st, op, sender)
     if not r then return false, "raid does not exist" end
     local name = ns.Short(op.name) or sender
     local officer = ns:IsOfficer(sender)
-    if name ~= sender and not officer and not ns.SameName(name, sender) then
-        return false, "you can only change your own SR (" .. tostring(name) .. " vs " .. tostring(sender) .. ")"
+    if not officer then
+        if name ~= sender and not ns.SameName(name, sender) then
+            return false, "you can only change your own SR (" .. tostring(name) .. " vs " .. tostring(sender) .. ")"
+        end
+        name = sender -- hráč smie meniť iba seba, vždy pod svojím vlastným menom
     end
     if r.status == "closed" then return false, "raid is closed" end
     if r.status == "locked" and not officer then return false, "SRs are locked" end
@@ -279,6 +283,18 @@ function Ops.additem(st, op)
     if not id or not ns.LootData[op.inst] then return false, "bad item or instance" end
     st.customItems[op.inst] = st.customItems[op.inst] or {}
     st.customItems[op.inst][id] = type(op.boss) == "string" and op.boss or ""
+    if st.hiddenItems and st.hiddenItems[op.inst] then st.hiddenItems[op.inst][id] = nil end
+    return true
+end
+
+-- Odstránenie itemu z loot tabuľky (napr. Forever zmenil loot). Body hráčov ostávajú.
+function Ops.delitem(st, op)
+    local id = tonumber(op.item)
+    if not id or not ns.LootData[op.inst] then return false, "bad item or instance" end
+    if st.customItems[op.inst] then st.customItems[op.inst][id] = nil end
+    st.hiddenItems = st.hiddenItems or {}
+    st.hiddenItems[op.inst] = st.hiddenItems[op.inst] or {}
+    st.hiddenItems[op.inst][id] = true
     return true
 end
 

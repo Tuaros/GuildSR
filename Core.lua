@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.3.3"
+ns.VERSION = "0.3.4"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -238,6 +238,48 @@ end
 function ns:ReplaceState(newState)
     GuildSRDB.guilds[self:GuildKey()] = newState
     self:S()
+end
+
+-- Kto smie dáta guildy prepísať nasilu: GM, alebo raid manager (otvorený raid, alebo raid uzavretý za posledných 24 h)
+function ns:CanForceSync(name)
+    name = name or ns.PlayerName()
+    if not self:IsOfficer(name) then return false end
+    if self:IsGM(name) then return true end
+    local now = ns.Now()
+    for _, r in pairs(self:S().raids) do
+        if r.manager and ns.SameName(r.manager, name)
+            and (r.status ~= "closed" or (now - (r.closedAt or 0)) < 86400) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Zálohy dát pred prepísaním iným officerom (posledných 5 pre každú guildu)
+local MAX_BACKUPS = 5
+function ns:Backup(reason)
+    GuildSRDB.backups = GuildSRDB.backups or {}
+    local key = self:GuildKey()
+    local list = GuildSRDB.backups[key] or {}
+    GuildSRDB.backups[key] = list
+    local st = self:S()
+    table.insert(list, 1, { t = ns.Now(), rev = st.rev, reason = reason, state = ns.DeepCopy(st) })
+    while #list > MAX_BACKUPS do table.remove(list) end
+end
+
+function ns:Backups()
+    return (GuildSRDB.backups or {})[self:GuildKey()] or {}
+end
+
+function ns:RestoreBackup(i)
+    local b = self:Backups()[i]
+    if not b then return false end
+    self:Backup("before restore")
+    local state = ns.DeepCopy(b.state)
+    state.rev = math.max(self:S().rev, state.rev or 0) + 1 -- obnovené dáta sú najnovšie
+    self:ReplaceState(state)
+    self:Fire("GSR_STATE_CHANGED")
+    return true
 end
 
 function ns:CharDB()
@@ -564,6 +606,23 @@ SlashCmdList.GUILDSR = function(msg)
             local items = ns.Loot:GetItems(ns.Loot:CurrentInstance() or ns.Loot:Instances()[1])
             local e = items[math.random(#items)]
             if e then ns.Roll:Start(e.id, nil, nil, nil, true) end
+        end
+    elseif cmd == "restore" or cmd == "backups" then
+        local list = ns:Backups()
+        local n = tonumber(rest)
+        if cmd == "restore" and n then
+            if ns:RestoreBackup(n) then
+                ns:Print("Backup " .. n .. " restored on your side. To send it to the guild: Officer tab -> Send data to guild (GM / raid manager).", "important")
+            else
+                ns:Print("No backup number " .. n .. ".", "important")
+            end
+        elseif #list == 0 then
+            ns:Chat("GuildSR: no backups yet. A backup is made whenever another officer overwrites your data.")
+        else
+            ns:Chat("GuildSR backups (newest first) - /gsr restore <number>:")
+            for i, b in ipairs(list) do
+                ns:Chat(string.format("  %d. %s  rev %d  -  %s", i, date("%d.%m. %H:%M", b.t), b.rev or 0, b.reason or ""))
+            end
         end
     elseif cmd == "sync" then
         ns.Comm:BroadcastFull(true)

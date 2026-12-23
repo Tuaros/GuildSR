@@ -146,6 +146,7 @@ function UI:BuildOfficerPage(p)
     add("Request SRs", 100, function() ns.Comm:RequestSR() end)
     add("Versions", 76, function() ns.Comm:PrintVersions() end)
     add("Export", 64, function() UI:ShowExport() end)
+    add("Backups", 74, function(btn) UI:BackupMenu(btn) end)
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
@@ -240,4 +241,24 @@ function UI:SaveConfig()
         end
     end
     ns:Print(changed > 0 and ("Saved changes: " .. changed) or "No changes.", "important")
+end
+
+-- Zálohy: vytvoria sa samé, keď iný officer prepíše dáta
+function UI:BackupMenu(anchor)
+    local list = ns:Backups()
+    local entries = {}
+    for i, b in ipairs(list) do
+        table.insert(entries, { text = string.format("%s  rev %d  %s%s|r", date("%d.%m. %H:%M", b.t), b.rev or 0, H.muted, b.reason or ""),
+            fn = function()
+                W.Confirm(string.format("Restore the backup from %s?\nYour current data is backed up first.", date("%d.%m. %H:%M", b.t)), function()
+                    if ns:RestoreBackup(i) then
+                        ns:Print("Backup restored on your side. Use Send data to guild to share it (GM / raid manager).", "important")
+                    end
+                end)
+            end })
+    end
+    if #entries == 0 then
+        table.insert(entries, { text = H.muted .. "No backups yet - one is made whenever another officer overwrites your data.|r" })
+    end
+    self:ShowMenu(anchor, entries)
 end

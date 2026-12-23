@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.4
+- Officers can remove an item from an instance's loot table (Item detail -> Remove item), for loot that changed on Forever. Points stay, and the item comes back automatically if it drops again.
+- Automatic backups: before another officer overwrites your data, GuildSR keeps a backup (last 5). Restore in Officer -> Backups or with /gsr restore.
+- Only the GM or the raid manager can force-overwrite the guild's data ("Send data to guild"). Other officers still sync normally (only newer data is accepted).
+- Security: players can only change their own SR, always stored under their own full name.
+- Minimap button follows square and corner-shaped minimaps (ElvUI, SexyMap, ...).
+
 ## v0.3.3
 - Free loot tracking: with no collector and no master loot, everyone rolls need/greed/pass themselves and GuildSR records who won each item ("won need/greed" on the Loot page). If the winner had the item in SR, it counts as an SR win and their bonus resets.
 
