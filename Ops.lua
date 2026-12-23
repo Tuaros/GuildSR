@@ -43,12 +43,26 @@ local MAX_RAIDS = 40
 
 local SEEN_MAX = 400
 
+-- začiatok id zmeny = krstné meno autora (malými písmenami, iba písmená)
+local function UidPrefix(name)
+    local first = type(name) == "string" and name:match("^%s*(%S+)") or "?"
+    return (first:lower():gsub("[^%a\128-\255]", ""))
+end
+ns.UidPrefix = UidPrefix
+
 -- čas aktuálne aplikovanej zmeny (rovnaký u všetkých), inak teraz
 function ns.OpNow() return ns.opTime or ns.Now() end
 
 function ns:ApplyOp(op, sender)
     if type(op) ~= "table" or type(op.op) ~= "string" then return false, "bad message" end
-    if op.uid ~= nil and type(op.uid) ~= "string" then return false, "bad message" end
+    if op.uid ~= nil then
+        -- id zmeny musí patriť odosielateľovi (inak by niekto vedel "obsadiť" id cudzej zmeny)
+        if type(op.uid) ~= "string" or #op.uid > 80 then return false, "bad message" end
+        local pre = UidPrefix(sender)
+        if op.uid:sub(1, #pre) ~= pre or not op.uid:sub(#pre + 1):match("^%d+:%d+:%d+$") then
+            return false, "bad id"
+        end
+    end
     local handler = Ops[op.op]
     if not handler then return false, "unknown operation " .. tostring(op.op) end
     sender = ns.Short(sender)
@@ -101,7 +115,7 @@ function ns:DoOp(op)
         -- jednoznačné id: meno + náhodné číslo + čas vzniku + počítadlo
         opCounter = (opCounter + 1) % 1000000
         if not ns.uidSalt then ns.uidSalt = math.random(0, 99999) end
-        op.uid = (ns.PlayerName() or "?"):gsub("[:%s]", "") .. ns.uidSalt .. ":" .. ns.Now() .. ":" .. opCounter
+        op.uid = UidPrefix(ns.PlayerName()) .. ns.uidSalt .. ":" .. ns.Now() .. ":" .. opCounter
     end
     local ok, err = self:ApplyOp(op, ns.PlayerName())
     if ok then
@@ -177,6 +191,14 @@ function Ops.sr(st, op, sender)
     if r.status == "closed" then return false, "raid is closed" end
     if r.status == "locked" and not officer then return false, "SRs are locked" end
     if type(op.items) ~= "table" then return false, "bad list" end
+    -- čas, kedy hráč SR vybral (pri opätovnom poslaní pôvodný čas)
+    local at = math.min(ns.Now() + 300, tonumber(op.at) or ns.OpNow())
+    r.srAt = type(r.srAt) == "table" and r.srAt or {}
+    -- staré SR poslané znova nesmie prepísať novšiu zmenu od officera
+    if not officer and r.srAt[name] and r.srAt[name] > at and r.srBy and r.srBy[name]
+        and not ns.SameName(r.srBy[name], name) then
+        return false, "stale"
+    end
     if #op.items > r.srCount then return false, "maximum " .. r.srCount .. " SR" end
     local seen, clean = {}, {}
     for _, id in ipairs(op.items) do
@@ -190,6 +212,7 @@ function Ops.sr(st, op, sender)
     r.sr[name] = (#clean > 0) and clean or nil
     r.srBy = r.srBy or {}
     r.srBy[name] = sender
+    r.srAt[name] = at
     -- officer zmenil moje SR -> moje staré "neodoslané" SR už neposielať znova
     if name == ns.PlayerName() and sender ~= name then
         ns:CharDB().pendingSR[op.id] = nil
@@ -238,7 +261,7 @@ function Ops.award(st, op, sender)
     local d0 = op.key and ns.FindDrop(r, op.key)
     if d0 and d0.winner == name and d0.status ~= "pending" then return false, "already awarded to " .. name end
     local last = r.awards[#r.awards]
-    if last and last.name == name and last.item == item and (ns.Now() - (last.t or 0)) < 120
+    if last and last.name == name and last.item == item and (ns.OpNow() - (last.t or 0)) < 120
         and (not op.key or not last.key or op.key == last.key) then
         return false, "already awarded to " .. name
     end
@@ -378,6 +401,7 @@ function Ops.config(st, op, sender)
     v = math.floor(v)
     if v < range[1] or v > range[2] then return false, string.format("value must be %d-%d", range[1], range[2]) end
     st.config[op.key] = v
+    if op.key == "officerMaxRank" then st.rankSet = { v = v, t = ns.OpNow(), by = sender } end
     return true
 end
 

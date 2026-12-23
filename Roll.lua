@@ -341,7 +341,17 @@ ns.Comm:Register("ROLL", function(d, sender)
     if type(d) ~= "table" or not tonumber(d.item) then return end
     d.item = tonumber(d.item)
     local dur = math.max(3, math.min(180, tonumber(d.time) or 20))
-    if type(d.holders) ~= "table" then d.holders = nil end
+    -- holders: meno -> bonus (číslo), multi: meno -> počet SR (číslo)
+    local function cleanMap(t)
+        if type(t) ~= "table" then return nil end
+        local out = {}
+        for k, v in pairs(t) do
+            if type(k) == "string" and tonumber(v) then out[k] = math.floor(tonumber(v)) end
+        end
+        return out
+    end
+    d.holders = cleanMap(d.holders)
+    d.multi = cleanMap(d.multi)
     if d.pug then
         if not Roll.IsGroupLead(sender) then return end
     elseif not ns:IsOfficer(sender) then return end

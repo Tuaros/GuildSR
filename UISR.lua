@@ -155,9 +155,13 @@ function UI:SubmitSR()
         self:Refresh()
         return
     end
-    if ns:DoOp({ op = "sr", id = raid.id, name = target, items = items }) then
+    local at = ns.Now()
+    if ns:DoOp({ op = "sr", id = raid.id, name = target, items = items, at = at }) then
         if target == ns.PlayerName() then
-            ns:CharDB().pendingSR[raid.id] = items
+            local chr = ns:CharDB()
+            chr.pendingSR[raid.id] = items
+            chr.pendingSRAt = chr.pendingSRAt or {}
+            chr.pendingSRAt[raid.id] = at
             if ns:IsOfficer() then
                 ns:Print("SR saved (" .. #items .. ").", "important")
             else

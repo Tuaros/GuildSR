@@ -173,6 +173,14 @@ function ns.Ops.signup(st, op, sender)
     if not VALID_STATUS[op.status] then return false, "bad signup status" end
     if op.role ~= nil and not VALID_ROLE[op.role] then return false, "bad role" end
     local cur = r.signups[name]
+    -- staršia verzia od hráča (poslaná znova) nesmie prepísať novšiu zmenu od officera
+    if not ns:IsOfficer(sender) and cur and cur.by and not ns.SameName(cur.by, name)
+        and (tonumber(cur.u) or 0) > (tonumber(op.u) or math.huge) then
+        return false, "stale"
+    end
+    if not ns:IsOfficer(sender) and r.suDel[name] and r.suDel[name] > (tonumber(op.u) or math.huge) then
+        return false, "stale"
+    end
     -- čas prihlásenia (poradie): nie skôr ako vznikol raid, nie v budúcnosti
     local now = ns.Now()
     -- u = čas zmeny u odosielateľa (rovnaký pre všetkých príjemcov)
@@ -259,7 +267,7 @@ function S:Merge(raids)
                     end
                 end
             end
-            if changed then ns.MergeRaidNames(r) end
+            if changed then ns.MergeRaidNames(r) ns:InvalidateHash() end
         end
     end
     return changed

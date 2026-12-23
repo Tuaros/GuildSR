@@ -86,11 +86,12 @@ function P.CloseRaid(st, raid)
         if p.bonus and p.bonus[inst] and next(p.bonus[inst]) then names[n] = true end
     end
 
-    -- paralelné skupiny: kto je v inom raide tej istej inštancie (±3 dni), nedostane absenciu
+    -- paralelné skupiny: kto je v inom raide tej istej inštancie v rovnaký čas (±12 h), nedostane absenciu.
+    -- (dva behy v rôzne dni sú samostatné raidy - absencia sa počíta normálne)
     local elsewhere = {}
     local myDate = ns.RaidDate(raid) or 0
     for _, o in pairs(st.raids) do
-        if o ~= raid and o.instance == inst and math.abs((ns.RaidDate(o) or 0) - myDate) <= 3 * 86400 then
+        if o ~= raid and o.instance == inst and math.abs((ns.RaidDate(o) or 0) - myDate) <= 12 * 3600 then
             for n in pairs(o.sr or {}) do elsewhere[n] = true end
             for n in pairs(o.attendance or {}) do elsewhere[n] = true end
         end

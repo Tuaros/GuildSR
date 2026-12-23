@@ -34,7 +34,8 @@ local SUCCESS = Enum and Enum.SendAddonMessageResult and Enum.SendAddonMessageRe
 -- (throttle, zákaz správ počas boja s bossom...) sa skúša znova.
 local R = Enum and Enum.SendAddonMessageResult or {}
 local FAIL = { [R.InvalidPrefix or 1] = true, [R.InvalidMessage or 2] = true, [R.InvalidChatType or 4] = true,
-    [R.NotInGroup or 5] = true, [R.TargetRequired or 6] = true, [R.InvalidChannel or 7] = true }
+    [R.NotInGroup or 5] = true, [R.TargetRequired or 6] = true, [R.InvalidChannel or 7] = true,
+    [R.NotInGuild or 10] = true, [R.TargetOffline or 12] = true }
 local function rawSend(text, channel, target)
     local ok, r = pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel, target)
     if not ok then return "fail" end
@@ -81,7 +82,7 @@ local function pump()
         table.remove(q, 1)
         if item.onDone then pcall(item.onDone) end
         C_Timer.After(0.25, pump)
-    elseif res == "retry" and (item.tries or 0) < 30 then
+    elseif res == "retry" and (item.tries or 0) < ((item.channel == "WHISPER") and 3 or 30) then
         item.tries = (item.tries or 0) + 1
         C_Timer.After(1.2, pump)
     else
@@ -163,7 +164,9 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     i, n = tonumber(i), tonumber(n)
     if not i or not n or n < 1 or n > 3000 or i < 1 or i > n then return end
     -- veľké správy (celé dáta) posiela iba officer cez guild / šepot; od ostatných max. 40 častí
-    local trusted = (channel == "GUILD" or channel == "WHISPER") and (ns:IsOfficer(sender) or (channel == "GUILD" and not Comm:RosterReady()))
+    -- (kým nie je načítaný roster, veľké správy z guild kanála iba odložíme a overíme neskôr)
+    local early = channel == "GUILD" and not Comm:RosterReady()
+    local trusted = (channel == "GUILD" or channel == "WHISPER") and (ns:IsOfficer(sender) or early)
     if n > 40 and not trusted then return end
     local key = sender .. ":" .. id
     local box = inbox[key]
@@ -178,7 +181,23 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     end
     if box.got < box.n then return end
     inbox[key] = nil
-    local payload = table.concat(box.parts)
+    Comm:Deliver(table.concat(box.parts), sender, channel, rawSender, box.t, early)
+end)
+
+-- Spracovanie celej (poskladanej) správy
+function Comm:Deliver(payload, sender, channel, rawSender, startedAt, early)
+    if early then
+        if Comm:RosterReady() then
+            early = false
+        elseif payload:sub(1, 1) == "~" or #payload > 40 * CHUNK then
+            -- veľká / komprimovaná správa pred načítaním rostra: rozbaliť až keď vieme, kto je officer
+            if #Comm.earlyRaw < 10 then
+                table.insert(Comm.earlyRaw, { payload, sender, channel, rawSender, startedAt })
+            end
+            return
+        end
+    end
+    local trusted = (channel == "GUILD" or channel == "WHISPER") and ns:IsOfficer(sender)
     if payload:sub(1, 1) == "~" then
         -- komprimované dáta rozbaliť iba od officera (ochrana pred "komprimačnou bombou")
         if not LD or not trusted then return end
@@ -225,21 +244,26 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     -- po prihlásení ešte nemusí byť načítaný guild roster -> nevieme, kto je officer.
     -- Správy odložíme a spracujeme, keď roster príde (inak by sa dáta od officera zahodili).
     if not Comm:RosterReady() then
-        if #Comm.early < 60 then table.insert(Comm.early, { msg.k, msg.d, sender, channel, rawSender, box.t }) end
+        if #Comm.early < 60 then table.insert(Comm.early, { msg.k, msg.d, sender, channel, rawSender, startedAt }) end
         return
     end
     local h = handlers[msg.k]
-    if h then h(msg.d, sender, channel, rawSender, box.t) end
-end)
+    if h then h(msg.d, sender, channel, rawSender, startedAt) end
+end
 
 Comm.early = {}
+Comm.earlyRaw = {}
 function Comm:RosterReady()
     if not IsInGuild() then return true end
     return next(ns.roster) ~= nil
 end
 
 ns:On("GSR_ROSTER", function()
-    if #Comm.early == 0 or not Comm:RosterReady() then return end
+    if not Comm:RosterReady() then return end
+    local raws = Comm.earlyRaw
+    Comm.earlyRaw = {}
+    for _, m in ipairs(raws) do pcall(Comm.Deliver, Comm, m[1], m[2], m[3], m[4], m[5], false) end
+    if #Comm.early == 0 then return end
     local list = Comm.early
     Comm.early = {}
     for _, m in ipairs(list) do
@@ -263,6 +287,17 @@ handlers.OP = function(op, sender, channel, rawSender)
     -- signup od hráča: officer potvrdí šepotom, aby ho hráč už neposielal znova
     if ok and op.op == "signup" and op.uid and ns:IsOfficer() and not ns:IsOfficer(sender) then
         Comm:Send("SUACK", { id = op.id, uid = op.uid }, "WHISPER", rawSender or sender)
+    end
+    -- staré SR / signup poslané znova, officer medzitým zmenil: hráčovi dať vedieť, nech ho už neposiela
+    if err == "stale" then
+        if ns:IsOfficer() then
+            if op.op == "sr" then
+                Comm:Send("NACK", { id = op.id, stale = true }, "WHISPER", rawSender or sender)
+            elseif op.op == "signup" then
+                Comm:Send("SUACK", { id = op.id, uid = op.uid, stale = true }, "WHISPER", rawSender or sender)
+            end
+        end
+        return
     end
     if err == "duplicate" then
         if op.op == "sr" and ns:IsOfficer() then
@@ -314,7 +349,9 @@ handlers.SUACK = function(d, sender)
     if type(d) ~= "table" or type(d.id) ~= "string" or not ns:IsOfficer(sender) then return end
     local mine = ns:CharDB().mySignups
     local su = mine and mine[d.id]
-    if su and su.uid and su.uid == d.uid then su.acked = true end
+    if su and su.uid and su.uid == d.uid then
+        if d.stale then mine[d.id] = nil else su.acked = true end
+    end
 end
 
 -- Po odoslaní SR čakáme na potvrdenie od officera
@@ -347,7 +384,8 @@ handlers.REQSR = function(d, sender)
     for _, r in ipairs(ns:OpenRaids()) do
         local items = pending[r.id] or r.sr[me]
         if items and #items > 0 and r.status == "open" then
-            if ns:DoOp({ op = "sr", id = r.id, name = me, items = ns.DeepCopy(items) }) then
+            local at = (ns:CharDB().pendingSRAt or {})[r.id] or 0
+            if ns:DoOp({ op = "sr", id = r.id, name = me, items = ns.DeepCopy(items), at = at }) then
                 Comm:ExpectAck(r.id)
             end
         end
@@ -376,6 +414,16 @@ handlers.NACK = function(d, sender)
             Comm.newerWarned = true
             Comm:ShowOutdated(d.latest)
         end
+        return
+    end
+    if d.stale and type(d.id) == "string" and ns:IsOfficer(sender) then
+        -- officer medzitým zmenil moje SR - moje staré už neposielať
+        local chr = ns:CharDB()
+        chr.pendingSR[d.id] = nil
+        if chr.pendingSRAt then chr.pendingSRAt[d.id] = nil end
+        Comm.awaitAck[d.id] = nil
+        ns:Print("An officer changed your SR in the meantime - their version is kept.", "important")
+        ns:Fire("GSR_STATE_CHANGED")
         return
     end
     if d.err then
@@ -443,10 +491,20 @@ function Comm:BroadcastFull(force, target, fix)
         force = false
     end
     if target then
-        self:SendLazy("FULL", function() return { state = Snapshot(), fix = fix and true or nil } end, "WHISPER", target)
+        self:SendLazy("FULL", function()
+            -- ohlásiť znova tesne pred odoslaním (mohol som byť dlho v boji)
+            Comm:Send("FULLFOR", { to = { ns.Short(target) } })
+            return { state = Snapshot(), fix = fix and true or nil }
+        end, "WHISPER", target)
         return
     end
     if self.fullBusy and not force then return end -- práve sa posiela, ďalšie netreba
+    if force then
+        -- vynútené poslanie (napr. po obnove zálohy): tieto dáta sa stávajú najnovšími
+        local st = ns:S()
+        st.lastOpT = math.max(st.lastOpT or 0, ns.Now())
+        st.orev = (st.orev or 0) + 1
+    end
     self.fullBusy = true
     self:SendLazy("FULL", function() return { state = Snapshot(), force = force and true or false, fix = fix and true or nil } end,
         nil, nil, function() Comm.fullBusy = false end)
@@ -493,8 +551,9 @@ end
 
 handlers.HELLO = function(d, sender, channel, rawSender)
     if type(d) ~= "table" then return end
-    -- prihlásil sa officer: pošli mu moje nepotvrdené SR a signupy (mohol byť offline, keď som ich zadal)
-    if ns:IsOfficer(sender) and (not helloResend[sender] or GetTime() - helloResend[sender] > 60) then
+    -- prihlásil sa officer: pošli mu moje nepotvrdené SR a signupy (mohol byť offline, keď som ich zadal).
+    -- Officer svoje neposiela - officeri si dáta vymieňajú celé.
+    if ns:IsOfficer(sender) and not ns:IsOfficer() and (not helloResend[sender] or GetTime() - helloResend[sender] > 60) then
         helloResend[sender] = GetTime()
         C_Timer.After(3 + math.random() * 6, function()
             ns.Signups:ResendMine()
@@ -506,19 +565,31 @@ handlers.HELLO = function(d, sender, channel, rawSender)
     local st = ns:S()
     local myRev = st.orev or 0
     local senderOfficer, iAmOfficer = ns:IsOfficer(sender), ns:IsOfficer()
-    -- officer má viac zmien ako ja -> ozvem sa, aby mi ich poslal (môj HELLO prišiel, keď nebol online)
-    if theirs > myRev and senderOfficer then HelloAgain() return end
+    -- Kto má novšie dáta, rozhoduje čas poslednej zmeny od officera (lastOpT), pri rovnakom čase počet zmien.
+    local theirT, myT = tonumber(d.lt) or 0, st.lastOpT or 0
+    local theyNewer = theirT > myT or (theirT == myT and theirs > myRev)
+    -- hráč (nie officer) s rovnakým časom poslednej zmeny, ale iným obsahom: dáta officera platia
+    if iAmOfficer and not senderOfficer and theirT == myT then
+        local h = tonumber(d.h)
+        if h and h ~= ns:StateHash(st) then QueueFull(sender, rawSender, true) end
+        return
+    end
+    if theyNewer then
+        -- officer má novšie dáta -> ozvem sa, aby mi ich poslal (môj HELLO prišiel, keď nebol online)
+        if senderOfficer then HelloAgain() end
+        return
+    end
     if not iAmOfficer then return end
-    if theirs < myRev then QueueFull(sender, rawSender, false) return end
-    -- rovnako alebo viac zmien (hráč) - porovnať obsah
+    if myT > theirT or myRev > theirs then
+        QueueFull(sender, rawSender, true) -- moje dáta sú novšie
+        return
+    end
+    -- rovnaký čas aj počet: porovnať obsah (zhoda mien rozhodne, kto pošle)
     local h = tonumber(d.h)
     if not h or h == ns:StateHash(st) then return end
-    local theirT, myT = tonumber(d.lt) or 0, st.lastOpT or 0
-    if myT > theirT or (myT == theirT and (not senderOfficer or ns.PlayerName() < sender)) then
-        -- moje dáta majú novšiu zmenu od officera: pošlem mu ich (jeho SR a signupy sa pošlú znova samé)
+    if not senderOfficer or ns.PlayerName() < sender then
         QueueFull(sender, rawSender, true)
-    elseif senderOfficer then
-        -- jeho dáta sú novšie: ozvem sa, nech mi ich pošle
+    else
         HelloAgain()
     end
 end
@@ -566,15 +637,20 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     local mine = ns:S()
     local myRev = mine.orev or 0
     local force = d.force and channel == "GUILD" and ns:CanForceSync(sender)
-    -- oprava rozídených dát: prijať, ak má officer novšiu zmenu (alebo rovnako novú) a iný obsah
-    local fix = d.fix and (tonumber(new.lastOpT) or 0) >= (mine.lastOpT or 0)
+    -- prijať novšie dáta: novšia posledná zmena od officera, pri rovnakom čase viac zmien;
+    -- pri úplnej zhode času aj počtu iba opravu (fix) s iným obsahom
+    local inT, myT = tonumber(new.lastOpT) or 0, mine.lastOpT or 0
+    local newer = inT > myT or (inT == myT and inRev > myRev)
+    -- oprava: rovnako nová posledná zmena, iný obsah. Hráč prijme verziu officera; officer iba pri
+    -- úplnej zhode času aj počtu (vtedy rozhodlo meno)
+    local fix = d.fix and inT == myT and (not ns:IsOfficer() or inRev == myRev)
         and ns:StateHash(new) ~= ns:StateHash(mine)
-    if not (inRev > myRev or force or fix) then return end
+    if not (newer or force or fix) then return end
     if not ns.SameName(sender, ns.PlayerName()) then
         ns:Backup("data from " .. sender)
     end
     -- officer: upozorniť, ak prepísanie môže zahodiť moje vlastné zmeny
-    if ns:IsOfficer() and fix and (mine.lastOpT or 0) > 0 then
+    if ns:IsOfficer() and not force and inRev < myRev then
         ns:Print("|cffff8040Your data differed from " .. sender .. "'s and was replaced by theirs (newer). A backup was made: /gsr backups, /gsr restore.|r", "important")
     end
     new.log = MergeLog(mine.log, new.log)
@@ -582,7 +658,17 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     new._hash, new._hashRev = nil, nil
     -- hranicu officer ranku smie meniť iba GM
     new.config = type(new.config) == "table" and new.config or {}
-    if not ns:IsGM(sender) then new.config.officerMaxRank = mine.config.officerMaxRank end
+    -- (prevezme sa iba novšie nastavenie, ktoré urobil GM)
+    if not ns:IsGM(sender) then
+        local rs, ms = type(new.rankSet) == "table" and new.rankSet or nil, type(mine.rankSet) == "table" and mine.rankSet or nil
+        local fromGM = rs and tonumber(rs.v) and ns:IsGM(rs.by) and (tonumber(rs.t) or 0) > (ms and tonumber(ms.t) or 0)
+        if fromGM then
+            new.config.officerMaxRank = math.floor(tonumber(rs.v))
+        else
+            new.config.officerMaxRank = mine.config.officerMaxRank
+            new.rankSet = ms
+        end
+    end
     ns:ReplaceState(new)
     -- zmeny, ktoré prišli počas prenosu (snapshot ich ešte nemá), aplikovať znova.
     -- Čo snapshot už obsahuje (podľa id zmeny), sa preskočí.
@@ -621,7 +707,8 @@ function Comm:ResendMySR(onlyMissing)
             end
             if onlyMissing and same then
                 pending[raidId] = nil
-            elseif ns:DoOp({ op = "sr", id = raidId, name = me, items = ns.DeepCopy(items) }) then
+            elseif ns:DoOp({ op = "sr", id = raidId, name = me, items = ns.DeepCopy(items),
+                at = (ns:CharDB().pendingSRAt or {})[raidId] or 0 }) then
                 Comm:ExpectAck(raidId)
             end
         end

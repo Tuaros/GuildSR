@@ -235,7 +235,13 @@ function UI:RefreshPoints()
             local nm, pts = e.name, e.pts
             r.edit:SetScript("OnClick", function()
                 W.Ask(string.format("New points for %s (empty = delete):", nm), tostring(pts), function(txt)
-                    ns:DoOp({ op = "adjust", name = nm, inst = inst, item = id, value = tonumber(txt) })
+                    txt = strtrim(txt or "")
+                    local v = tonumber(txt)
+                    if txt ~= "" and not v then
+                        ns:Print("\"" .. txt .. "\" is not a number - points not changed.", "important")
+                        return
+                    end
+                    ns:DoOp({ op = "adjust", name = nm, inst = inst, item = id, value = v })
                 end)
             end)
         else

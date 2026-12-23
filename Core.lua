@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.5.5"
+ns.VERSION = "0.5.6"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -351,8 +351,12 @@ function ns:RestoreBackup(i)
     if not b then return false end
     self:Backup("before restore")
     local state = ns.DeepCopy(b.state)
-    state.rev = math.max(self:S().rev, state.rev or 0) + 1
-    state.orev = math.max(self:S().orev or 0, state.orev or 0) + 1 -- obnovené dáta sú najnovšie
+    -- obnova platí iba u mňa: dáta sa tvária ako o chvíľu staršie, takže pri ďalšej synchronizácii
+    -- ich ostatní neprevezmú. Do guildy ich pošle GM / správca raidu cez "Send data".
+    local cur = self:S()
+    state.rev = math.max(cur.rev, state.rev or 0) + 1
+    state.orev = cur.orev or 0
+    state.lastOpT = math.max(0, (cur.lastOpT or 0) - 1)
     self:ReplaceState(state)
     self:Fire("GSR_STATE_CHANGED")
     return true
@@ -544,7 +548,8 @@ function ns:MigrateNames()
             local kept = {}
             for _, a in ipairs(r.awards) do
                 local prev = kept[#kept]
-                if not (prev and prev.name == a.name and prev.item == a.item and math.abs((a.t or 0) - (prev.t or 0)) < 120) then
+                if not (prev and prev.name == a.name and prev.item == a.item and math.abs((a.t or 0) - (prev.t or 0)) < 120
+                    and (not a.key or not prev.key or a.key == prev.key)) then
                     table.insert(kept, a)
                 end
             end

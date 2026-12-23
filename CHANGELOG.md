@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.6
+Fixes from a fifth code review. Everyone should update.
+- Sync: which data is newer is now decided by the time of the latest officer change (not by the number of changes). When data differs, the newest officer change wins; a backup is made and officers are told.
+- An officer's change to a member's SR or signup is no longer undone when that member's addon re-sends an older version; the member is told that an officer changed it.
+- Security: change IDs must belong to the sender, so nobody can block an officer's changes by reusing their IDs; large messages that arrive before the guild roster has loaded are checked once it has loaded.
+- The officer-rank setting made by the GM now reaches everyone, even through another officer's sync.
+- /gsr restore now only changes your own data, as the message says; the GM / raid manager can share it with "Send data".
+- A whisper to a player who just went offline no longer blocks other addon messages; officers stop resending their own SRs and signups.
+- A player who logs in while the officer is in a long fight still gets the data afterwards.
+- Absences: only a run of the same instance at the same time (parallel group, within 12 hours) excuses a player; separate runs on different days count normally.
+- Points editor: text that is not a number no longer deletes the points.
+- Smaller fixes: duplicate awards of two copies of an item are kept after a name change; crafted roll messages are cleaned.
+
 ## v0.5.5
 Fixes from a fourth code review. Everyone should update.
 - Security: a crafted addon message could freeze the game (endless loop). Messages are now checked strictly; large and compressed messages are only accepted from officers.
