@@ -128,6 +128,19 @@ function Pug:Holders(itemID)
     return out
 end
 
+-- Koľkokrát má hráč item v SR (pri "multi SR" = počet rollov, počíta sa najvyšší)
+function Pug:Counts(itemID)
+    local s = self:Active()
+    local out = {}
+    if not s then return out end
+    for name, items in pairs(s.sr) do
+        for _, id in ipairs(items) do
+            if id == itemID then out[name] = (out[name] or 0) + 1 end
+        end
+    end
+    return out
+end
+
 function Pug:RecordAward(itemID, name, how)
     local s = self:Active()
     if not s then return end
@@ -166,6 +179,9 @@ function Pug:PostRules()
     local me = ns.PlayerName()
     self:Say(string.format("SR run: %s - %d SR per player. Whisper %s: !sr [item]", ns.Loot:InstanceName(s.instance), s.srCount, me), true)
     self:Say("[GuildSR] Loot: SR rolls first, then /roll 100 main spec, /roll 99 off spec. !sr list = your SR, !sr remove <item>.")
+    if s.multiSR then
+        self:Say("[GuildSR] You may SR the same item more times: each SR = one more /roll, your highest roll counts.")
+    end
     local hr = {}
     for id, e in pairs(s.hr) do
         local _, link = ns.ItemInfo(id)
@@ -207,8 +223,12 @@ local function ItemText(id)
 end
 
 local function SRLine(s, name)
-    local parts = {}
-    for _, id in ipairs(s.sr[name] or {}) do table.insert(parts, ItemText(id)) end
+    local parts, cnt, order = {}, {}, {}
+    for _, id in ipairs(s.sr[name] or {}) do
+        if not cnt[id] then table.insert(order, id) end
+        cnt[id] = (cnt[id] or 0) + 1
+    end
+    for _, id in ipairs(order) do table.insert(parts, ItemText(id) .. (cnt[id] > 1 and (" x" .. cnt[id]) or "")) end
     return string.format("%s: %s [%d/%d]%s", ns.Loot:InstanceName(s.instance),
         #parts > 0 and table.concat(parts, ", ") or "no SR", #(s.sr[name] or {}), s.srCount,
         s.status == "locked" and " (locked)" or "")
@@ -280,7 +300,7 @@ function Pug:HandleWhisper(rest, sender, reply)
             local has = false
             for _, x in ipairs(cur) do if x == id then has = true end end
             local hr = s.hr[id]
-            if has then
+            if has and not s.multiSR then
                 reply(ItemText(id) .. " is already in your SR.")
             elseif hr then
                 reply(ItemText(id) .. " is hard reserved" .. (hr.name and (" for " .. hr.name) or "") .. " - pick another item.")
@@ -521,9 +541,12 @@ function Pug:Import(text)
     for name, items in pairs(sr) do
         local key = self:FindName(name) or name
         -- rovnaký item viackrát (softres "extra reserve") -> raz
+        -- rovnaký item viackrát (softres "extra reserve") -> viac rollov (best of N)
         local seen, clean = {}, {}
         for _, id in ipairs(items) do
-            if not seen[id] then seen[id] = true table.insert(clean, id) end
+            if seen[id] then s.multiSR = true end
+            seen[id] = true
+            table.insert(clean, id)
         end
         if #clean > s.srCount then s.srCount = math.min(5, #clean) end
         s.sr[key] = clean
@@ -555,7 +578,7 @@ function Pug:Broadcast(ended)
     if ended then
         ns.Comm:Send("PUGINFO", { ended = true }, ch)
     elseif s then
-        ns.Comm:Send("PUGINFO", { inst = s.instance, n = s.srCount, st = s.status, id = s.id }, ch)
+        ns.Comm:Send("PUGINFO", { inst = s.instance, n = s.srCount, st = s.status, id = s.id, m = s.multiSR or nil }, ch)
     end
 end
 
@@ -565,13 +588,13 @@ function Pug:RemoteRaid()
     local s = self:Active()
     if s then
         local key = self:FindName(me)
-        return { id = "pug", pug = true, instance = s.instance, srCount = s.srCount, status = s.status,
+        return { id = "pug", pug = true, multi = s.multiSR, instance = s.instance, srCount = s.srCount, status = s.status,
             sr = { [me] = key and s.sr[key] or nil }, created = s.started, date = s.started, leader = me,
             attendance = {}, awarded = {}, drops = {}, awards = {} }
     end
     local r = self.remote
     if r then
-        return { id = "pug", pug = true, instance = r.inst, srCount = r.n or 1, status = r.st or "open",
+        return { id = "pug", pug = true, multi = r.multi, instance = r.inst, srCount = r.n or 1, status = r.st or "open",
             sr = { [me] = r.mySR }, created = r.started, date = r.started, leader = r.leader,
             attendance = {}, awarded = {}, drops = {}, awards = {} }
     end
@@ -595,7 +618,7 @@ local function ApplyPlayerSR(s, name, items)
     local seen, clean = {}, {}
     for _, id in ipairs(items) do
         id = tonumber(id)
-        if id and not seen[id] then
+        if id and (s.multiSR or not seen[id]) then
             if s.hr[id] then return nil, ItemText(id) .. " is hard reserved." end
             seen[id] = true
             table.insert(clean, id)
@@ -638,7 +661,7 @@ ns.Comm:Register("PUGINFO", function(d, sender)
             Pug.remote = r
             ns:Print(sender .. " runs a PUG with GuildSR: " .. ns.Loot:InstanceName(d.inst) .. ". Pick your SR in the My SR tab (or whisper !sr [item]).", "important")
         end
-        r.inst, r.n, r.st, r.id, r.leader = d.inst, tonumber(d.n) or 1, d.st, d.id, sender
+        r.inst, r.n, r.st, r.id, r.leader, r.multi = d.inst, tonumber(d.n) or 1, d.st, d.id, sender, d.m and true or false
         if type(d.mySR) == "table" then r.mySR = d.mySR end
     end
     ns:Fire("GSR_STATE_CHANGED")
@@ -648,7 +671,7 @@ ns.Comm:Register("PUGREQ", function(_, sender)
     local s = Pug:Active()
     if not s then return end
     local key = Pug:FindName(sender)
-    ns.Comm:Send("PUGINFO", { inst = s.instance, n = s.srCount, st = s.status, id = s.id, mySR = key and s.sr[key] or nil }, "WHISPER", sender)
+    ns.Comm:Send("PUGINFO", { inst = s.instance, n = s.srCount, st = s.status, id = s.id, m = s.multiSR or nil, mySR = key and s.sr[key] or nil }, "WHISPER", sender)
 end)
 
 ns.Comm:Register("PUGSR", function(d, sender)

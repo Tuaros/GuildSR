@@ -6,6 +6,7 @@
   - SRs by whisper (!sr [item]) from anyone, by import from softres.it (Gargul Export or CSV), or added by you.
   - Players with GuildSR in the group see the PUG in their My SR tab and reserve with + Reserve / Submit SR.
   - softres.it import also sets the instance and SR count. Supports the current softres.it CSV (Item ID, Raider Name).
+  - Option: SR the same item more times (e.g. 3x with 3 SR). Every SR = one more /roll, the highest roll counts. Kept from softres.it imports too.
   - Hard reserves: items that go to a player without a roll (from softres.it or added by you).
   - Post rules to /rw, remind players without SR by whisper, lock SR.
   - Rolls are announced in /rw with a 5-4-3-2-1 countdown. Players with GuildSR get the roll window (marked PUG).

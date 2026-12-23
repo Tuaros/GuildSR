@@ -16,8 +16,12 @@ local function Section(parent, title)
 end
 
 local function ItemLinks(items)
-    local out = {}
-    for _, id in ipairs(items or {}) do table.insert(out, ns.ItemColored(id)) end
+    local out, cnt, order = {}, {}, {}
+    for _, id in ipairs(items or {}) do
+        if not cnt[id] then table.insert(order, id) end
+        cnt[id] = (cnt[id] or 0) + 1
+    end
+    for _, id in ipairs(order) do table.insert(out, ns.ItemColored(id) .. (cnt[id] > 1 and (" |cff4ade80x" .. cnt[id] .. "|r") or "")) end
     return table.concat(out, ", ")
 end
 
@@ -36,7 +40,7 @@ function UI:BuildPugPage(p)
     self.ugSetup = setup
     local s1 = Section(setup, "START A PUG SESSION")
     s1:SetPoint("TOPLEFT", setup, "TOPLEFT", 20, -96)
-    s1:SetSize(480, 300)
+    s1:SetSize(480, 320)
     local info = W.Label(s1, "For groups from the world. SRs come by whisper (!sr [item]), from a softres.it import, or you add them. Nothing is sent to your guild and guild points do not change.", "GameFontHighlightSmall", C.text)
     info:SetPoint("TOPLEFT", s1, "TOPLEFT", 16, -38)
     info:SetPoint("RIGHT", s1, "RIGHT", -16, 0)
@@ -63,9 +67,20 @@ function UI:BuildPugPage(p)
         b:SetPoint("TOPLEFT", l3, "BOTTOMLEFT", (i - 1) * 60, -4)
         self.ugTimeBtns[sec] = b
     end
+    self.ugMulti = W.Btn(s1, "", 300, function() UI.ugMultiOn = not UI.ugMultiOn UI:Refresh() end, nil, 26)
+    self.ugMulti:SetPoint("TOPLEFT", s1, "TOPLEFT", 16, -216)
+    self.ugMulti:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("SR the same item more times")
+        GameTooltip:AddLine("With 3 SR a player can put all 3 on one item. Every SR on the item = one more /roll, the highest roll counts.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.ugMulti:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local start = W.Btn(s1, "Start PUG session", 170, function()
         ns.Pug:Start(UI.ugInst, UI.ugCount)
         ns.Pug:Active().rollTime = UI.ugTime
+        ns.Pug:Active().multiSR = UI.ugMultiOn and true or nil
+        ns.Pug:Broadcast()
         UI:Refresh()
     end, "primary", 34)
     start:SetPoint("BOTTOMRIGHT", s1, "BOTTOMRIGHT", -16, 16)
@@ -153,7 +168,9 @@ function UI:BuildPugPage(p)
         local s = ns.Pug:Active()
         local key = ns.Pug:FindName(who) or ns.Pug.Norm(who)
         local cur = ns.DeepCopy(s.sr[key] or {})
-        for _, x2 in ipairs(cur) do if x2 == id then ns:Print("Already in their SR.", "important") return end end
+        if not s.multiSR then
+            for _, x2 in ipairs(cur) do if x2 == id then ns:Print("Already in their SR.", "important") return end end
+        end
         if #cur >= s.srCount then ns:Print(key .. " already has " .. #cur .. " SR (max " .. s.srCount .. ").", "important") return end
         table.insert(cur, id)
         ns.Pug:SetSR(key, cur, "leader")
@@ -200,6 +217,8 @@ function UI:RefreshPug()
         self.ugInstBtn:SetText(ns.Loot:InstanceName(self.ugInst))
         for n, b in pairs(self.ugCountBtns) do W.SetActive(b, n == self.ugCount) end
         for sec, b in pairs(self.ugTimeBtns) do W.SetActive(b, sec == self.ugTime) end
+        self.ugMulti:SetText("Same item more times (best roll): " .. (self.ugMultiOn and "ON" or "OFF"))
+        W.SetActive(self.ugMulti, self.ugMultiOn)
         local data = {}
         for _, h in ipairs(ns.Pug:History()) do
             local np = 0
@@ -217,8 +236,8 @@ function UI:RefreshPug()
     end
 
     self.ph2.title:SetText("PUG: " .. ns.Loot:InstanceName(s.instance))
-    self.ph2.sub:SetText(string.format("%d SR per player  ·  whisper %s: !sr [item]  ·  %s  ·  no guild points",
-        s.srCount, ns.PlayerName(), s.status == "open" and (H.green .. "SR open|r") or (H.yellow .. "SR locked|r")))
+    self.ph2.sub:SetText(string.format("%d SR per player%s  ·  whisper %s: !sr [item]  ·  %s  ·  no guild points",
+        s.srCount, s.multiSR and " (same item allowed)" or "", ns.PlayerName(), s.status == "open" and (H.green .. "SR open|r") or (H.yellow .. "SR locked|r")))
     self.ugLock:SetText(s.status == "open" and "Lock SR" or "Unlock SR")
     self.ugTimeBtn:SetText("Roll time: " .. (s.rollTime or 20) .. " s")
 

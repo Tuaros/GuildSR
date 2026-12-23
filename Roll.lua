@@ -104,12 +104,16 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
         rolls = {}, order = {}, master = ns.PlayerName(), endsAt = GetTime() + rollTime, duration = rollTime,
         tie = onlyNames and true or false, test = test and true or false,
         allowed = allowed, kinds = {}, pug = pug and true or false,
+        multi = pug and ns.Pug:Counts(itemID) or nil, all = {},
     }
 
     -- oznámenie
     if pug then
         local names = {}
-        for name in pairs(holders) do table.insert(names, name) end
+        local counts = self.current.multi or {}
+        for name in pairs(holders) do
+            table.insert(names, name .. ((counts[name] or 1) > 1 and (" (" .. counts[name] .. "x)") or ""))
+        end
         table.sort(names)
         if hasSR then
             Announce(string.format("[GuildSR] %s - SR: %s. Only SR rolls count. %ds", link, table.concat(names, ", "), rollTime))
@@ -129,7 +133,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
 
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames, pug = pug and true or nil }, ch)
+        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames, pug = pug and true or nil, multi = pug and self.current.multi or nil }, ch)
     end
 
     self.timer = C_Timer.NewTimer(rollTime, function() Roll:Finish() end)
@@ -208,7 +212,8 @@ function Roll:Finish()
             Announce(string.format("[GuildSR] %s - tie (%d): %s. Reroll!", c.link, top.total, table.concat(tied, ", ")))
         else
             c.winner = top
-            local how = top.sr and (c.pug and ("SR roll " .. top.roll) or string.format("SR %d + %d = %d", top.roll, top.bonus, top.total)) or (top.kind .. " " .. top.roll)
+            local nm = c.multi and c.multi[top.name] or 1
+            local how = top.sr and (c.pug and ("SR roll " .. top.roll .. (nm > 1 and (" - best of " .. nm) or "")) or string.format("SR %d + %d = %d", top.roll, top.bonus, top.total)) or (top.kind .. " " .. top.roll)
             Announce(string.format("[GuildSR] %s won by %s (%s)", c.link, top.name, how))
         end
     end
@@ -281,11 +286,21 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
     if c.holders[name] == nil then
         for n in pairs(c.holders) do if ns.SameName(n, name) then name = n break end end
     end
-    if c.rolls[name] then return end -- platí iba prvý roll
     if c.allowed and not c.allowed[name] then return end
+    -- multi SR (PUG): hráč smie rollnúť toľkokrát, koľko má SR na item; platí najvyšší hod
+    c.all = c.all or {}
+    local allowedRolls = (c.multi and c.multi[name]) or 1
+    if c.rolls[name] then
+        if #(c.all[name] or {}) >= allowedRolls then return end -- platí iba prvý roll
+        table.insert(c.all[name], roll)
+        if roll > c.rolls[name] then c.rolls[name] = roll end
+        ns:Fire("GSR_ROLL_UPDATE")
+        return
+    end
     c.kinds = c.kinds or {}
     c.kinds[name] = hi == 99 and "OS" or "MS"
     c.rolls[name] = roll
+    c.all[name] = { roll }
     table.insert(c.order, name)
     ns:Fire("GSR_ROLL_UPDATE")
 end)
@@ -323,6 +338,7 @@ ns.Comm:Register("ROLL", function(d, sender)
         raidId = d.raidId, item = d.item, holders = d.holders or {}, hasSR = d.hasSR,
         rolls = {}, order = {}, master = sender, endsAt = GetTime() + (d.time or 20), duration = d.time or 20, remote = true,
         test = d.test and true or false, kinds = {}, tie = d.allowed ~= nil, pug = d.pug and true or false,
+        multi = type(d.multi) == "table" and d.multi or nil, all = {},
     }
     if type(d.allowed) == "table" then
         Roll.current.allowed = {}

@@ -88,6 +88,18 @@ function UI:ToggleSel(raid, id)
     self:Refresh()
 end
 
+-- PUG s "multi SR": ešte jedno SR na ten istý item (= ešte jeden roll)
+function UI:AddSel(raid, id)
+    local sel = self:GetSel(raid)
+    if #sel >= raid.srCount then
+        ns:Print("At most " .. raid.srCount .. " SR. Remove one first.", "important")
+        return
+    end
+    table.insert(sel, id)
+    self.srItem = id
+    self:Refresh()
+end
+
 function UI:TargetMenu(anchor)
     local me = ns.PlayerName()
     local raid = self:SRRaid()
@@ -462,6 +474,16 @@ local function ItemRow(parent)
     r.slot:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
     r.reserve = W.Btn(r, "+ Reserve", 104, nil, nil, 28)
     r.reserve:SetPoint("RIGHT", r, "RIGHT", -10, 0)
+    r.plus = W.Btn(r, "+1", 34, nil, nil, 28)
+    r.plus:SetPoint("RIGHT", r.reserve, "LEFT", -4, 0)
+    r.plus:Hide()
+    r.plus:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("One more SR on this item")
+        GameTooltip:AddLine("PUG: every SR on the same item gives you one more /roll. Your highest roll counts.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    r.plus:SetScript("OnLeave", function() GameTooltip:Hide() end)
     r.bonus = W.Pill(r, 50, 20)
     r.bonus:SetPoint("RIGHT", r.reserve, "LEFT", -8, 0)
     r.cnt = W.Pill(r, 50, 20)
@@ -528,8 +550,8 @@ function UI:RefreshSR()
     local closed = raid and raid.status == "closed"
     local locked = (not raid) or closed or (raid.status ~= "open" and (not officer or raid.pug))
     local sel = raid and self:GetSel(raid) or {}
-    local selSet = {}
-    for _, id in ipairs(sel) do selSet[id] = true end
+    local selSet, selCount = {}, {}
+    for _, id in ipairs(sel) do selSet[id] = true selCount[id] = (selCount[id] or 0) + 1 end
 
     -- itemy podľa filtrov
     local filter = self.srFilter or ""
@@ -606,10 +628,14 @@ function UI:RefreshSR()
         local b = (raid and raid.pug) and 0 or ns.Points.Get(st, target, inst, id)
         if b > 0 then W.SetPill(r.bonus, "+" .. b, "green") r.bonus:Show() else r.bonus:Hide() end
         r.bonus:ClearAllPoints()
+        local showPlus = raid and raid.pug and raid.multi and isSel and not locked and #sel < raid.srCount
+        r.plus:SetShown(showPlus and true or false)
+        r.plus:SetScript("OnClick", function() UI:AddSel(raid, id) end)
         if raid then
             r.reserve:Show()
-            r.bonus:SetPoint("RIGHT", r.reserve, "LEFT", -8, 0)
-            r.reserve:SetText(isSel and "Reserved" or "+ Reserve")
+            r.bonus:SetPoint("RIGHT", showPlus and r.plus or r.reserve, "LEFT", -8, 0)
+            local cntSel = selCount[id] or 0
+            r.reserve:SetText(isSel and (cntSel > 1 and ("Reserved x" .. cntSel) or "Reserved") or "+ Reserve")
             W.SetStyle(r.reserve, isSel and "primary" or nil)
             r.reserve:SetEnabled(not locked)
             r.reserve:SetScript("OnClick", function() UI:ToggleSel(raid, id) end)
@@ -619,7 +645,7 @@ function UI:RefreshSR()
         end
         r.cnt:ClearAllPoints()
         if r.bonus:IsShown() then r.cnt:SetPoint("RIGHT", r.bonus, "LEFT", -6, 0)
-        elseif raid then r.cnt:SetPoint("RIGHT", r.reserve, "LEFT", -8, 0)
+        elseif raid then r.cnt:SetPoint("RIGHT", showPlus and r.plus or r.reserve, "LEFT", -8, 0)
         else r.cnt:SetPoint("RIGHT", r, "RIGHT", -10, 0) end
         r:Show()
         y = y + ROW_ITEM

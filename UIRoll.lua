@@ -200,17 +200,26 @@ function UI:RefreshRoll()
         W.SetClassIcon(r.cls, name)
         local cc = W.ClassColor(name)
         local isWin = winnerName == name
-        r.name:SetText((isWin and "> " or "") .. name)
+        local nRolls = c.multi and c.multi[name] or 1
+        r.name:SetText((isWin and "> " or "") .. name .. (nRolls > 1 and (" " .. H.muted .. nRolls .. "x|r") or ""))
         if eligible then r.name:SetTextColor(cc[1], cc[2], cc[3]) else r.name:SetTextColor(0.45, 0.45, 0.45) end
         if pending then
             W.SetBar(r.bar, 0, nil, bonus / maxTotal, C.green)
-            r.val:SetText(H.muted .. "+" .. bonus .. " · waiting|r")
+            r.val:SetText(H.muted .. (bonus > 0 and ("+" .. bonus .. " · ") or "") .. "waiting|r")
         else
             local a = eligible and (isWin and { 0.98, 0.8, 0.08 } or UI:Accent()) or { 0.35, 0.35, 0.35 }
             W.SetBar(r.bar, roll / maxTotal, a, bonus > 0 and (bonus / maxTotal) or nil, C.green)
             if bonus > 0 then
                 r.val:SetText(string.format("%d %s+ %d|r = %s%d|r", roll, H.green, bonus, isWin and H.yellow or H.white, roll + bonus))
             else
+                local rolls = c.all and c.all[name]
+                if rolls and #rolls > 1 then
+                    local parts = {}
+                    for _, v in ipairs(rolls) do table.insert(parts, v == roll and ((isWin and H.yellow or H.white) .. v .. "|r") or (H.muted .. v .. "|r")) end
+                    r.val:SetText(H.green .. "SR|r " .. table.concat(parts, H.muted .. " / |r"))
+                    r:Show()
+                    return
+                end
                 local tag = kind == "OS" and (H.blue .. "OS|r ") or (kind == "SR" and (H.green .. "SR|r ") or (H.muted .. "MS|r "))
                 r.val:SetText(tag .. (eligible and (isWin and H.yellow or H.white) or H.muted) .. roll .. "|r")
             end
@@ -225,13 +234,18 @@ function UI:RefreshRoll()
     f.waiting:SetShown(i == 0)
 
     local myRoll = c.rolls and c.rolls[me]
-    local canRoll = not c.finished and not myRoll and (not c.allowed or c.allowed[me])
+    local myMax = c.multi and c.multi[me] or 1
+    local myCount = c.all and c.all[me] and #c.all[me] or (myRoll and 1 or 0)
+    local again = myRoll and myCount < myMax
+    local canRoll = not c.finished and (not myRoll or again) and (not c.allowed or c.allowed[me])
     local mySR = c.holders and c.holders[me]
     f.roll:SetEnabled(canRoll)
     f.rollOS:SetEnabled(canRoll and not mySR)
     f.rollOS:SetShown(not mySR and not myRoll)
     f.roll:SetWidth((mySR or myRoll) and (FW - 32) or ((FW - 38) / 2))
-    if myRoll then
+    if again and not c.finished then
+        f.roll:SetText(string.format("Roll again (%d/%d)  best: %d", myCount + 1, myMax, myRoll))
+    elseif myRoll then
         local k = c.kinds and c.kinds[me]
         f.roll:SetText("You rolled " .. myRoll .. (mySR and (" + " .. mySR) or (k == "OS" and " (off spec)" or " (main spec)")))
     elseif mySR then
