@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.3.0"
+ns.VERSION = "0.3.1"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)

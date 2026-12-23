@@ -258,6 +258,8 @@ UI.SETTINGS = {
     { key = "autoTrade",    label = "Put awarded items into the trade window",   default = true },
     { key = "autoPass",     label = "Auto-pass on loot when a collector is set", default = true },
     { key = "altClickRoll", label = "Alt+click an item to roll it (officers)",   default = true },
+    { key = "autoMasterLoot", label = "Master loot: give awarded items when I open loot", default = true },
+    { key = "autoCloseRoll", label = "Close the roll window when the roll ends",  default = true },
 }
 
 local function SettingValue(def)

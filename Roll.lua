@@ -71,9 +71,14 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
     link = link or ilink or ("item:" .. itemID)
 
     local holders = ns.Points.Holders(st, raid, itemID)
+    local allowed
     if onlyNames then
         local filtered = {}
-        for _, n in ipairs(onlyNames) do filtered[n] = holders[n] or 0 end
+        allowed = {}
+        for _, n in ipairs(onlyNames) do
+            allowed[n] = true
+            if holders[n] then filtered[n] = holders[n] end
+        end
         holders = filtered
     end
     local hasSR = next(holders) ~= nil
@@ -83,6 +88,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
         raidId = raid.id, item = itemID, link = link, holders = holders, hasSR = hasSR, key = dropKey,
         rolls = {}, order = {}, master = ns.PlayerName(), endsAt = GetTime() + rollTime, duration = rollTime,
         tie = onlyNames and true or false, test = test and true or false,
+        allowed = allowed, kinds = {},
     }
 
     -- oznámenie
@@ -92,14 +98,14 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
         table.sort(parts, function(a, b) return a.b > b.b end)
         local txt = {}
         for _, e in ipairs(parts) do table.insert(txt, e.name .. "(+" .. e.b .. ")") end
-        Announce(string.format("[GuildSR] %s - SR: %s. /roll %ds", link, table.concat(txt, ", "), rollTime))
+        Announce(string.format("[GuildSR] %s - SR: %s. Others: /roll 100 main spec, /roll 99 off spec. %ds", link, table.concat(txt, ", "), rollTime))
     else
-        Announce(string.format("[GuildSR] %s - no SR, free roll. /roll %ds", link, rollTime))
+        Announce(string.format("[GuildSR] %s - no SR. /roll 100 main spec, /roll 99 off spec. %ds", link, rollTime))
     end
 
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil }, ch)
+        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames }, ch)
     end
 
     self.timer = C_Timer.NewTimer(rollTime, function() Roll:Finish() end)
@@ -118,27 +124,28 @@ function Roll:Cancel(silent)
 end
 
 -- Vyhodnotí výsledky; nevracia víťaza automaticky - officer potvrdí "Award"
+-- Poradie skupín: SR (roll + bonus) > Main spec (/roll 100) > Off spec (/roll 99).
+-- Vyhrať môže iba najvyššia skupina, v ktorej niekto rollol.
+local TIER = { SR = 1, MS = 2, OS = 3 }
 function Roll:Evaluate()
     local c = self.current
     if not c then return nil end
     local list = {}
+    local best = 9
     for _, name in ipairs(c.order) do
         local roll = c.rolls[name]
         local bonus = c.holders[name]
-        local eligible = (not c.hasSR) or (bonus ~= nil)
+        local kind = bonus ~= nil and "SR" or ((c.kinds and c.kinds[name]) or "MS")
+        local tier = TIER[kind]
+        if tier < best then best = tier end
         table.insert(list, {
             name = name, roll = roll, bonus = bonus or 0, total = roll + (bonus or 0),
-            eligible = eligible, sr = bonus ~= nil,
+            kind = kind, tier = tier, sr = bonus ~= nil, os = kind == "OS",
         })
     end
-    -- nikto zo SR nerollol -> voľný roll
-    local anyEligible = false
-    for _, e in ipairs(list) do if e.eligible then anyEligible = true end end
-    if c.hasSR and not anyEligible then
-        for _, e in ipairs(list) do e.eligible = true e.total = e.roll e.bonus = 0 e.sr = false end
-    end
+    for _, e in ipairs(list) do e.eligible = e.tier == best end
     table.sort(list, function(a, b)
-        if a.eligible ~= b.eligible then return a.eligible end
+        if a.tier ~= b.tier then return a.tier < b.tier end
         return a.total > b.total
     end)
     return list
@@ -164,7 +171,7 @@ function Roll:Finish()
             Announce(string.format("[GuildSR] %s - tie (%d): %s. Reroll!", c.link, top.total, table.concat(tied, ", ")))
         else
             c.winner = top
-            local how = top.sr and string.format("%d + %d = %d", top.roll, top.bonus, top.total) or tostring(top.roll)
+            local how = top.sr and string.format("SR %d + %d = %d", top.roll, top.bonus, top.total) or (top.kind .. " " .. top.roll)
             Announce(string.format("[GuildSR] %s won by %s (%s)", c.link, top.name, how))
         end
     end
@@ -194,13 +201,14 @@ function Roll:Award(name)
     for _, x in ipairs(self:Evaluate() or {}) do if x.name == name then e = x end end
     local ok = ns:DoOp({
         op = "award", id = c.raidId, name = name, item = c.item, key = c.key,
-        roll = e and e.roll, bonus = e and e.bonus, sr = e and e.sr,
+        roll = e and e.roll, bonus = e and e.bonus, sr = e and e.sr, os = e and e.os or nil,
     })
     if ok then
-        if ns.LootMaster:TryMasterLoot(c.item, name) then
+        local given, why = ns.LootMaster:TryMasterLoot(c.item, name)
+        if given then
             ns:Print(string.format("%s given to %s (master loot).", c.link, name), "important")
         else
-            ns:Print(string.format("%s awarded to %s. Trade it to them - GuildSR puts it into the trade window for you.", c.link, name), "important")
+            ns:Print(string.format("%s awarded to %s. %s", c.link, name, ns.LootMaster:NotGivenHint(why)), "important")
         end
         self.current = nil
         ns:Fire("GSR_ROLL_UPDATE")
@@ -214,9 +222,11 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
     local c = Roll.current
     if not c or c.finished or type(msg) ~= "string" or ns.IsSecret(msg) then return end
     local name, roll, lo, hi = ParseRoll(msg)
-    if not name or lo ~= 1 or hi ~= 100 then return end
+    if not name or lo ~= 1 or (hi ~= 100 and hi ~= 99) then return end
     if c.rolls[name] then return end -- platí iba prvý roll
-    if c.tie and c.holders[name] == nil then return end
+    if c.allowed and not c.allowed[name] then return end
+    c.kinds = c.kinds or {}
+    c.kinds[name] = hi == 99 and "OS" or "MS"
     c.rolls[name] = roll
     table.insert(c.order, name)
     ns:Fire("GSR_ROLL_UPDATE")
@@ -231,8 +241,12 @@ ns.Comm:Register("ROLL", function(d, sender)
     Roll.current = {
         raidId = d.raidId, item = d.item, holders = d.holders or {}, hasSR = d.hasSR,
         rolls = {}, order = {}, master = sender, endsAt = GetTime() + (d.time or 20), duration = d.time or 20, remote = true,
-        test = d.test and true or false,
+        test = d.test and true or false, kinds = {}, tie = d.allowed ~= nil,
     }
+    if type(d.allowed) == "table" then
+        Roll.current.allowed = {}
+        for _, n in ipairs(d.allowed) do Roll.current.allowed[n] = true end
+    end
     local _, link = ns.ItemInfo(d.item)
     Roll.current.link = link or ("Item #" .. d.item)
     ns:Fire("GSR_ROLL_UPDATE")
@@ -261,8 +275,11 @@ function Roll:AddFakeRolls()
     for n in pairs(c.holders) do table.insert(names, n) end
     for i = 1, 3 do table.insert(names, FAKE[math.random(#FAKE)]) end
     for _, n in ipairs(names) do
-        if not c.rolls[n] and n ~= ns.PlayerName() and (not c.tie or c.holders[n] ~= nil) then
-            c.rolls[n] = math.random(1, 100)
+        if not c.rolls[n] and n ~= ns.PlayerName() and (not c.allowed or c.allowed[n]) then
+            local os = c.holders[n] == nil and math.random(2) == 1
+            c.kinds = c.kinds or {}
+            c.kinds[n] = os and "OS" or "MS"
+            c.rolls[n] = math.random(1, os and 99 or 100)
             table.insert(c.order, n)
         end
     end

@@ -119,10 +119,11 @@ function UI:AwardMenu(anchor, raid, drop)
     table.sort(srList, function(a, b) return a.b > b.b end)
     local function award(name)
         if ns:DoOp({ op = "award", id = raid.id, name = name, item = drop.item, key = drop.key }) then
-            if ns.LootMaster:TryMasterLoot(drop.item, name) then
-                ns:Print(ns.ItemColored(drop.item) .. " given to " .. name .. " (master loot).")
+            local given, why = ns.LootMaster:TryMasterLoot(drop.item, name)
+            if given then
+                ns:Print(ns.ItemColored(drop.item) .. " given to " .. name .. " (master loot).", "important")
             else
-                ns:Print(ns.ItemColored(drop.item) .. " awarded to " .. name .. ". Trade it to them.")
+                ns:Print(ns.ItemColored(drop.item) .. " awarded to " .. name .. ". " .. ns.LootMaster:NotGivenHint(why), "important")
             end
         end
     end

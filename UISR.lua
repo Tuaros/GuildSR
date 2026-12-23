@@ -824,7 +824,7 @@ function UI:RefreshDetail()
         for _, aw in ipairs(r.awards or {}) do
             if aw.item == id then
                 local how = aw.sr and aw.roll and string.format("SR roll %d + %d", aw.roll, aw.bonus or 0)
-                    or (aw.roll and ("roll " .. aw.roll)) or "awarded"
+                    or (aw.roll and ((aw.os and "OS roll " or "MS roll ") .. aw.roll)) or "awarded"
                 table.insert(hist, { t = aw.t or ns.RaidDate(r), name = aw.name, how = how })
             end
         end

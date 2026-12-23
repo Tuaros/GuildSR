@@ -191,7 +191,7 @@ function Ops.award(st, op, sender)
     end
     table.insert(r.awards, {
         name = name, item = item, roll = op.roll, bonus = op.bonus,
-        sr = op.sr and true or false, t = ns.Now(), by = sender,
+        sr = op.sr and true or false, os = op.os and true or nil, t = ns.Now(), by = sender,
     })
     ns.Points.OnAward(st, r, name, item)
     -- prepojiť s dropom (ak existuje)

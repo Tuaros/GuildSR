@@ -178,23 +178,67 @@ end)
 ---------------------------------------------------------------------------
 -- Master loot (ak ho hra dovolí)
 ---------------------------------------------------------------------------
+-- Pokus dať item cez Master Loot. Vráti true, alebo false + dôvod.
+-- Forever: kandidát môže prísť iba s krstným menom ("Metapal"), preto ns.SameName.
+local GetLootLink = (C_Loot and C_Loot.GetLootSlotLink) or GetLootSlotLink
 function LM:TryMasterLoot(itemID, winner)
-    if not GiveMasterLoot or not GetMasterLootCandidate or not GetNumLootItems then return false end
-    local n = GetNumLootItems()
-    if n == 0 then return false end
+    if not GiveMasterLoot or not GetMasterLootCandidate or not GetNumLootItems then return false, "api" end
+    local n = GetNumLootItems() or 0
+    if n == 0 then return false, "closed" end
+    local foundSlot
     for slot = 1, n do
-        if ns.ItemIDFromLink(GetLootSlotLink(slot)) == itemID then
-            for i = 1, 40 do
-                local c = GetMasterLootCandidate(slot, i)
-                if c and ns.Short(c) == winner then
+        local ok, link = pcall(GetLootLink, slot)
+        if ok and link and not ns.IsSecret(link) and ns.ItemIDFromLink(link) == itemID then
+            foundSlot = slot
+            local max = math.max(40, GetNumGroupMembers() or 0)
+            for i = 1, max do
+                local okc, c = pcall(GetMasterLootCandidate, slot, i)
+                if okc and c and not ns.IsSecret(c) and ns.SameName(c, winner) then
                     GiveMasterLoot(slot, i)
                     return true
                 end
             end
         end
     end
-    return false
+    if not foundSlot then return false, "notInWindow" end
+    if IsMasterLooter and not IsMasterLooter() then return false, "notML" end
+    return false, "notEligible"
 end
+
+function LM:NotGivenHint(why)
+    if why == "closed" or why == "notInWindow" then
+        if GuildSRDB.ui.autoMasterLoot ~= false then
+            return "Open the corpse loot again - GuildSR gives it to them automatically (or trade it)."
+        end
+        return "Trade it to them - GuildSR puts it into the trade window for you."
+    elseif why == "notML" then
+        return "You are not the master looter - the master looter or the holder has to give it."
+    elseif why == "notEligible" then
+        return "They are not eligible for this loot (too far away, or not in the group?). Trade it to them."
+    end
+    return "Trade it to them - GuildSR puts it into the trade window for you."
+end
+
+-- Pri otvorení lootu: automaticky rozdať už pridelené itemy (napr. loot okno sa zavrelo počas rollu)
+ns:On("LOOT_OPENED", function()
+    if GuildSRDB.ui.autoMasterLoot == false then return end
+    if not IsMasterLooter or not IsMasterLooter() then return end
+    C_Timer.After(0.3, function()
+        local me = ns.PlayerName()
+        for _, r in ipairs(ns:AllRaids()) do
+            if r.status ~= "closed" then
+                for _, d in ipairs(r.drops or {}) do
+                    local recent = (ns.Now() - (d.t or 0)) < 4 * 3600
+                    if recent and d.status == "awarded" and d.winner and (d.holder == nil or d.holder == me) then
+                        if LM:TryMasterLoot(d.item, d.winner) then
+                            ns:Print(ns.ItemColored(d.item) .. " given to " .. d.winner .. " (master loot).", "important")
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end)
 
 ---------------------------------------------------------------------------
 -- Trade: vloženie pridelených itemov do trade okna

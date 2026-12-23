@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.1
+- Off spec rolls: /roll 100 = main spec, /roll 99 = off spec. Order: SR (roll + bonus) > main spec > off spec. The roll window has Main spec and Off spec buttons and shows MS/OS next to every roll.
+- Master loot from the corpse: awarded items are given automatically when the master looter opens the loot window (also when it was closed during the roll). Clearer message when an item could not be given and why.
+- Setting: close the roll window automatically when the roll ends (on by default).
+- Setting: give awarded items automatically when I open loot (master looter, on by default).
+
 ## v0.3.0
 - New modern look: icon rail on the left, flat dark panels, item icons with quality borders, accent themes (Royal, Emerald, Crimson, Gold, Violet, Midnight).
 - My SR: instance tree with raid dates and bosses, search, filters (Weapons, Armor, Jewelry, My class, Reserved), "+ Reserve" buttons and a progress bar.

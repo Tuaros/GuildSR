@@ -68,10 +68,21 @@ function UI:CreateRollFrame()
     f.waiting = W.Label(f, "Waiting for rolls...", "GameFontHighlightSmall", C.muted)
     f.waiting:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -158)
 
-    f.roll = W.Btn(f, "Roll (1-100)", FW - 32, function()
-        if RandomRoll then RandomRoll(1, 100) else SlashCmdList.RANDOM("1 100") end
-    end, "primary", 34)
+    local function DoRoll(max)
+        if RandomRoll then RandomRoll(1, max) else SlashCmdList.RANDOM("1 " .. max) end
+    end
+    f.roll = W.Btn(f, "Main spec (100)", (FW - 38) / 2, function() DoRoll(100) end, "primary", 34)
     f.roll:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 52)
+    f.rollOS = W.Btn(f, "Off spec (99)", (FW - 38) / 2, function() DoRoll(99) end, nil, 34)
+    f.rollOS:SetPoint("LEFT", f.roll, "RIGHT", 6, 0)
+    f.roll:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Rolling order")
+        GameTooltip:AddLine("1. SR players: roll + bonus\n2. Main spec: /roll 100\n3. Off spec: /roll 99", 1, 1, 1, true)
+        GameTooltip:AddLine("Only the highest group in which someone rolled can win.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    f.roll:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- iba pre toho, kto roll spustil
     f.finish = W.Btn(f, "End roll", 72, function() ns.Roll:Finish() end, nil, 28)
@@ -147,9 +158,9 @@ function UI:RefreshRoll()
     if c.tie then
         f.mode:SetText(H.yellow .. "Tie reroll|r")
     elseif c.hasSR then
-        f.mode:SetText(H.green .. nSR .. " SR - only SR rolls count|r")
+        f.mode:SetText(H.green .. nSR .. " SR - SR rolls win first|r")
     else
-        f.mode:SetText(H.muted .. "No SR - free roll|r")
+        f.mode:SetText(H.muted .. "No SR - main spec > off spec|r")
     end
 
     -- výsledky: rolly + SR hráči, ktorí ešte nerollli
@@ -167,7 +178,7 @@ function UI:RefreshRoll()
 
     local winnerName = c.winner and c.winner.name or c.winnerName
     local i = 0
-    local function row(name, roll, bonus, eligible, pending)
+    local function row(name, roll, bonus, eligible, pending, kind)
         i = i + 1
         local r = f.rows[i]
         if not r then return end
@@ -185,12 +196,13 @@ function UI:RefreshRoll()
             if bonus > 0 then
                 r.val:SetText(string.format("%d %s+ %d|r = %s%d|r", roll, H.green, bonus, isWin and H.yellow or H.white, roll + bonus))
             else
-                r.val:SetText((eligible and (isWin and H.yellow or H.white) or H.muted) .. roll .. (eligible and "" or " (no SR)") .. "|r")
+                local tag = kind == "OS" and (H.blue .. "OS|r ") or (H.muted .. "MS|r ")
+                r.val:SetText(tag .. (eligible and (isWin and H.yellow or H.white) or H.muted) .. roll .. "|r")
             end
         end
         r:Show()
     end
-    for _, e in ipairs(list) do row(e.name, e.roll, e.bonus, e.eligible, false) end
+    for _, e in ipairs(list) do row(e.name, e.roll, e.bonus, e.eligible, false, e.kind) end
     if not c.finished then
         for _, e in ipairs(waiting) do row(e.name, 0, e.bonus, true, true) end
     end
@@ -198,14 +210,19 @@ function UI:RefreshRoll()
     f.waiting:SetShown(i == 0)
 
     local myRoll = c.rolls and c.rolls[me]
-    local canRoll = not c.finished and not myRoll and (not c.tie or (c.holders and c.holders[me] ~= nil))
+    local canRoll = not c.finished and not myRoll and (not c.allowed or c.allowed[me])
+    local mySR = c.holders and c.holders[me]
     f.roll:SetEnabled(canRoll)
+    f.rollOS:SetEnabled(canRoll and not mySR)
+    f.rollOS:SetShown(not mySR and not myRoll)
+    f.roll:SetWidth((mySR or myRoll) and (FW - 32) or ((FW - 38) / 2))
     if myRoll then
-        f.roll:SetText("You rolled " .. myRoll)
-    elseif c.hasSR and c.holders and c.holders[me] then
-        f.roll:SetText("Roll (1-100)  +" .. c.holders[me] .. " bonus")
+        local k = c.kinds and c.kinds[me]
+        f.roll:SetText("You rolled " .. myRoll .. (mySR and (" + " .. mySR) or (k == "OS" and " (off spec)" or " (main spec)")))
+    elseif mySR then
+        f.roll:SetText("Roll SR (100)  +" .. mySR .. " bonus")
     else
-        f.roll:SetText("Roll (1-100)")
+        f.roll:SetText("Main spec (100)")
     end
 
     f.finish:SetShown(master)
@@ -236,6 +253,15 @@ function UI:RefreshRoll()
             txt = winnerName and (H.green .. "Winner: " .. winnerName .. "|r") or (c.tied and (H.yellow .. "Tie - reroll|r") or (H.muted .. "Finished|r"))
         end
         f.timer:SetText(txt)
+        if not master and GuildSRDB.ui.autoCloseRoll ~= false and f.closeFor ~= c then
+            f.closeFor = c
+            C_Timer.After(6, function()
+                local cur = ns.Roll.current
+                if cur ~= c or c.viewAsPlayer then return end
+                if c.remote then ns.Roll.current = nil end
+                f:Hide()
+            end)
+        end
     end
     if f.lastRoll ~= c then
         f.lastRoll = c

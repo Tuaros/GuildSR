@@ -392,7 +392,7 @@ function UI:RefreshRaid()
             row:SetHeight(26)
             W.SetItemIcon(row.icon, aw.item)
             local how = aw.sr and aw.roll and string.format("SR roll %d + %d = %d", aw.roll, aw.bonus or 0, aw.roll + (aw.bonus or 0))
-                or (aw.roll and ("roll " .. aw.roll)) or ("awarded by " .. tostring(aw.by or "officer"))
+                or (aw.roll and ((aw.os and "OS roll " or "MS roll ") .. aw.roll)) or ("awarded by " .. tostring(aw.by or "officer"))
             row.text:SetText(string.format("%s  ->  %s   %s%s|r", ns.ItemColored(aw.item), ns:ClassColorName(aw.name), H.muted, how))
             row:Show()
             y = y + 28
