@@ -7,6 +7,7 @@
 - Whisper signups for players without the addon: !signup tank / heal / melee / ranged / tentative / bench / no <reason>.
 - Apply signups (Raid tab or Signups tab): Can't come becomes Excused (no penalty), Bench OK becomes Bench.
 - Copy for Discord: a ready-to-paste signup list.
+- Players who log in now get the current signups right away (no /reload needed); messages that arrive before the guild roster loads are no longer dropped.
 - Your own signups are re-sent automatically when an officer logs in, so signups made while officers were offline are not lost.
 - In-game calendar (experimental): create a raid event for the guild, read replies from players without the addon and write addon signups into the event.
 

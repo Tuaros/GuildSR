@@ -120,8 +120,30 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
         Comm:Send("NACK", { outdated = true, latest = ns.VERSION,
             err = "your GuildSR is OUTDATED (v" .. tostring(msg.v) .. "). Please update to v" .. ns.VERSION .. "." }, "WHISPER", rawSender)
     end
+    -- po prihlásení ešte nemusí byť načítaný guild roster -> nevieme, kto je officer.
+    -- Správy odložíme a spracujeme, keď roster príde (inak by sa dáta od officera zahodili).
+    if not Comm:RosterReady() then
+        if #Comm.early < 60 then table.insert(Comm.early, { msg.k, msg.d, sender, channel, rawSender }) end
+        return
+    end
     local h = handlers[msg.k]
     if h then h(msg.d, sender, channel, rawSender) end
+end)
+
+Comm.early = {}
+function Comm:RosterReady()
+    if not IsInGuild() then return true end
+    return next(ns.roster) ~= nil
+end
+
+ns:On("GSR_ROSTER", function()
+    if #Comm.early == 0 or not Comm:RosterReady() then return end
+    local list = Comm.early
+    Comm.early = {}
+    for _, m in ipairs(list) do
+        local h = handlers[m[1]]
+        if h then pcall(h, m[2], m[3], m[4], m[5]) end
+    end
 end)
 
 -- staré nedokončené správy upratať
@@ -338,12 +360,46 @@ function Comm:ResendMySR()
     end
 end
 
+-- HELLO až keď je načítaný guild roster (potom vieme overiť officerov, ktorí odpovedia)
+local function SendHello(tries)
+    if not Comm:RosterReady() and tries < 15 then
+        if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+        C_Timer.After(2, function() SendHello(tries + 1) end)
+        return
+    end
+    Comm:Send("HELLO", { rev = ns:S().rev })
+    Comm:Send("SUREQ", { t = ns.Now() })
+end
+
 ns:On("GSR_READY", function()
     C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
-    C_Timer.After(8, function()
-        Comm:Send("HELLO", { rev = ns:S().rev })
-    end)
+    C_Timer.After(5, function() SendHello(0) end)
 end)
+
+---------------------------------------------------------------------------
+-- Signupy: synchronizácia nezávislá od rev (rev sa u hráčov môže rozísť)
+--   SUREQ  - "pošlite mi signupy" (po prihlásení)
+--   SUSYNC - officer pošle signupy otvorených raidov, hráč ich zlúči
+---------------------------------------------------------------------------
+local pendingSU
+handlers.SUREQ = function(d, sender)
+    if not ns:IsOfficer() or pendingSU then return end
+    pendingSU = C_Timer.NewTimer(1 + math.random() * 4, function()
+        pendingSU = nil
+        local out, any = {}, false
+        for _, r in ipairs(ns.Signups:Upcoming()) do
+            if r.signups and next(r.signups) then out[r.id] = r.signups any = true end
+        end
+        if any then Comm:Send("SUSYNC", { raids = out }) end
+    end)
+end
+
+handlers.SUSYNC = function(d, sender)
+    if type(d) ~= "table" or type(d.raids) ~= "table" then return end
+    if not ns:IsOfficer(sender) then return end
+    if pendingSU then pendingSU:Cancel() pendingSU = nil end -- iný officer už poslal
+    if ns.Signups:Merge(d.raids) then ns:Fire("GSR_STATE_CHANGED") end
+end
 
 -- Roll správy (spracúva Roll.lua)
 function Comm:Register(kind, fn)

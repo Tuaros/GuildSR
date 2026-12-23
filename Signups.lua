@@ -166,9 +166,38 @@ function ns.Ops.signup(st, op, sender)
         spec = type(op.spec) == "string" and op.spec:sub(1, 30) or (cur and cur.spec),
         class = type(op.class) == "string" and op.class:sub(1, 20) or (cur and cur.class),
         note = type(op.note) == "string" and op.note:sub(1, 80) or nil,
-        t = t, by = sender,
+        t = t, by = sender, u = ns.Now(),
     }
     return true
+end
+
+-- Zlúčenie signupov od officera (SUSYNC). Novší záznam (u) vyhráva, chýbajúce sa doplnia.
+function S:Merge(raids)
+    local st, changed = ns:S(), false
+    for id, list in pairs(raids) do
+        local r = type(id) == "string" and st.raids[id]
+        if r and r.status ~= "closed" and type(list) == "table" then
+            r.signups = r.signups or {}
+            for name, su in pairs(list) do
+                if type(name) == "string" and type(su) == "table" and VALID_STATUS[su.status]
+                    and (su.role == nil or VALID_ROLE[su.role]) then
+                    local cur = r.signups[name]
+                    if not cur or (tonumber(su.u) or 0) > (tonumber(cur.u) or 0) then
+                        r.signups[name] = {
+                            status = su.status, role = su.role,
+                            spec = type(su.spec) == "string" and su.spec:sub(1, 30) or nil,
+                            class = type(su.class) == "string" and su.class:sub(1, 20) or nil,
+                            note = type(su.note) == "string" and su.note:sub(1, 80) or nil,
+                            t = tonumber(su.t) or ns.Now(), by = type(su.by) == "string" and su.by or nil,
+                            u = tonumber(su.u),
+                        }
+                        changed = true
+                    end
+                end
+            end
+        end
+    end
+    return changed
 end
 
 ---------------------------------------------------------------------------
