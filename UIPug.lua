@@ -167,13 +167,14 @@ function UI:BuildPugPage(p)
     r1:SetSize(364, 118)
     self.ugItem = W.EditBox(r1, 180, "Item: shift-click or name")
     self.ugItem:SetPoint("TOPLEFT", r1, "TOPLEFT", 16, -38)
-    self.ugWho = W.EditBox(r1, 140, "Player")
+    -- výber hráča zo zoznamu (skupina + kto má SR), predvolene ja
+    self.ugWho = W.Btn(r1, "", 140, function(btn) UI:PugPlayerMenu(btn) end, nil, 24)
     self.ugWho:SetPoint("LEFT", self.ugItem, "RIGHT", 8, 0)
+    self.ugPick = W.Btn(r1, "Pick item", 80, function(btn) UI:PugItemMenu(btn) end, nil, 26)
     local addSR = W.Btn(r1, "Add SR", 100, function()
         local id = UI:ItemFromText(UI.ugItem:GetText(), ns.Pug:Active().instance)
-        local who = strtrim(UI.ugWho:GetText() or "")
-        if not id then ns:Print("Enter an item: shift-click it, its ItemID or its name.", "important") return end
-        if who == "" then ns:Print("Enter the player's name.", "important") return end
+        local who = UI.ugWhoName or ns.PlayerName()
+        if not id then ns:Print("Enter an item: shift-click it, type its name, or use Pick item.", "important") return end
         local s = ns.Pug:Active()
         local key = ns.Pug:FindName(who) or ns.Pug.Norm(who)
         local cur = ns.DeepCopy(s.sr[key] or {})
@@ -189,12 +190,12 @@ function UI:BuildPugPage(p)
     local addHR = W.Btn(r1, "Add hard reserve", 140, function()
         local id = UI:ItemFromText(UI.ugItem:GetText(), ns.Pug:Active().instance)
         if not id then ns:Print("Enter an item: shift-click it, its ItemID or its name.", "important") return end
-        local who = strtrim(UI.ugWho:GetText() or "")
-        ns.Pug:AddHR(id, who ~= "" and who or nil)
+        ns.Pug:AddHR(id, UI.ugWhoName or ns.PlayerName())
         UI.ugItem:SetText("")
     end, nil, 26)
     addHR:SetPoint("LEFT", addSR, "RIGHT", 6, 0)
-    local hint = W.Label(r1, "Hard reserve: empty player = for you", "GameFontHighlightSmall", C.muted)
+    self.ugPick:SetPoint("LEFT", addHR, "RIGHT", 6, 0)
+    local hint = W.Label(r1, "Players add their own SR by whisper or in My SR.", "GameFontHighlightSmall", C.muted)
     hint:SetPoint("TOPLEFT", addSR, "BOTTOMLEFT", 0, -6)
     UI.pugItemEdit = self.ugItem
 
@@ -248,6 +249,8 @@ function UI:RefreshPug()
     self.ph2.sub:SetText(string.format("%d SR per player%s  ·  whisper %s: !sr [item]  ·  %s  ·  no guild points",
         s.srCount, s.multiSR and " (same item allowed)" or "", ns.PlayerName(), s.status == "open" and (H.green .. "SR open|r") or (H.yellow .. "SR locked|r")))
     self.ugLock:SetText(s.status == "open" and "Lock SR" or "Unlock SR")
+    local whoName = self.ugWhoName or ns.PlayerName()
+    self.ugWho:SetText("For: " .. ((self.ugWhoName and self.ugWhoName ~= ns.PlayerName()) and whoName or "me"))
     self.ugTimeBtn:SetText("Roll time: " .. (s.rollTime or 20) .. " s")
 
     -- hráči: skupina + všetci so SR
@@ -281,7 +284,8 @@ function UI:RefreshPug()
             btn = items and { text = "Clear", w = 52, fn = function()
                 W.Confirm("Clear the SR of " .. nm .. "?", function() ns.Pug:SetSR(nm, {}) end)
             end } or { text = "+ SR", w = 52, fn = function()
-                UI.ugWho:SetText(nm)
+                UI.ugWhoName = nm
+                UI:Refresh()
                 UI.ugItem:SetFocus()
             end },
         })
@@ -377,4 +381,59 @@ function UI:ShowPugImport()
     self.pugImport.status:SetText("")
     self.pugImport:Show()
     self.pugImport.eb:SetFocus()
+end
+
+-- Pre koho pridávam SR / hard reserve
+function UI:PugPlayerMenu(anchor)
+    local s = ns.Pug:Active()
+    if not s then return end
+    local me = ns.PlayerName()
+    local names, seen = {}, { [me:lower()] = true }
+    for _, n in ipairs(ns.Pug:GroupNames()) do
+        if not seen[n:lower()] then seen[n:lower()] = true table.insert(names, n) end
+    end
+    for n in pairs(s.sr) do
+        if not seen[n:lower()] then seen[n:lower()] = true table.insert(names, n) end
+    end
+    table.sort(names)
+    local cur = self.ugWhoName or me
+    local entries = { { text = "Me (" .. me .. ")", checked = cur == me, fn = function() UI.ugWhoName = nil UI:Refresh() end } }
+    for _, n in ipairs(names) do
+        local has = s.sr[ns.Pug:FindName(n) or n]
+        table.insert(entries, { text = ns:ClassColorName(n) .. (has and ("  " .. H.green .. "(SR)|r") or ""), checked = cur == n,
+            fn = function() UI.ugWhoName = n UI:Refresh() end })
+    end
+    table.insert(entries, { text = H.muted .. "Other player...|r", fn = function()
+        W.Ask("Player name:", "", function(txt)
+            local n = ns.Pug.Norm(txt)
+            if n then UI.ugWhoName = n UI:Refresh() end
+        end)
+    end })
+    self:ShowMenu(anchor, entries)
+end
+
+-- Výber itemu: najprv boss, potom jeho itemy
+function UI:PugItemMenu(anchor)
+    local s = ns.Pug:Active()
+    if not s then return end
+    local bosses, byBoss = {}, {}
+    for _, e in ipairs(ns.Loot:GetItems(s.instance)) do
+        if not byBoss[e.boss] then byBoss[e.boss] = {} table.insert(bosses, e.boss) end
+        table.insert(byBoss[e.boss], e.id)
+    end
+    local entries = {}
+    for _, boss in ipairs(bosses) do
+        table.insert(entries, { text = boss .. "  " .. H.muted .. "(" .. #byBoss[boss] .. ")|r", fn = function()
+            local items = {}
+            for _, id in ipairs(byBoss[boss]) do
+                table.insert(items, { text = ns.ItemColored(id), fn = function()
+                    local _, link = ns.ItemInfo(id)
+                    UI.ugItem:SetText(link or tostring(id))
+                end })
+            end
+            UI:ShowMenu(anchor, items)
+        end })
+    end
+    if #entries == 0 then table.insert(entries, { text = H.muted .. "No loot table for this instance.|r" }) end
+    self:ShowMenu(anchor, entries)
 end

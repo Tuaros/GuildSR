@@ -608,6 +608,16 @@ SlashCmdList.GUILDSR = function(msg)
             local e = items[math.random(#items)]
             if e then ns.Roll:Start(e.id, nil, nil, nil, true) end
         end
+    elseif cmd == "pug" then
+        local s = ns.Pug:Active()
+        if not s then ns:Chat("GuildSR: no PUG session.") return end
+        ns:Chat(string.format("GuildSR PUG %s, %d SR, %s, multi=%s", s.instance, s.srCount, s.status, tostring(s.multiSR)))
+        for name, items in pairs(s.sr) do
+            local t = {}
+            for _, id in ipairs(items) do t[#t + 1] = tostring(id) end
+            ns:Chat("  [" .. name .. "] " .. table.concat(t, ",") .. " (" .. tostring(s.srFrom[name]) .. ")")
+        end
+        for _, n in ipairs(ns.Pug:GroupNames()) do ns:Chat("  group: [" .. n .. "] -> " .. tostring(ns.Pug:FindName(n))) end
     elseif cmd == "restore" or cmd == "backups" then
         local list = ns:Backups()
         local n = tonumber(rest)
