@@ -514,9 +514,9 @@ local function ImportCSV(text)
 end
 
 -- Vráti počet hráčov, počet HR alebo nil + chybu
-function Pug:Import(text)
+-- defaults = { inst, srCount, rollTime, multi } - keď ešte session nebeží, import ju spustí sám
+function Pug:Import(text, defaults)
     local s = self:Active()
-    if not s then return nil, "Start a PUG session first." end
     text = strtrim(text or "")
     if text == "" then return nil, "Paste the export from softres.it first." end
     local sr, hr, meta
@@ -531,6 +531,15 @@ function Pug:Import(text)
     -- inštancia a počet SR zo softres (Gargul export ich obsahuje)
     meta = meta or {}
     local inst = type(meta.instances) == "table" and MatchInstance(meta.instances[1])
+    if not s then
+        defaults = defaults or {}
+        local count = meta.max or defaults.srCount or 1
+        for _, items in pairs(sr) do count = math.max(count, #items) end
+        self:Start(inst or defaults.inst or ns.Loot:Instances()[1], count)
+        s = self:Active()
+        s.rollTime = defaults.rollTime
+        s.multiSR = defaults.multi or nil
+    end
     if inst and inst ~= s.instance then
         s.instance = inst
         ns:Print("PUG instance set to " .. ns.Loot:InstanceName(inst) .. " (from softres.it).", "important")
