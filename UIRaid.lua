@@ -445,7 +445,7 @@ function UI:CloseRaid()
     W.Confirm(text, function()
         if ns:DoOp({ op = "close", id = raid.id }) then
             ns:Print("Raid closed, points recalculated. Sending data to the guild...")
-            ns.Comm:BroadcastFull(ns:CanForceSync())
+            ns.Comm:BroadcastFull(false)
         end
     end)
 end

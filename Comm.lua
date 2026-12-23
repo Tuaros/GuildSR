@@ -1,8 +1,8 @@
 -- GuildSR - komunikácia medzi addonmi (addon správy cez GUILD / RAID kanál)
 --
 -- Správy:
---   HELLO {rev}         - po prihlásení: "mám verziu dát X"
---   FULL  {state,force} - officer pošle celé dáta (iba od officera sa prijmú)
+--   HELLO {rev,orev}    - po prihlásení: "mám verziu dát X" (orev = počet zmien od officerov)
+--   FULL  {state,force} - officer pošle celé dáta (iba od officera sa prijmú, komprimované)
 --   OP    {op...}       - jedna zmena (pozri Ops.lua)
 --   ROLL / ROLLEND      - informácia o prebiehajúcom rolle (pre okno u hráčov)
 local ADDON, ns = ...
@@ -12,8 +12,16 @@ ns.Comm = Comm
 
 local PREFIX = "GuildSR"
 local CHUNK = 230
-local queue = {}
+local queue = {}    -- bežné správy (OP, ROLL, ACK...) idú vždy prvé
+local bulk = {}     -- veľké správy (FULL, SUSYNC) - až keď nič iné nečaká
 local sending = false
+-- veľké správy sa komprimujú a posielajú s nižšou prioritou
+local BULK = { FULL = true, SUSYNC = true }
+-- tieto správy sa prijmú iba z guild kanála (odosielateľ je určite člen guildy)
+local GUILD_ONLY = { OP = true, FULL = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR = true }
+-- od hráča z iného realmu (cross-realm skupina) iba toto
+local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true, ROLL = true, ROLLEND = true }
+local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
 local inbox = {}
 local msgCounter = 0
 
@@ -25,37 +33,45 @@ local function rawSend(text, channel, target)
 end
 
 local function pump()
-    if #queue == 0 then sending = false return end
-    local item = queue[1]
-    if InCombatLockdown() then
-        C_Timer.After(2, pump) -- počas boja počkať (Midnight/Forever obmedzenia)
+    local q = (#queue > 0) and queue or bulk
+    if #q == 0 then sending = false return end
+    local item = q[1]
+    if q == bulk and InCombatLockdown() then
+        C_Timer.After(2, pump) -- veľké dáta počas boja počkajú
         return
     end
     if rawSend(item.text, item.channel, item.target) then
-        table.remove(queue, 1)
+        table.remove(q, 1)
+        if item.onDone then pcall(item.onDone) end
         C_Timer.After(0.25, pump)
     else
         item.tries = (item.tries or 0) + 1
         if item.tries > 30 then
-            table.remove(queue, 1)
+            table.remove(q, 1)
+            if item.onDone then pcall(item.onDone) end
         end
         C_Timer.After(1.2, pump)
     end
 end
 
-function Comm:Send(kind, data, channel, target)
+function Comm:Send(kind, data, channel, target, onDone)
     if not channel then
         if not IsInGuild() then return end
         channel = "GUILD"
     end
     local payload = ns.Ser.Encode({ k = kind, d = data, p = ns.PROTOCOL, v = ns.VERSION })
+    if BULK[kind] and LD then
+        payload = "~" .. LD:EncodeForWoWAddonChannel(LD:CompressDeflate(payload))
+    end
+    local q = BULK[kind] and bulk or queue
     msgCounter = (msgCounter + 1) % 100000
     local id = string.format("%xg%x", time() % 4096, msgCounter)
     local n = math.ceil(#payload / CHUNK)
     if n < 1 then n = 1 end
     for i = 1, n do
         local part = payload:sub((i - 1) * CHUNK + 1, i * CHUNK)
-        table.insert(queue, { text = id .. ";" .. i .. ";" .. n .. ";" .. part, channel = channel, target = target })
+        table.insert(q, { text = id .. ";" .. i .. ";" .. n .. ";" .. part, channel = channel, target = target,
+            onDone = (i == n) and onDone or nil })
     end
     if not sending then
         sending = true
@@ -88,20 +104,37 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     local id, i, n, part = text:match("^(%w+);(%d+);(%d+);(.*)$")
     if not id then return end
     i, n = tonumber(i), tonumber(n)
+    if not i or not n or n < 1 or n > 3000 or i < 1 or i > n then return end
     local key = sender .. ":" .. id
     local box = inbox[key]
     if not box then
         box = { n = n, parts = {}, got = 0, t = GetTime() }
         inbox[key] = box
     end
+    if box.n ~= n then return end
     if not box.parts[i] then
         box.parts[i] = part
         box.got = box.got + 1
     end
     if box.got < box.n then return end
     inbox[key] = nil
-    local msg = ns.Ser.Decode(table.concat(box.parts))
-    if type(msg) ~= "table" or not msg.k then return end
+    local payload = table.concat(box.parts)
+    if payload:sub(1, 1) == "~" then
+        if not LD then return end
+        local okd, raw = pcall(function()
+            local dec = LD:DecodeForWoWAddonChannel(payload:sub(2))
+            return dec and LD:DecompressDeflate(dec)
+        end)
+        if not okd or type(raw) ~= "string" then return end
+        payload = raw
+    end
+    local msg = ns.Ser.Decode(payload)
+    if type(msg) ~= "table" or type(msg.k) ~= "string" then return end
+    if GUILD_ONLY[msg.k] and channel ~= "GUILD" then return end
+    -- cross-realm: rovnaké krstné meno ako officer z nášho realmu nesmie dostať jeho práva
+    local realm = rawSender:match("%-(.+)$")
+    local myRealm = GetNormalizedRealmName and GetNormalizedRealmName()
+    if realm and myRealm and myRealm ~= "" and realm ~= myRealm and not FOREIGN_OK[msg.k] then return end
     -- niekto má novšiu verziu -> ja mám starú
     if msg.v and ns.VersionLess(ns.VERSION, msg.v) and not Comm.newerWarned then
         Comm.newerWarned = true
@@ -123,11 +156,11 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     -- po prihlásení ešte nemusí byť načítaný guild roster -> nevieme, kto je officer.
     -- Správy odložíme a spracujeme, keď roster príde (inak by sa dáta od officera zahodili).
     if not Comm:RosterReady() then
-        if #Comm.early < 60 then table.insert(Comm.early, { msg.k, msg.d, sender, channel, rawSender }) end
+        if #Comm.early < 60 then table.insert(Comm.early, { msg.k, msg.d, sender, channel, rawSender, box.t }) end
         return
     end
     local h = handlers[msg.k]
-    if h then h(msg.d, sender, channel, rawSender) end
+    if h then h(msg.d, sender, channel, rawSender, box.t) end
 end)
 
 Comm.early = {}
@@ -142,7 +175,7 @@ ns:On("GSR_ROSTER", function()
     Comm.early = {}
     for _, m in ipairs(list) do
         local h = handlers[m[1]]
-        if h then pcall(h, m[2], m[3], m[4], m[5]) end
+        if h then pcall(h, m[2], m[3], m[4], m[5], m[6]) end
     end
 end)
 
@@ -155,6 +188,7 @@ C_Timer.NewTicker(60, function()
 end)
 
 handlers.OP = function(op, sender, channel, rawSender)
+    if type(op) ~= "table" then return end
     local ok, err = ns:ApplyOp(op, sender)
     if type(op) == "table" and op.op == "sr" and ns:IsOfficer() then
         if ok then
@@ -181,7 +215,8 @@ handlers.OP = function(op, sender, channel, rawSender)
 end
 
 handlers.ACK = function(d, sender)
-    if type(d) ~= "table" or not d.id then return end
+    if type(d) ~= "table" or type(d.id) ~= "string" then return end
+    if not ns:IsOfficer(sender) then return end
     local chr = ns:CharDB()
     chr.ackSR = chr.ackSR or {}
     chr.ackSR[d.id] = sender
@@ -277,6 +312,19 @@ end
 -- Synchronizácia celých dát
 ---------------------------------------------------------------------------
 local pendingFull
+Comm.fullBusy = false
+
+-- Posledné prijaté/aplikované zmeny. Ak počas prijímania FULL prišla zmena, snapshot ju
+-- nemusí obsahovať -> po nahradení dát ju aplikujeme znova.
+Comm.recent = {}
+function Comm:Remember(op, sender)
+    if self.replaying then return end
+    local now = GetTime()
+    table.insert(self.recent, { t = now, op = ns.DeepCopy(op), s = sender })
+    while #self.recent > 300 or (self.recent[1] and now - self.recent[1].t > 900) do
+        table.remove(self.recent, 1)
+    end
+end
 
 function Comm:BroadcastFull(force)
     if not ns:IsOfficer() then
@@ -287,39 +335,71 @@ function Comm:BroadcastFull(force)
         ns:Print("Only the GM or the raid manager can overwrite the guild's data. Sending normally (only newer data is accepted).", "important")
         force = false
     end
+    if self.fullBusy and not force then return end -- práve sa posiela, ďalšie netreba
     local st = ns.DeepCopy(ns:S())
-    -- log posielame iba posledných 100 záznamov
+    -- log posielame iba posledných 100 záznamov (príjemca si staršie nechá)
     local log = {}
     for i = math.max(1, #st.log - 99), #st.log do table.insert(log, st.log[i]) end
     st.log = log
-    self:Send("FULL", { state = st, force = force and true or false })
-    ns:Print("Sending data to the guild (rev " .. st.rev .. ").")
+    self.fullBusy = true
+    self:Send("FULL", { state = st, force = force and true or false }, nil, nil, function() Comm.fullBusy = false end)
+    ns:Print("Sending data to the guild (rev " .. (st.orev or 0) .. ").")
 end
 
 local helloResend = {}
 handlers.HELLO = function(d, sender)
     if type(d) ~= "table" then return end
-    -- prihlásil sa officer: pošli mu moje signupy (mohol byť offline, keď som sa prihlásil na raid)
-    if ns:IsOfficer(sender) and (not helloResend[sender] or GetTime() - helloResend[sender] > 600) then
+    -- prihlásil sa officer: pošli mu moje SR a signupy (mohol byť offline, keď som ich zadal)
+    if ns:IsOfficer(sender) and (not helloResend[sender] or GetTime() - helloResend[sender] > 60) then
         helloResend[sender] = GetTime()
-        C_Timer.After(3 + math.random() * 6, function() ns.Signups:ResendMine() end)
+        C_Timer.After(3 + math.random() * 6, function()
+            ns.Signups:ResendMine()
+            Comm:ResendMySR()
+        end)
+    end
+    local theirs = tonumber(d.orev)
+    if not theirs then return end -- stará verzia addonu (nové dáta by aj tak nerozbalila)
+    local myRev = ns:S().orev or 0
+    -- officer má novšie dáta ako ja -> ozvem sa, aby mi ich poslal (môj HELLO prišiel, keď nebol online)
+    if theirs > myRev and ns:IsOfficer(sender) then
+        if not Comm.helloAgain then
+            Comm.helloAgain = C_Timer.NewTimer(2 + math.random() * 6, function()
+                Comm.helloAgain = nil
+                Comm:Send("HELLO", { rev = ns:S().rev, orev = ns:S().orev or 0 })
+            end)
+        end
+        return
     end
     if not ns:IsOfficer() then return end
-    local myRev = ns:S().rev
-    if (tonumber(d.rev) or 0) >= myRev then return end
+    if theirs >= myRev then return end
     -- odpovie iba jeden officer: náhodné oneskorenie, zruší sa ak už niekto poslal
-    if pendingFull then return end
+    if pendingFull or Comm.fullBusy then return end
     pendingFull = C_Timer.NewTimer(1 + math.random() * 4, function()
         pendingFull = nil
         Comm:BroadcastFull(false)
     end)
 end
 
-handlers.FULL = function(d, sender)
+-- História bodov: z FULL prídu iba posledné záznamy, staršie si nechám
+local function MergeLog(old, new)
+    if type(new) ~= "table" then return old or {} end
+    local first = new[1]
+    local out = {}
+    for _, e in ipairs(old or {}) do
+        if not first or (tonumber(e.t) or 0) < (tonumber(first.t) or 0) then table.insert(out, e) end
+    end
+    for _, e in ipairs(new) do table.insert(out, e) end
+    while #out > 1000 do table.remove(out, 1) end
+    return out
+end
+
+handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     if type(d) ~= "table" or type(d.state) ~= "table" then return end
     if not ns:IsOfficer(sender) then return end
-    local inRev = tonumber(d.state.rev) or 0
-    local myRev = ns:S().rev
+    local inRev = tonumber(d.state.orev)
+    if not inRev then return end
+    local mine = ns:S()
+    local myRev = mine.orev or 0
     if pendingFull and inRev >= myRev then
         pendingFull:Cancel()
         pendingFull = nil
@@ -329,11 +409,24 @@ handlers.FULL = function(d, sender)
         if not ns.SameName(sender, ns.PlayerName()) then
             ns:Backup("data from " .. sender)
         end
-        ns:ReplaceState(d.state)
+        local new = d.state
+        if type(new.raids) ~= "table" or type(new.raidOrder) ~= "table" then return end
+        new.log = MergeLog(mine.log, new.log)
+        -- hranicu officer ranku smie meniť iba GM
+        new.config = type(new.config) == "table" and new.config or {}
+        if not ns:IsGM(sender) then new.config.officerMaxRank = mine.config.officerMaxRank end
+        ns:ReplaceState(new)
+        -- zmeny, ktoré prišli počas prenosu, snapshot nemá
+        local since = (startedAt or GetTime()) - 1
+        Comm.replaying = true
+        for _, e in ipairs(Comm.recent) do
+            if e.t >= since then pcall(ns.ApplyOp, ns, e.op, e.s) end
+        end
+        Comm.replaying = false
         ns:Fire("GSR_STATE_CHANGED")
         ns:Print("Data synced from " .. sender .. " (rev " .. inRev .. ").")
         Comm:ResendMySR()
-        ns.Signups:ResendMine()
+        ns.Signups:ResendMine(true)
     end
 end
 
@@ -367,8 +460,8 @@ local function SendHello(tries)
         C_Timer.After(2, function() SendHello(tries + 1) end)
         return
     end
-    Comm:Send("HELLO", { rev = ns:S().rev })
-    Comm:Send("SUREQ", { t = ns.Now() })
+    Comm:Send("HELLO", { rev = ns:S().rev, orev = ns:S().orev or 0 })
+    Comm:Send("SUREQ", { dig = ns.Signups:Digest() })
 end
 
 ns:On("GSR_READY", function()
@@ -384,13 +477,21 @@ end)
 local pendingSU
 handlers.SUREQ = function(d, sender)
     if not ns:IsOfficer() or pendingSU then return end
+    -- odpovedať iba ak má hráč iné signupy ako ja (inak by každé prihlásenie spustilo prenos)
+    local theirs = type(d) == "table" and type(d.dig) == "table" and d.dig or {}
+    local mine, differs = ns.Signups:Digest(), false
+    for id, v in pairs(mine) do if theirs[id] ~= v then differs = true end end
+    if not differs then return end
     pendingSU = C_Timer.NewTimer(1 + math.random() * 4, function()
         pendingSU = nil
         local out, any = {}, false
         for _, r in ipairs(ns.Signups:Upcoming()) do
-            if r.signups and next(r.signups) then out[r.id] = r.signups any = true end
+            if (r.signups and next(r.signups)) or (r.suDel and next(r.suDel)) then
+                out[r.id] = { s = r.signups or {}, d = r.suDel or {} }
+                any = true
+            end
         end
-        if any then Comm:Send("SUSYNC", { raids = out }) end
+        if any then Comm:Send("SUSYNC", { raids = out, v2 = true }) end
     end)
 end
 

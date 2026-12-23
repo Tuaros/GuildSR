@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.5.2
+Fixes from a full code review. Everyone in the guild should update - older versions no longer receive data syncs.
+- Sync: the data version now counts only officer changes, so it no longer drifts between players. Players who were online for a long time no longer stop receiving officer data.
+- Sync: when an officer logs in, players with older data ask for it again automatically (before, they had to wait for their own next login).
+- Sync: full data is compressed (about 10x smaller) and sent with low priority, so roll windows and other messages are no longer delayed behind it. Only one full sync is sent at a time.
+- Sync: changes that arrive while full data is being received are no longer lost.
+- Sync: points history is no longer cut to 100 entries on every sync.
+- Sync: only the GM can change the officer rank, also through a data sync.
+- Security: data, SR and signup messages are accepted only from the guild channel; players from other realms cannot pose as an officer.
+- SR: whispering an officer "!sr" no longer gets around locked SRs.
+- Loot: "Reset to pending (undo award)" and giving an awarded item to someone else now undo the award and give the bonus back.
+- Loot: awards from the loot list are recorded as SR wins when the player had an SR.
+- Loot: items handed out by master loot are marked as handed over; loot tracking falls back to the raid leader when the raid manager or collector is offline.
+- Signups: a removed signup no longer comes back after a sync; an officer's change to your signup is not overwritten by your old one.
+- Signups: signup order can no longer be faked with an early time; logins only trigger a signup sync when something differs.
+- Smaller fixes: bad messages no longer cause error popups, SR confirmations are only accepted from officers, SR per player must be 1-10, calendar edit check, guild data is not lost right after login.
+
 ## v0.5.1
 - Players who log in now get the current signups right away (no /reload needed); messages that arrive before the guild roster loads are no longer dropped.
 - Your own signups are re-sent automatically when an officer logs in, so signups made while officers were offline are not lost.

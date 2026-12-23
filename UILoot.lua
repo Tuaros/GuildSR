@@ -117,8 +117,17 @@ function UI:AwardMenu(anchor, raid, drop)
     local srList = {}
     for n, b in pairs(holders) do table.insert(srList, { n = n, b = b }) end
     table.sort(srList, function(a, b) return a.b > b.b end)
+    -- drop už má víťaza -> najprv zrušiť jeho výhru (vráti mu bonus)
+    local function undo(status)
+        if drop.winner and (drop.status == "awarded" or drop.status == "done") then
+            return ns:DoOp({ op = "unaward", id = raid.id, key = drop.key, name = drop.winner, item = drop.item, status = status })
+        end
+        return nil
+    end
     local function award(name)
-        if ns:DoOp({ op = "award", id = raid.id, name = name, item = drop.item, key = drop.key }) then
+        if drop.winner and ns.SameName(drop.winner, name) and drop.status ~= "pending" then return end
+        undo()
+        if ns:DoOp({ op = "award", id = raid.id, name = name, item = drop.item, key = drop.key, sr = holders[name] ~= nil }) then
             local given, why = ns.LootMaster:TryMasterLoot(drop.item, name)
             if given then
                 ns:Print(ns.ItemColored(drop.item) .. " given to " .. name .. " (master loot).", "important")
@@ -141,18 +150,23 @@ function UI:AwardMenu(anchor, raid, drop)
         table.insert(entries, { text = ns:ClassColorName(n), checked = drop.winner == n, fn = function() award(n) end })
     end
     table.insert(entries, { text = "|cffa335eeDisenchant|r", checked = drop.status == "de", fn = function()
+        undo()
         ns:DoOp({ op = "dropset", id = raid.id, key = drop.key, status = "de", winner = "" })
     end })
     table.insert(entries, { text = "|cffffd100Guild bank|r", checked = drop.status == "bank", fn = function()
+        undo()
         ns:DoOp({ op = "dropset", id = raid.id, key = drop.key, status = "bank", winner = "" })
     end })
     table.insert(entries, { text = H.white .. "Mark as handed over|r", fn = function()
         ns:DoOp({ op = "dropset", id = raid.id, key = drop.key, status = "done", holder = drop.winner or "" })
     end })
-    table.insert(entries, { text = H.muted .. "Reset to pending|r", fn = function()
-        ns:DoOp({ op = "dropset", id = raid.id, key = drop.key, status = "pending", winner = "" })
+    table.insert(entries, { text = H.muted .. "Reset to pending (undo award)|r", fn = function()
+        if not undo("pending") then
+            ns:DoOp({ op = "dropset", id = raid.id, key = drop.key, status = "pending", winner = "" })
+        end
     end })
     table.insert(entries, { text = H.red .. "Remove from list|r", fn = function()
+        undo()
         ns:DoOp({ op = "dropdel", id = raid.id, key = drop.key })
     end })
     self:ShowMenu(anchor, entries)

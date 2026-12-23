@@ -330,13 +330,16 @@ end
 -- Hráči bez officer práv: iba okno s tlačidlom Roll
 ---------------------------------------------------------------------------
 ns.Comm:Register("ROLL", function(d, sender)
-    if type(d) ~= "table" or not d.item then return end
+    if type(d) ~= "table" or not tonumber(d.item) then return end
+    d.item = tonumber(d.item)
+    local dur = math.max(3, math.min(180, tonumber(d.time) or 20))
+    if type(d.holders) ~= "table" then d.holders = nil end
     if d.pug then
         if not Roll.IsGroupLead(sender) then return end
     elseif not ns:IsOfficer(sender) then return end
     Roll.current = {
         raidId = d.raidId, item = d.item, holders = d.holders or {}, hasSR = d.hasSR,
-        rolls = {}, order = {}, master = sender, endsAt = GetTime() + (d.time or 20), duration = d.time or 20, remote = true,
+        rolls = {}, order = {}, master = sender, endsAt = GetTime() + dur, duration = dur, remote = true,
         test = d.test and true or false, kinds = {}, tie = d.allowed ~= nil, pug = d.pug and true or false,
         multi = type(d.multi) == "table" and d.multi or nil, all = {},
     }
@@ -351,7 +354,8 @@ end)
 
 ns.Comm:Register("ROLLEND", function(d, sender)
     local c = Roll.current
-    if not c or not c.remote or type(d) ~= "table" or d.item ~= c.item then return end
+    if not c or not c.remote or type(d) ~= "table" or tonumber(d.item) ~= c.item then return end
+    if not ns.SameName(sender, c.master) then return end
     if d.cancelled then Roll.current = nil ns:Fire("GSR_ROLL_UPDATE") return end
     c.finished = true
     c.winnerName = d.winner

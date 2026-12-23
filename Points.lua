@@ -143,12 +143,29 @@ function P.CloseRaid(st, raid)
     raid.result = summary
 end
 
+-- Vráti bonus, ktorý hráč mal pred výhrou (aby sa dal vrátiť pri omylom udelenom iteme)
 function P.OnAward(st, raid, name, itemID)
     raid.awarded = raid.awarded or {}
     raid.awarded[name .. ":" .. itemID] = true
     local p = st.players[name]
-    if p and p.bonus and p.bonus[raid.instance] and p.bonus[raid.instance][itemID] ~= nil then
+    local old = p and p.bonus and p.bonus[raid.instance] and p.bonus[raid.instance][itemID]
+    if old ~= nil then
         setBonus(st, raid, name, itemID, nil, "won item")
+    end
+    return old
+end
+
+-- Zrušenie výhry: bonus sa vráti, ak ho medzitým nikto nezmenil
+function P.OnUnaward(st, raid, name, itemID, prev)
+    local still = false
+    for _, a in ipairs(raid.awards or {}) do
+        if a.name == name and a.item == itemID then still = true break end
+    end
+    if not still and raid.awarded then raid.awarded[name .. ":" .. itemID] = nil end
+    if prev ~= nil and not still then
+        local p = P.PlayerRec(st, name)
+        local cur = p.bonus[raid.instance] and p.bonus[raid.instance][itemID]
+        if cur == nil then setBonus(st, raid, name, itemID, prev, "award undone") end
     end
 end
 

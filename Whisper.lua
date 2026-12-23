@@ -105,6 +105,9 @@ local function FindItem(text, raids)
 end
 
 local function ApplySR(raid, name, items)
+    -- whisper sa aplikuje s officerom ako odosielateľom -> zámok musíme overiť tu
+    if raid.status == "locked" and not ns:IsOfficer(name) then return false, "SRs are locked" end
+    if raid.status == "closed" then return false, "raid is closed" end
     local op = { op = "sr", id = raid.id, name = name, items = items }
     local ok, err = ns:ApplyOp(op, ns.PlayerName())
     if ok then ns.Comm:Send("OP", op) end

@@ -10,13 +10,14 @@ local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
     drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
-    delitem = true,
+    delitem = true, unaward = true,
 }
 
 -- Kým má raid správcu, tieto operácie smie robiť iba správca (alebo GM)
 local MANAGED = {
     status = true, attend = true, attendBulk = true, close = true, award = true, delete = true,
     drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
+    unaward = true,
 }
 
 -- Môže tento hráč meniť raid? (officer, a ak má raid správcu, tak iba správca alebo GM)
@@ -59,6 +60,9 @@ function ns:ApplyOp(op, sender)
     local ok, err = handler(st, op, sender)
     if ok then
         st.rev = st.rev + 1
+        -- verzia dát pre synchronizáciu rastie iba pri zmenách od officerov
+        if self:IsOfficer(sender) then st.orev = (st.orev or 0) + 1 end
+        if ns.Comm and ns.Comm.Remember then ns.Comm:Remember(op, sender) end
         st.updatedAt = ns.Now()
         st.updatedBy = sender or "?"
         self:Fire("GSR_STATE_CHANGED", op)
@@ -82,7 +86,8 @@ end
 function Ops.create(st, op, sender)
     if type(op.id) ~= "string" or st.raids[op.id] then return false, "raid already exists" end
     if not ns.LootData[op.inst] then return false, "unknown instance" end
-    local count = tonumber(op.srCount) or st.config.srPerRaid
+    local count = math.floor(tonumber(op.srCount) or st.config.srPerRaid)
+    if count < 1 or count > 10 then return false, "SR per player must be 1-10" end
     st.raids[op.id] = {
         id = op.id, instance = op.inst, srCount = count,
         status = "open", created = op.created or ns.Now(), createdBy = sender,
@@ -170,7 +175,8 @@ function Ops.attendBulk(st, op)
     if not r or r.status == "closed" then return false, "raid does not exist or is closed" end
     if type(op.map) ~= "table" then return false, "bad data" end
     for name, status in pairs(op.map) do
-        if VALID_ATT[status] then r.attendance[ns.Short(name)] = status end
+        local n = ns.Short(name)
+        if n and VALID_ATT[status] then r.attendance[n] = status end
     end
     ns.MergeRaidNames(r)
     return true
@@ -196,11 +202,13 @@ function Ops.award(st, op, sender)
     if last and last.name == name and last.item == item and (ns.Now() - (last.t or 0)) < 120 then
         return false, "already awarded to " .. name
     end
-    table.insert(r.awards, {
-        name = name, item = item, roll = op.roll, bonus = op.bonus,
+    local entry = {
+        name = name, item = item, roll = tonumber(op.roll), bonus = tonumber(op.bonus),
         sr = op.sr and true or false, os = op.os and true or nil, t = ns.Now(), by = sender,
-    })
-    ns.Points.OnAward(st, r, name, item)
+        key = type(op.key) == "string" and op.key or nil,
+    }
+    table.insert(r.awards, entry)
+    entry.prev = ns.Points.OnAward(st, r, name, item)
     -- prepojiť s dropom (ak existuje)
     local d = op.key and ns.FindDrop(r, op.key)
     if not d then
@@ -211,6 +219,29 @@ function Ops.award(st, op, sender)
     if d then
         d.winner = name
         d.status = (d.holder == name) and "done" or "awarded"
+    end
+    return true
+end
+
+-- Zrušenie pridelenia (omyl): odstráni výhru, vráti bonus, drop späť na "pending"
+function Ops.unaward(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    local d = type(op.key) == "string" and ns.FindDrop(r, op.key) or nil
+    local name = ns.Short(op.name) or (d and d.winner)
+    local item = tonumber(op.item) or (d and d.item)
+    if not name or not item then return false, "nothing to undo" end
+    local idx
+    for i = #r.awards, 1, -1 do
+        local a = r.awards[i]
+        if a.name == name and a.item == item and (not op.key or not a.key or a.key == op.key) then idx = i break end
+    end
+    if not idx then return false, "no award found for " .. name end
+    local a = table.remove(r.awards, idx)
+    ns.Points.OnUnaward(st, r, name, item, a.prev)
+    if d then
+        d.winner = nil
+        d.status = op.status and VALID_DROP[op.status] and op.status or "pending"
     end
     return true
 end

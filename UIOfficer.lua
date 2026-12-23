@@ -242,7 +242,7 @@ function UI:RefreshOfficer()
     local rankBox = self.oFields.officerMaxRank
     if ns:IsGM() then rankBox:Enable() rankBox:SetAlpha(1) else rankBox:Disable() rankBox:SetAlpha(0.5) end
     self.oItemHint:SetText("Instance: " .. ns.Loot:InstanceName(self.newInst) .. " (pick it under Plan a raid). Items from boss loot are added automatically.")
-    self.oRev:SetText(string.format("Data rev %d  ·  last change by %s  ·  GuildSR %s", st.rev, st.updatedBy or "-", ns.VERSION))
+    self.oRev:SetText(string.format("Data rev %d  ·  last change by %s  ·  GuildSR %s", st.orev or 0, st.updatedBy or "-", ns.VERSION))
 end
 
 function UI:SaveConfig()

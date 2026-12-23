@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.5.1"
+ns.VERSION = "0.5.2"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -205,7 +205,7 @@ end)
 ---------------------------------------------------------------------------
 function ns:NewState()
     return {
-        rev = 0, updatedAt = 0, updatedBy = "",
+        rev = 0, orev = 0, updatedAt = 0, updatedBy = "",
         config = ns.DeepCopy(ns.DEFAULT_CONFIG),
         players = {},       -- [meno] = { bonus = { [inst] = { [itemID] = body } }, miss = { [inst] = n } }
         raids = {},         -- [raidId] = raid
@@ -218,7 +218,14 @@ end
 function ns:GuildKey()
     if IsInGuild() then
         local g = GetGuildInfo("player")
-        if g and g ~= "" then return g end
+        local me = UnitGUID("player") or "?"
+        GuildSRDB.lastGuild = GuildSRDB.lastGuild or {}
+        if g and g ~= "" then
+            GuildSRDB.lastGuild[me] = g
+            return g
+        end
+        -- tesne po prihlásení hra meno guildy ešte nevráti: použi posledné známe
+        if GuildSRDB.lastGuild[me] then return GuildSRDB.lastGuild[me] end
     end
     return "_no_guild"
 end
@@ -233,6 +240,12 @@ function ns:S()
     FillDefaults(st, { players = {}, raids = {}, raidOrder = {}, customItems = {}, log = {} })
     st.config = st.config or {}
     FillDefaults(st.config, ns.DEFAULT_CONFIG)
+    -- orev = počet zmien od officerov (rovnaký u všetkých, ktorí ich videli). Starší rev počítal
+    -- aj zmeny hráčov a u hráčov sa rozchádzal. Prechod: officer si nechá rev, hráči začnú od 0.
+    if st.orev == nil then
+        st.orev = 0
+        if self:IsOfficer() then st.orev = st.rev or 0 end
+    end
     return st
 end
 
@@ -264,7 +277,7 @@ function ns:Backup(reason)
     local list = GuildSRDB.backups[key] or {}
     GuildSRDB.backups[key] = list
     local st = self:S()
-    table.insert(list, 1, { t = ns.Now(), rev = st.rev, reason = reason, state = ns.DeepCopy(st) })
+    table.insert(list, 1, { t = ns.Now(), rev = st.orev, reason = reason, state = ns.DeepCopy(st) })
     while #list > MAX_BACKUPS do table.remove(list) end
 end
 
@@ -277,7 +290,8 @@ function ns:RestoreBackup(i)
     if not b then return false end
     self:Backup("before restore")
     local state = ns.DeepCopy(b.state)
-    state.rev = math.max(self:S().rev, state.rev or 0) + 1 -- obnovené dáta sú najnovšie
+    state.rev = math.max(self:S().rev, state.rev or 0) + 1
+    state.orev = math.max(self:S().orev or 0, state.orev or 0) + 1 -- obnovené dáta sú najnovšie
     self:ReplaceState(state)
     self:Fire("GSR_STATE_CHANGED")
     return true
@@ -690,7 +704,7 @@ SlashCmdList.GUILDSR = function(msg)
         ns.Comm:PrintVersions()
     elseif cmd == "debug" then
         local st = ns:S()
-        ns:Chat(string.format("guild=%s rev=%d officer=%s raids=%d", ns:GuildKey(), st.rev, tostring(ns:IsOfficer()), #st.raidOrder))
+        ns:Chat(string.format("guild=%s rev=%d officer=%s raids=%d", ns:GuildKey(), st.orev or 0, tostring(ns:IsOfficer()), #st.raidOrder))
     else
         ns:Chat("Commands: /gsr (window), /gsr roll [item], /gsr sync, /gsr export, /gsr announce, /gsr autotrade, /gsr autopass, /gsr altclick, /gsr minimap, /gsr notify, /gsr whisper, /gsr hidewhispers, /gsr requestsr, /gsr versions, /gsr comm, /gsr chat, /gsr log, /gsr theme, /gsr settings, /gsr debug")
     end

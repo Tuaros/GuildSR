@@ -77,10 +77,19 @@ end
 -- Kto spracúva loot správy z chatu (aby to nerobil každý officer naraz):
 -- zberač, inak raid leader (ak je officer), inak prvý officer v skupine.
 function LM:InCharge(raid)
-    if raid.manager then return raid.manager end
-    if raid.collector and ns:IsOfficer(raid.collector) then return raid.collector end
+    local members = self:GroupMembers()
+    -- správca / zberač iba ak je v skupine a online (inak by loot nespracoval nikto)
+    local function here(name)
+        if not name then return false end
+        for _, m in ipairs(members) do
+            if ns.SameName(m.name, name) then return UnitIsConnected(m.unit) end
+        end
+        return false
+    end
+    if raid.manager and here(raid.manager) then return raid.manager end
+    if raid.collector and ns:IsOfficer(raid.collector) and here(raid.collector) then return raid.collector end
     local first
-    for _, m in ipairs(self:GroupMembers()) do
+    for _, m in ipairs(members) do
         if ns:IsOfficer(m.name) then
             if UnitIsGroupLeader(m.unit) then return m.name end
             first = first or m.name
@@ -266,6 +275,12 @@ ns:On("LOOT_OPENED", function()
                     local recent = (ns.Now() - (d.t or 0)) < 4 * 3600
                     if recent and d.status == "awarded" and d.winner and (d.holder == nil or d.holder == me) then
                         if LM:TryMasterLoot(d.item, d.winner) then
+                            -- označiť ako odovzdané, aby sa rovnaký item nedal z ďalšieho loot okna znova
+                            if ns:CanManage(r) then
+                                ns:DoOp({ op = "dropset", id = r.id, key = d.key, holder = d.winner, status = "done", how = "master loot" })
+                            else
+                                d.status = "done"
+                            end
                             ns:Print(ns.ItemColored(d.item) .. " given to " .. d.winner .. " (master loot).", "important")
                         end
                     end
