@@ -1,6 +1,7 @@
 # GuildSR - automatic release
 #
-# Runs when a version tag (for example v0.2.5) is pushed:
+# Runs when a version tag (for example v0.2.5) is pushed, or when a release with
+# such a tag is published on GitHub (Releases -> Draft a new release):
 #   1. checks that the tag matches the version in GuildSR.toc and Core.lua
 #   2. builds GuildSR-vX.Y.Z.zip (folder GuildSR/ inside, ready for Interface\AddOns)
 #   3. creates a GitHub Release with the zip and the changelog
@@ -17,6 +18,12 @@ on:
   push:
     tags:
       - "v*"
+  release:
+    types: [published]
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -33,7 +40,19 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A release published on GitHub also creates the tag. Handle it only once (in the release event).
+      - name: Skip tag push that belongs to a GitHub release
+        id: skip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME exists - the release event does the upload."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check version
+        if: steps.skip.outputs.skip != '1'
         id: ver
         run: |
           TAG="${GITHUB_REF_NAME}"
@@ -48,12 +67,14 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build zip
+        if: steps.skip.outputs.skip != '1'
         run: |
           mkdir -p dist
           git archive --format=zip --prefix=GuildSR/ -o "dist/GuildSR-v${{ steps.ver.outputs.version }}.zip" "$GITHUB_REF_NAME"
           unzip -l "dist/GuildSR-v${{ steps.ver.outputs.version }}.zip"
 
       - name: Changelog
+        if: steps.skip.outputs.skip != '1'
         run: |
           V="${{ steps.ver.outputs.version }}"
           # section "## vX.Y.Z" from CHANGELOG.md, otherwise the commit messages since the previous tag
@@ -69,6 +90,7 @@ jobs:
           cat notes.md
 
       - name: Upload to CurseForge
+        if: steps.skip.outputs.skip != '1'
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
@@ -100,8 +122,14 @@ jobs:
           fi
 
       - name: GitHub release
+        if: steps.skip.outputs.skip != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/GuildSR-v${{ steps.ver.outputs.version }}.zip" \
-            --title "GuildSR $GITHUB_REF_NAME" --notes-file notes.md
+          ZIP="dist/GuildSR-v${{ steps.ver.outputs.version }}.zip"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "GuildSR $GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" "$ZIP" --title "GuildSR $GITHUB_REF_NAME" --notes-file notes.md
+          fi
