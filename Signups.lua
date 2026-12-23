@@ -332,15 +332,25 @@ function S:CreateCalendarEvent(raid)
     local steps = {
         function() if C.OpenCalendar then C.OpenCalendar() end end,
         function() C.CloseEvent() end,
-        function() C.CreatePlayerEvent() end,
+        function()
+            -- guild sign-up udalosť: vidí ju celá guilda a hlási sa sama, netreba nikoho pozývať
+            if C.CreateGuildSignUpEvent then C.CreateGuildSignUpEvent() S.calKind = "guild"
+            else C.CreatePlayerEvent() S.calKind = "player" end
+        end,
         function() C.EventSetTitle(CalTitle(raid)) end,
         function() C.EventSetDescription("Sign up in GuildSR (/gsr -> Signups) or here in the calendar. SR: whisper an officer !sr <item>.") end,
         function() C.EventSetType((Enum and Enum.CalendarEventType and Enum.CalendarEventType.Raid) or 0) end,
         function() C.EventSetDate(t.month, t.day, t.year) end,
         function() C.EventSetTime(t.hour, t.min) end,
         function()
-            local maxLevel = (GetMaxPlayerLevel and GetMaxPlayerLevel()) or 60
-            C.MassInviteGuild(1, maxLevel, 10)
+            -- osobná udalosť (keď guild sign-up nie je): pozvi prihlásených z addonu po mene
+            if S.calKind ~= "player" or not C.EventInvite then return end
+            local n = 0
+            for name, su in pairs(raid.signups or {}) do
+                if su.status ~= "absent" and not ns.SameName(name, ns.PlayerName()) and n < 90 then
+                    pcall(C.EventInvite, name) n = n + 1
+                end
+            end
         end,
         function() C.AddEvent() end,
     }
@@ -362,22 +372,31 @@ function S:CreateCalendarEvent(raid)
     end)
 end
 
+-- kód chyby (CALENDAR_ERROR_...) -> čitateľný text z hry
+local function CalErr(msg)
+    msg = tostring(msg)
+    local txt = _G[msg]
+    if type(txt) == "string" and txt ~= "" then return txt .. " (" .. msg .. ")" end
+    return msg
+end
+
 ns:On("CALENDAR_NEW_EVENT", function()
     if S.calCreate then
-        ns:Print("Calendar event created: " .. S.calCreate.title .. ". The whole guild is invited.", "important")
+        ns:Print("Calendar event created: " .. S.calCreate.title .. (S.calKind == "guild"
+            and ". It is a guild sign-up event - everyone in the guild can see it and sign up." or "."), "important")
         S.calCreate = nil
     end
 end)
 
 ns:On("CALENDAR_UPDATE_ERROR", function(msg)
     if S.calCreate or S.pendingCal then
-        ns:Print("Calendar error from the game: " .. tostring(msg), "important")
+        ns:Print("Calendar error from the game: " .. CalErr(msg), "important")
         S.calCreate = nil
     end
 end)
 
 ns:On("CALENDAR_UPDATE_ERROR_WITH_COUNT", function(msg)
-    if S.calCreate then ns:Print("Calendar error from the game: " .. tostring(msg), "important") S.calCreate = nil end
+    if S.calCreate then ns:Print("Calendar error from the game: " .. CalErr(msg), "important") S.calCreate = nil end
 end)
 
 ns:On("ADDON_ACTION_BLOCKED", function(addon, func)
