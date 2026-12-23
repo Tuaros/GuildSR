@@ -513,6 +513,7 @@ end
 -- Raidy - pomocné dotazy
 ---------------------------------------------------------------------------
 function ns:GetRaid(id)
+    if id == "pug" then return ns.Pug and ns.Pug:RemoteRaid() end
     return id and self:S().raids[id] or nil
 end
 

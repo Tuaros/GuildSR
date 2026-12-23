@@ -278,6 +278,46 @@ function W.SetBar(bar, value, color, value2, color2)
 end
 
 -- Ploché vstupné pole so zástupným textom
+-- Shift-klik na item vloží link do práve aktívneho políčka GuildSR (funguje so starým aj novým API)
+UI.linkTargets = {}
+function UI:RegisterLinkTarget(eb) table.insert(self.linkTargets, eb) end
+local function InsertIntoFocused(link)
+    if type(link) ~= "string" or not link:find("item:") then return false end
+    for _, eb in ipairs(UI.linkTargets) do
+        if eb:IsVisible() and eb:HasFocus() then
+            eb:SetText(link)
+            return true
+        end
+    end
+    return false
+end
+UI.InsertIntoFocused = InsertIntoFocused
+if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", InsertIntoFocused) end
+if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", InsertIntoFocused) end
+if HandleModifiedItemClick then
+    hooksecurefunc("HandleModifiedItemClick", function(link)
+        if IsShiftKeyDown() then InsertIntoFocused(link) end
+    end)
+end
+
+-- Item z políčka: link, ItemID, alebo meno itemu z loot tabuľky inštancie
+function UI:ItemFromText(text, inst)
+    local id = ns.ItemIDFromLink(text)
+    if id then return id end
+    local q = strtrim(text or ""):lower()
+    if q == "" or not inst then return nil end
+    local exact, partial = nil, {}
+    for _, e in ipairs(ns.Loot:GetItems(inst)) do
+        local nm = (ns.Loot:ItemName(e.id) or ""):lower()
+        if nm == q then exact = e.id break end
+        if nm:find(q, 1, true) then table.insert(partial, e.id) end
+    end
+    if exact then return exact end
+    if #partial == 1 then return partial[1] end
+    if #partial > 1 then ns:Print("More items match \"" .. text .. "\" - be more specific or shift-click the item.", "important") end
+    return nil
+end
+
 function W.EditBox(parent, w, placeholder)
     local e = CreateFrame("EditBox", nil, parent)
     e:SetSize(w or 60, 24)
@@ -741,6 +781,7 @@ end
 function UI:RaidForLoot()
     self:EnsureSelectedRaid()
     local sel = ns:GetRaid(self.selectedRaid)
+    if sel and sel.pug then sel = nil end
     local here = ns.Loot:CurrentInstance()
     if here and not (sel and sel.status ~= "closed" and sel.instance == here) then
         local open = ns:OpenRaids()
@@ -775,6 +816,9 @@ function UI:RaidsByDate(inst)
         if not inst or r.instance == inst then table.insert(out, r) end
     end
     table.sort(out, function(a, b) return ns.RaidDate(a) > ns.RaidDate(b) end)
+    -- PUG session (moja alebo vedúceho skupiny) - vždy navrchu
+    local pug = ns.Pug:RemoteRaid()
+    if pug and inst and pug.instance == inst then table.insert(out, 1, pug) end
     return out
 end
 

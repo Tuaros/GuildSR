@@ -52,6 +52,7 @@ function Pug:Start(inst, srCount)
         sr = {}, srFrom = {}, hr = {}, awards = {},
     }
     ns:Print("PUG session started: " .. ns.Loot:InstanceName(inst) .. ".", "important")
+    self:Broadcast()
     ns:Fire("GSR_STATE_CHANGED")
 end
 
@@ -63,6 +64,8 @@ function Pug:End(silent)
     table.insert(db.history, 1, s)
     while #db.history > MAX_HISTORY do table.remove(db.history) end
     db.active = nil
+    self:Broadcast(true)
+    if ns.UI.selectedRaid == "pug" then ns.UI.selectedRaid = nil end
     if ns.Roll.current and ns.Roll.current.pug then ns.Roll:Cancel(true) end
     if not silent then ns:Print("PUG session ended. It is kept in the PUG history.", "important") end
     ns:Fire("GSR_STATE_CHANGED")
@@ -72,6 +75,7 @@ function Pug:SetLocked(locked)
     local s = self:Active()
     if not s then return end
     s.status = locked and "locked" or "open"
+    self:Broadcast()
     ns:Fire("GSR_STATE_CHANGED")
 end
 
@@ -438,7 +442,19 @@ local function ImportGargul(text)
         local id = tonumber(e.id)
         if id then hr[id] = { name = Norm(e["for"]), note = e.note } end
     end
-    return sr, hr
+    local meta = type(data.metadata) == "table" and data.metadata or {}
+    return sr, hr, { instances = meta.instances, max = tonumber(meta.maxReservesPerPlayer) }
+end
+
+-- softres.it názov inštancie ("barrowdeeps") -> kľúč v GuildSR
+local function MatchInstance(name)
+    if type(name) ~= "string" then return nil end
+    local q = name:lower():gsub("[^%a]", "")
+    for _, key in ipairs(ns.Loot:Instances()) do
+        local nm = ns.Loot:InstanceName(key):lower():gsub("[^%a]", ""):gsub("^the", "")
+        if q == nm or q:find(nm, 1, true) or nm:find(q, 1, true) or q == key:lower() then return key end
+    end
+    return nil
 end
 
 local function SplitCSV(line)
@@ -455,22 +471,26 @@ end
 
 local function ImportCSV(text)
     local cols, sr = nil, {}
+    local idCol, nameCol
     for line in text:gmatch("[^\r\n]+") do
         local seg = SplitCSV(line)
         if not cols then
             cols = {}
-            for i, h in ipairs(seg) do cols[strtrim(h):lower()] = i end
-            if not (cols.itemid or cols.item) or not cols.name then return nil, "CSV needs ItemId and Name columns." end
+            for i, h in ipairs(seg) do cols[strtrim(h):lower():gsub("%s+", "")] = i end
+            -- softres.it CSV: "Item ID" + "Raider Name" (starší formát: ItemId + Name)
+            idCol = cols.itemid or cols.item
+            nameCol = cols.raidername or cols.name
+            if not idCol or not nameCol then return nil, "CSV needs 'Item ID' and 'Raider Name' columns." end
         else
-            local id = tonumber(seg[cols.itemid or cols.item])
-            local name = Norm(seg[cols.name])
+            local id = tonumber(seg[idCol])
+            local name = Norm(seg[nameCol])
             if id and name then
                 sr[name] = sr[name] or {}
                 table.insert(sr[name], id)
             end
         end
     end
-    return sr, {}
+    return sr, {}, {}
 end
 
 -- Vráti počet hráčov, počet HR alebo nil + chybu
@@ -479,19 +499,34 @@ function Pug:Import(text)
     if not s then return nil, "Start a PUG session first." end
     text = strtrim(text or "")
     if text == "" then return nil, "Paste the export from softres.it first." end
-    local sr, hr
+    local sr, hr, meta
     if text:find(",") and text:find("\n") then
-        sr, hr = ImportCSV(text)
+        sr, hr, meta = ImportCSV(text)
     else
-        local ok, a, b = pcall(ImportGargul, text)
+        local ok, a, b, c = pcall(ImportGargul, text)
         if not ok then return nil, "Import failed: " .. tostring(a) end
-        sr, hr = a, b
+        sr, hr, meta = a, b, c
     end
     if not sr then return nil, hr end
+    -- inštancia a počet SR zo softres (Gargul export ich obsahuje)
+    meta = meta or {}
+    local inst = type(meta.instances) == "table" and MatchInstance(meta.instances[1])
+    if inst and inst ~= s.instance then
+        s.instance = inst
+        ns:Print("PUG instance set to " .. ns.Loot:InstanceName(inst) .. " (from softres.it).", "important")
+    end
+    if meta.max and meta.max > s.srCount then s.srCount = math.min(5, meta.max) end
+    C_Timer.After(0.5, function() Pug:Broadcast() end)
     local players = 0
     for name, items in pairs(sr) do
         local key = self:FindName(name) or name
-        s.sr[key] = items
+        -- rovnaký item viackrát (softres "extra reserve") -> raz
+        local seen, clean = {}, {}
+        for _, id in ipairs(items) do
+            if not seen[id] then seen[id] = true table.insert(clean, id) end
+        end
+        if #clean > s.srCount then s.srCount = math.min(5, #clean) end
+        s.sr[key] = clean
         s.srFrom[key] = "softres"
         players = players + 1
     end
@@ -503,3 +538,154 @@ function Pug:Import(text)
     ns:Fire("GSR_STATE_CHANGED")
     return players, nhr
 end
+
+---------------------------------------------------------------------------
+-- Hráči s GuildSR v PUGu: SR cez záložku My SR
+--   vedúci -> skupina:  PUGINFO {inst, n, st, id}         (o session)
+--   hráč   -> skupina:  PUGREQ                            (je tu PUG?)
+--   hráč   -> vedúci:   PUGSR {items}                     (moje SR)
+--   vedúci -> hráč:     PUGACK {items, err}               (uložené SR / chyba)
+---------------------------------------------------------------------------
+Pug.remote = nil
+
+function Pug:Broadcast(ended)
+    local s = self:Active()
+    local ch = ns.Comm:GroupChannel()
+    if not ch then return end
+    if ended then
+        ns.Comm:Send("PUGINFO", { ended = true }, ch)
+    elseif s then
+        ns.Comm:Send("PUGINFO", { inst = s.instance, n = s.srCount, st = s.status, id = s.id }, ch)
+    end
+end
+
+-- Falošný "raid" pre stránku My SR (id = "pug")
+function Pug:RemoteRaid()
+    local me = ns.PlayerName()
+    local s = self:Active()
+    if s then
+        local key = self:FindName(me)
+        return { id = "pug", pug = true, instance = s.instance, srCount = s.srCount, status = s.status,
+            sr = { [me] = key and s.sr[key] or nil }, created = s.started, date = s.started, leader = me,
+            attendance = {}, awarded = {}, drops = {}, awards = {} }
+    end
+    local r = self.remote
+    if r then
+        return { id = "pug", pug = true, instance = r.inst, srCount = r.n or 1, status = r.st or "open",
+            sr = { [me] = r.mySR }, created = r.started, date = r.started, leader = r.leader,
+            attendance = {}, awarded = {}, drops = {}, awards = {} }
+    end
+    return nil
+end
+
+function Pug:AckText()
+    local r = self.remote
+    if self:Active() then return "|cff4ade80Saved.|r" end
+    if not r then return "" end
+    if r.err then return "|cfff87171" .. r.err .. "|r" end
+    if r.waiting then return "|cfffacc15Sent - waiting for " .. r.leader .. "...|r" end
+    if r.mySR then return "|cff4ade80Confirmed by " .. r.leader .. "|r" end
+    return ""
+end
+
+-- Overenie a uloženie SR od hráča (rovnaké pravidlá ako šepot)
+local function ApplyPlayerSR(s, name, items)
+    if s.status == "locked" then return nil, "SRs are locked." end
+    if type(items) ~= "table" then return nil, "bad list" end
+    local seen, clean = {}, {}
+    for _, id in ipairs(items) do
+        id = tonumber(id)
+        if id and not seen[id] then
+            if s.hr[id] then return nil, ItemText(id) .. " is hard reserved." end
+            seen[id] = true
+            table.insert(clean, id)
+        end
+    end
+    if #clean > s.srCount then return nil, "maximum " .. s.srCount .. " SR." end
+    Pug:SetSR(name, clean, "addon")
+    return clean
+end
+
+function Pug:SubmitMySR(items)
+    local s = self:Active()
+    local me = ns.PlayerName()
+    if s then
+        local ok, err = ApplyPlayerSR(s, me, items)
+        if ok then ns:Print("PUG SR saved (" .. #ok .. ").", "important") else ns:Print(err, "important") end
+        return
+    end
+    local r = self.remote
+    if not r then ns:Print("No PUG session in your group.", "important") return end
+    r.waiting, r.err = true, nil
+    ns.Comm:Send("PUGSR", { items = items }, "WHISPER", r.leader)
+    ns:Print("SR sent to " .. r.leader .. " (PUG).", "important")
+    ns:Fire("GSR_STATE_CHANGED")
+end
+
+ns.Comm:Register("PUGINFO", function(d, sender)
+    if type(d) ~= "table" then return end
+    if Pug:Active() then return end
+    if not ns.Roll.IsGroupLead(sender) then return end
+    if d.ended then
+        if Pug.remote and ns.SameName(Pug.remote.leader, sender) then
+            Pug.remote = nil
+            if ns.UI.selectedRaid == "pug" then ns.UI.selectedRaid = nil end
+        end
+    else
+        local r = Pug.remote
+        if not r or r.id ~= d.id then
+            r = { started = ns.Now() }
+            Pug.remote = r
+            ns:Print(sender .. " runs a PUG with GuildSR: " .. ns.Loot:InstanceName(d.inst) .. ". Pick your SR in the My SR tab (or whisper !sr [item]).", "important")
+        end
+        r.inst, r.n, r.st, r.id, r.leader = d.inst, tonumber(d.n) or 1, d.st, d.id, sender
+        if type(d.mySR) == "table" then r.mySR = d.mySR end
+    end
+    ns:Fire("GSR_STATE_CHANGED")
+end)
+
+ns.Comm:Register("PUGREQ", function(_, sender)
+    local s = Pug:Active()
+    if not s then return end
+    local key = Pug:FindName(sender)
+    ns.Comm:Send("PUGINFO", { inst = s.instance, n = s.srCount, st = s.status, id = s.id, mySR = key and s.sr[key] or nil }, "WHISPER", sender)
+end)
+
+ns.Comm:Register("PUGSR", function(d, sender)
+    local s = Pug:Active()
+    if not s or type(d) ~= "table" then return end
+    local ok, err = ApplyPlayerSR(s, sender, d.items)
+    if ok then ns:Print(sender .. " (PUG) SR via addon: " .. SRLine(s, Pug:FindName(sender) or sender)) end
+    ns.Comm:Send("PUGACK", { items = ok, err = err }, "WHISPER", sender)
+end)
+
+ns.Comm:Register("PUGACK", function(d, sender)
+    local r = Pug.remote
+    if not r or type(d) ~= "table" or not ns.SameName(r.leader, sender) then return end
+    r.waiting = nil
+    if d.err then
+        r.err = d.err
+        ns:Print("PUG SR rejected by " .. sender .. ": " .. d.err, "important")
+    else
+        r.err = nil
+        r.mySR = d.items or {}
+        ns:Print("PUG SR confirmed by " .. sender .. ".", "important")
+    end
+    ns:Fire("GSR_STATE_CHANGED")
+end)
+
+-- Pri zmene skupiny: vedúci pošle info (noví hráči), ostatní sa spýtajú, či tu beží PUG
+local rosterTimer
+ns:On("GROUP_ROSTER_UPDATE", function()
+    if rosterTimer then return end
+    rosterTimer = C_Timer.NewTimer(4, function()
+        rosterTimer = nil
+        if not IsInGroup() then Pug.remote = nil return end
+        if Pug:Active() then
+            Pug:Broadcast()
+        elseif not Pug.remote then
+            local ch = ns.Comm:GroupChannel()
+            if ch then ns.Comm:Send("PUGREQ", {}, ch) end
+        end
+    end)
+end)

@@ -57,6 +57,7 @@ end
 ---------------------------------------------------------------------------
 function UI:SRTarget()
     local me = ns.PlayerName()
+    if self.selectedRaid == "pug" then return me end
     if not self.srTarget or not ns:IsOfficer() then return me end
     return self.srTarget
 end
@@ -119,6 +120,7 @@ function UI:TargetMenu(anchor)
 end
 
 function UI:AckText(raid)
+    if raid.pug then return ns.Pug:AckText() end
     local ack = ns:CharDB().ackSR
     local by = ack and ack[raid.id]
     if by then return H.green .. "Confirmed by " .. by .. "|r" end
@@ -134,6 +136,12 @@ function UI:SubmitSR()
     local items = {}
     for _, id in ipairs(self:GetSel(raid)) do
         if ns.Loot:IsInInstance(raid.instance, id) then table.insert(items, id) end
+    end
+    if raid.pug then
+        ns.Pug:SubmitMySR(items)
+        self.sel[self:SelKey(raid)] = nil
+        self:Refresh()
+        return
     end
     if ns:DoOp({ op = "sr", id = raid.id, name = target, items = items }) then
         if target == ns.PlayerName() then
@@ -388,7 +396,11 @@ function UI:RefreshTree()
             r.text:SetFontObject("GameFontHighlightSmall")
             r.text:SetPoint("LEFT", r, "LEFT", 32, 0)
             r.text:SetPoint("RIGHT", r, "RIGHT", -70, 0)
-            r.text:SetText((sel and H.white or H.text) .. date("%a %d.%m. %H:%M", ns.RaidDate(rd)) .. "|r")
+            if rd.pug then
+                r.text:SetText((sel and H.white or H.text) .. "PUG - " .. tostring(rd.leader) .. "|r")
+            else
+                r.text:SetText((sel and H.white or H.text) .. date("%a %d.%m. %H:%M", ns.RaidDate(rd)) .. "|r")
+            end
             if rd.status == "open" then W.SetPill(r.pill, "SR open", "green")
             elseif rd.status == "locked" then W.SetPill(r.pill, "locked", "yellow")
             else W.SetPill(r.pill, "closed", "muted") end
@@ -507,13 +519,14 @@ function UI:RefreshSR()
     local section = (d and (d.size or 0) >= 10) and "Raids" or "Dungeons"
     self.srCrumb:SetText(string.format("%s  >  %s  >  %s%s|r", section, ns.Loot:InstanceName(inst), H.text, self.srBoss or "All bosses"))
     self.srTitle:SetText(self.srBoss or ns.Loot:InstanceName(inst))
-    self.srFor:SetShown(officer and raid ~= nil)
+    self.srFor:SetShown(officer and raid ~= nil and not raid.pug)
+    if raid and raid.pug then target = me forOther = false end
     self.srFor:SetText("SR for: " .. target)
     W.SetActive(self.srFor, forOther)
     for key, b in pairs(self.srCats) do W.SetActive(b, key == self.srFilterCat) end
 
     local closed = raid and raid.status == "closed"
-    local locked = (not raid) or closed or (raid.status ~= "open" and not officer)
+    local locked = (not raid) or closed or (raid.status ~= "open" and (not officer or raid.pug))
     local sel = raid and self:GetSel(raid) or {}
     local selSet = {}
     for _, id in ipairs(sel) do selSet[id] = true end
@@ -590,7 +603,7 @@ function UI:RefreshSR()
         local n = 0
         if raid then for _ in pairs(ns.Points.Holders(st, raid, id)) do n = n + 1 end end
         if n > 0 then W.SetPill(r.cnt, n .. " SR", "muted") r.cnt:Show() else r.cnt:Hide() end
-        local b = ns.Points.Get(st, target, inst, id)
+        local b = (raid and raid.pug) and 0 or ns.Points.Get(st, target, inst, id)
         if b > 0 then W.SetPill(r.bonus, "+" .. b, "green") r.bonus:Show() else r.bonus:Hide() end
         r.bonus:ClearAllPoints()
         if raid then
@@ -755,7 +768,7 @@ function UI:RefreshDetail()
     d.src:SetText((ns.Loot:BossOf(inst, id) or "?") .. "  ·  " .. ns.Loot:InstanceName(inst))
 
     -- progres
-    local b = ns.Points.Get(st, target, inst, id)
+    local b = (raid and raid.pug) and 0 or ns.Points.Get(st, target, inst, id)
     local per = cfg.bonusPerRaid or 100
     d.big:SetText("+" .. b)
     d.bigSub:SetText("roll bonus")

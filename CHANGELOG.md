@@ -4,10 +4,13 @@
 - New PUG mode (PUG tab) for groups from the world. Local only: nothing is sent to your guild and guild points do not change.
   - Start a session: instance, SR per player (1-3), roll time.
   - SRs by whisper (!sr [item]) from anyone, by import from softres.it (Gargul Export or CSV), or added by you.
+  - Players with GuildSR in the group see the PUG in their My SR tab and reserve with + Reserve / Submit SR.
+  - softres.it import also sets the instance and SR count. Supports the current softres.it CSV (Item ID, Raider Name).
   - Hard reserves: items that go to a player without a roll (from softres.it or added by you).
   - Post rules to /rw, remind players without SR by whisper, lock SR.
   - Rolls are announced in /rw with a 5-4-3-2-1 countdown. Players with GuildSR get the roll window (marked PUG).
   - Awards use master loot or auto-trade like in guild raids. The last 10 PUG sessions are kept with who won what.
+- Item fields accept shift-click (old and new chat API) or the item's name.
 - Includes LibDeflate (zlib license) and LibStub (public domain) for the softres.it import.
 
 ## v0.3.4

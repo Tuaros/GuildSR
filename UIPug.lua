@@ -5,7 +5,7 @@ local W = UI.W
 local C = W.C
 local H = W.HEX
 
-local FROM_TEXT = { whisper = "whisper", softres = "softres", leader = "added by you" }
+local FROM_TEXT = { whisper = "whisper", softres = "softres", leader = "added by you", addon = "addon" }
 
 local function Section(parent, title)
     local box = W.Panel(parent)
@@ -141,14 +141,15 @@ function UI:BuildPugPage(p)
     local r1 = Section(act, "ADD SR OR HARD RESERVE")
     r1:SetPoint("TOPLEFT", act, "TOPRIGHT", -384, -196)
     r1:SetSize(364, 118)
-    self.ugItem = W.EditBox(r1, 180, "ItemID or shift-click item")
+    self.ugItem = W.EditBox(r1, 180, "Item: shift-click or name")
     self.ugItem:SetPoint("TOPLEFT", r1, "TOPLEFT", 16, -38)
     self.ugWho = W.EditBox(r1, 140, "Player")
     self.ugWho:SetPoint("LEFT", self.ugItem, "RIGHT", 8, 0)
     local addSR = W.Btn(r1, "Add SR", 100, function()
-        local id = ns.ItemIDFromLink(UI.ugItem:GetText())
+        local id = UI:ItemFromText(UI.ugItem:GetText(), ns.Pug:Active().instance)
         local who = strtrim(UI.ugWho:GetText() or "")
-        if not id or who == "" then ns:Print("Enter an item and a player.", "important") return end
+        if not id then ns:Print("Enter an item: shift-click it, its ItemID or its name.", "important") return end
+        if who == "" then ns:Print("Enter the player's name.", "important") return end
         local s = ns.Pug:Active()
         local key = ns.Pug:FindName(who) or ns.Pug.Norm(who)
         local cur = ns.DeepCopy(s.sr[key] or {})
@@ -160,8 +161,8 @@ function UI:BuildPugPage(p)
     end, nil, 26)
     addSR:SetPoint("TOPLEFT", self.ugItem, "BOTTOMLEFT", 0, -10)
     local addHR = W.Btn(r1, "Add hard reserve", 140, function()
-        local id = ns.ItemIDFromLink(UI.ugItem:GetText())
-        if not id then ns:Print("Enter an item (ItemID or shift-click).", "important") return end
+        local id = UI:ItemFromText(UI.ugItem:GetText(), ns.Pug:Active().instance)
+        if not id then ns:Print("Enter an item: shift-click it, its ItemID or its name.", "important") return end
         local who = strtrim(UI.ugWho:GetText() or "")
         ns.Pug:AddHR(id, who ~= "" and who or nil)
         UI.ugItem:SetText("")
@@ -185,13 +186,7 @@ function UI:BuildPugPage(p)
     self.ugAw.sf:SetPoint("TOPLEFT", r3, "TOPLEFT", 6, -34)
     self.ugAw.sf:SetPoint("BOTTOMRIGHT", r3, "BOTTOMRIGHT", -6, 6)
 
-    if ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", function(link)
-            if UI.pugItemEdit and UI.pugItemEdit:HasFocus() and type(link) == "string" then
-                UI.pugItemEdit:SetText(link)
-            end
-        end)
-    end
+    UI:RegisterLinkTarget(self.ugItem)
 end
 
 function UI:RefreshPug()

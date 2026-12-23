@@ -122,7 +122,7 @@ function UI:BuildOfficerPage(p)
     self.oBoss = W.EditBox(s4, 120, "Boss (optional)")
     self.oBoss:SetPoint("LEFT", self.oItem, "RIGHT", 8, 0)
     self.oAddItem = W.Btn(s4, "Add", 70, function()
-        local id = ns.ItemIDFromLink(UI.oItem:GetText())
+        local id = UI:ItemFromText(UI.oItem:GetText(), UI.newInst)
         if not id then ns:Print("Enter an ItemID or paste an item link.", "important") return end
         if ns:DoOp({ op = "additem", inst = UI.newInst, item = id, boss = strtrim(UI.oBoss:GetText() or "") }) then
             ns:Print("Added: " .. ns.ItemColored(id) .. " -> " .. ns.Loot:InstanceName(UI.newInst))
@@ -132,9 +132,9 @@ function UI:BuildOfficerPage(p)
     self.oAddItem:SetWidth(56)
     self.oAddItem:SetPoint("LEFT", self.oBoss, "RIGHT", 8, 0)
     self.oDelItem = W.Btn(s4, "Remove", 70, function()
-        local id = ns.ItemIDFromLink(UI.oItem:GetText())
-        if not id then ns:Print("Enter an ItemID or paste an item link.", "important") return end
         local inst = UI.newInst
+        local id = UI:ItemFromText(UI.oItem:GetText(), inst)
+        if not id then ns:Print("Enter an ItemID or paste an item link.", "important") return end
         if not ns.Loot:IsInInstance(inst, id) then
             ns:Print(ns.ItemColored(id) .. " is not in the " .. ns.Loot:InstanceName(inst) .. " loot table.", "important")
             return
@@ -170,13 +170,7 @@ function UI:BuildOfficerPage(p)
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
-    if ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink", function(link)
-            if UI.itemEdit and UI.itemEdit:HasFocus() and type(link) == "string" then
-                UI.itemEdit:SetText(link)
-            end
-        end)
-    end
+    UI:RegisterLinkTarget(self.oItem)
 end
 
 function UI:UpdateRaidPreview()
