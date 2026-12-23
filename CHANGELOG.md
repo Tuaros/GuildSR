@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.4
+Fixes from a third code review. Everyone should update.
+- Sync: data that split (for example two officers changing things while not online at the same time) is now detected by a fingerprint of the content and merged - both sides' changes are kept.
+- Sync: every client keeps a history of the last 200 changes, so changes the other side did not have are applied again after a sync.
+- Sync: a data sync by whisper is only accepted after the officer announced it in the guild channel; overwriting the guild's data (force) only works through the guild channel.
+- Sync: times stored in the data (awards, raid closing, drops) come from the change itself, so they are the same for everyone.
+- Closing a raid no longer changes points of players who were excused (for example a parallel group in the same instance).
+- Signups: calendar and whisper signups no longer trigger a signup sync on every login; signup order is the same for everyone.
+- Whisper !sr and !signup: players from other realms are ignored outside PUG mode; !signup only works for guild members; whisper SR and signups are retried and protected against duplicates like other changes.
+- Messages that cannot be sent (for example during a long boss fight) are retried for up to about 15 minutes; roll messages are retried too.
+- Loot: the collector can mark traded items as handed over even if they are not an officer; two copies of the same item for the same player are no longer rejected; group loot recognises the winner even with a different name spelling.
+- The window redraws once for many changes at once (faster during syncs).
+
 ## v0.5.3
 Fixes from a second code review. Everyone should update.
 - SR: an SR made while no officer was online is now re-sent until an officer confirms it.

@@ -7,6 +7,14 @@ local ADDON, ns = ...
 
 local Roll = {}
 ns.Roll = Roll
+
+-- roll správy: pri neúspešnom odoslaní skúsiť znova (najviac 5x po 2 s)
+function Roll.SendRetry(kind, data, ch, tries)
+    tries = tries or 0
+    ns.Comm:Send(kind, data, ch, nil, nil, function()
+        if tries < 5 then C_Timer.After(2, function() Roll.SendRetry(kind, data, ch, tries + 1) end) end
+    end)
+end
 Roll.current = nil
 
 ---------------------------------------------------------------------------
@@ -133,7 +141,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
 
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames, pug = pug and true or nil, multi = pug and self.current.multi or nil }, ch)
+        Roll.SendRetry("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames, pug = pug and true or nil, multi = pug and self.current.multi or nil }, ch)
     end
 
     self.timer = C_Timer.NewTimer(rollTime, function() Roll:Finish() end)
@@ -158,7 +166,7 @@ function Roll:Cancel(silent)
     if self.current and not silent then Announce("[GuildSR] Roll cancelled.") end
     if self.current and self.current.test and not silent then
         local ch = ns.Comm:GroupChannel()
-        if ch then ns.Comm:Send("ROLLEND", { item = self.current.item, test = true, cancelled = true }, ch) end
+        if ch then Roll.SendRetry("ROLLEND", { item = self.current.item, test = true, cancelled = true }, ch) end
     end
     self.current = nil
     ns:Fire("GSR_ROLL_UPDATE")
@@ -219,7 +227,7 @@ function Roll:Finish()
     end
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLLEND", { item = c.item, winner = c.winner and c.winner.name, tied = c.tied, test = c.test or nil, pug = c.pug or nil }, ch)
+        Roll.SendRetry("ROLLEND", { item = c.item, winner = c.winner and c.winner.name, tied = c.tied, test = c.test or nil, pug = c.pug or nil }, ch)
     end
     ns:Fire("GSR_ROLL_UPDATE")
 end

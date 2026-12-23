@@ -374,7 +374,16 @@ end
 ---------------------------------------------------------------------------
 -- Udalosti
 ---------------------------------------------------------------------------
-ns:On("GSR_STATE_CHANGED", function() UI:Refresh() end)
+-- veľa zmien naraz (synchronizácia) -> jedno prekreslenie
+local statePending = false
+ns:On("GSR_STATE_CHANGED", function()
+    if statePending then return end
+    statePending = true
+    C_Timer.After(0.05, function()
+        statePending = false
+        UI:Refresh()
+    end)
+end)
 ns:On("GSR_ROSTER", function() UI:Refresh() end)
 local logRefresh = false
 ns:On("GSR_LOG", function()

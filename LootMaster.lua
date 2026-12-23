@@ -278,8 +278,6 @@ ns:On("LOOT_OPENED", function()
                             -- označiť ako odovzdané, aby sa rovnaký item nedal z ďalšieho loot okna znova
                             if ns:CanManage(r) then
                                 ns:DoOp({ op = "dropset", id = r.id, key = d.key, holder = d.winner, status = "done", how = "master loot" })
-                            else
-                                d.status = "done"
                             end
                             ns:Print(ns.ItemColored(d.item) .. " given to " .. d.winner .. " (master loot).", "important")
                         end
@@ -391,8 +389,8 @@ ns:On("UI_INFO_MESSAGE", function(_, msg)
                 ns:Print(ns.ItemColored(id) .. " handed over to " .. target .. ".", "important")
                 ns:Fire("GSR_STATE_CHANGED")
                 break
-            elseif p.drop.item == id and ns:IsOfficer() then
-                ns:DoOp({ op = "dropset", id = p.raid.id, key = p.drop.key, holder = target, status = "done" })
+            elseif p.drop.item == id then
+                ns:DoOp({ op = "handed", id = p.raid.id, key = p.drop.key })
                 ns:Print(ns.ItemColored(id) .. " handed over to " .. target .. ".", "important")
                 break
             end

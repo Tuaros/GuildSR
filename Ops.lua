@@ -43,6 +43,9 @@ local MAX_RAIDS = 40
 
 local SEEN_MAX = 400
 
+-- čas aktuálne aplikovanej zmeny (rovnaký u všetkých), inak teraz
+function ns.OpNow() return ns.opTime or ns.Now() end
+
 function ns:ApplyOp(op, sender)
     if type(op) ~= "table" or type(op.op) ~= "string" then return false, "bad message" end
     if op.uid ~= nil and type(op.uid) ~= "string" then return false, "bad message" end
@@ -63,11 +66,26 @@ function ns:ApplyOp(op, sender)
             return false, "only the raid manager (" .. r.manager .. ") can change this raid"
         end
     end
+    -- čas vzniku zmeny (z jej id) - aby časy v dátach boli u všetkých rovnaké
+    local ut = op.uid and tonumber(op.uid:match(":(%d+):%d+$"))
+    ns.opTime = (ut and ut <= ns.Now() + 300) and ut or nil
     local ok, err = handler(st, op, sender)
+    ns.opTime = nil
     if ok then
         st.rev = st.rev + 1
         -- verzia dát pre synchronizáciu rastie iba pri zmenách od officerov
         if self:IsOfficer(sender) then st.orev = (st.orev or 0) + 1 end
+        -- čas poslednej zmeny od officera (z času vzniku zmeny, rovnaký u všetkých)
+        if self:IsOfficer(sender) and op.uid then
+            local t = tonumber(op.uid:match(":(%d+):%d+$"))
+            if t and t > (st.lastOpT or 0) and t <= ns.Now() + 300 then st.lastOpT = t end
+        end
+        -- história zmien (uložená): pri zlúčení dát sa moje zmeny, ktoré druhý nemá, aplikujú znova
+        if op.uid and op.op ~= "closesync" then
+            st.opLog = type(st.opLog) == "table" and st.opLog or {}
+            table.insert(st.opLog, { op = ns.DeepCopy(op), s = sender })
+            while #st.opLog > 200 do table.remove(st.opLog, 1) end
+        end
         if op.uid then
             st.seenOps[op.uid] = true
             st.seenOrder = type(st.seenOrder) == "table" and st.seenOrder or {}
@@ -91,12 +109,12 @@ function ns:DoOp(op)
     end
     local ok, err = self:ApplyOp(op, ns.PlayerName())
     if ok then
-        -- ak sa správu nepodarí odoslať (napr. počas boja), skúsiť neskôr znova (najviac 3x)
+        -- ak sa správu nepodarí odoslať (napr. počas dlhého boja), skúšať ďalej až ~15 minút
         local tries = 0
         local function send()
             ns.Comm:Send("OP", op, nil, nil, nil, function()
                 tries = tries + 1
-                if tries <= 3 then C_Timer.After(30, send) end
+                if tries <= 30 then C_Timer.After(30, send) end
             end)
         end
         send()
@@ -115,8 +133,8 @@ function Ops.create(st, op, sender)
     if count < 1 or count > 10 then return false, "SR per player must be 1-10" end
     st.raids[op.id] = {
         id = op.id, instance = op.inst, srCount = count,
-        status = "open", created = op.created or ns.Now(), createdBy = sender,
-        date = tonumber(op.date) or op.created or ns.Now(),
+        status = "open", created = tonumber(op.created) or ns.OpNow(), createdBy = sender,
+        date = tonumber(op.date) or tonumber(op.created) or ns.OpNow(),
         sr = {}, attendance = {}, awards = {}, awarded = {},
     }
     table.insert(st.raidOrder, op.id)
@@ -224,12 +242,13 @@ function Ops.award(st, op, sender)
     local d0 = op.key and ns.FindDrop(r, op.key)
     if d0 and d0.winner == name and d0.status ~= "pending" then return false, "already awarded to " .. name end
     local last = r.awards[#r.awards]
-    if last and last.name == name and last.item == item and (ns.Now() - (last.t or 0)) < 120 then
+    if last and last.name == name and last.item == item and (ns.Now() - (last.t or 0)) < 120
+        and (not op.key or not last.key or op.key == last.key) then
         return false, "already awarded to " .. name
     end
     local entry = {
         name = name, item = item, roll = tonumber(op.roll), bonus = tonumber(op.bonus),
-        sr = op.sr and true or false, os = op.os and true or nil, t = ns.Now(), by = sender,
+        sr = op.sr and true or false, os = op.os and true or nil, t = ns.OpNow(), by = sender,
         key = type(op.key) == "string" and op.key or nil,
     }
     table.insert(r.awards, entry)
@@ -243,7 +262,7 @@ function Ops.award(st, op, sender)
     end
     if d then
         d.winner = name
-        d.status = (d.holder == name) and "done" or "awarded"
+        d.status = (d.holder and ns.SameName(d.holder, name)) and "done" or "awarded"
     end
     return true
 end
@@ -297,7 +316,7 @@ function Ops.drop(st, op)
     if ns.FindDrop(r, op.key) then return false, "drop already listed" end
     table.insert(r.drops, {
         key = op.key, item = item, boss = type(op.boss) == "string" and op.boss or "",
-        t = tonumber(op.t) or ns.Now(), status = "pending", holder = ns.Short(op.holder),
+        t = tonumber(op.t) or ns.OpNow(), status = "pending", holder = ns.Short(op.holder),
     })
     while #r.drops > 200 do table.remove(r.drops, 1) end
     return true
@@ -314,7 +333,21 @@ function Ops.dropset(st, op)
         if not VALID_DROP[op.status] then return false, "bad drop status" end
         d.status = op.status
     end
-    if d.status == "awarded" and d.winner and d.holder == d.winner then d.status = "done" end
+    if d.status == "awarded" and d.winner and d.holder and ns.SameName(d.holder, d.winner) then d.status = "done" end
+    return true
+end
+
+-- Odovzdanie itemu výhercovi (trade) - smie aj zberač (collector), ktorý nie je officer
+function Ops.handed(st, op, sender)
+    local r = st.raids[op.id]
+    local d = r and type(op.key) == "string" and ns.FindDrop(r, op.key)
+    if not d then return false, "drop not found" end
+    if not (ns:CanManage(r, sender) or (r.collector and ns.SameName(r.collector, sender))) then
+        return false, "only the collector or an officer can do this"
+    end
+    if d.status ~= "awarded" or not d.winner then return false, "item is not awarded" end
+    d.holder = d.winner
+    d.status = "done"
     return true
 end
 

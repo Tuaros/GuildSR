@@ -110,10 +110,7 @@ local function ApplySR(raid, name, items)
     -- whisper sa aplikuje s officerom ako odosielateľom -> zámok musíme overiť tu
     if raid.status == "locked" and not ns:IsOfficer(name) then return false, "SRs are locked" end
     if raid.status == "closed" then return false, "raid is closed" end
-    local op = { op = "sr", id = raid.id, name = name, items = items }
-    local ok, err = ns:ApplyOp(op, ns.PlayerName())
-    if ok then ns.Comm:Send("OP", op) end
-    return ok, err
+    return ns:DoOp({ op = "sr", id = raid.id, name = name, items = items })
 end
 
 local function SRLine(raid, name)
@@ -290,6 +287,8 @@ ns:On("CHAT_MSG_WHISPER", function(msg, sender)
     if not msg:find("^%s*![sS][rR]") then return end
     local name = ns.Short(sender)
     if not name or name == ns.PlayerName() then return end
+    -- iný realm: v guild režime nie (meno by sa mohlo zhodovať s naším členom), v PUG-u áno
+    if ns.IsForeign(sender) and not ns.Pug:Active() then return end
     rawFor[name] = sender
     W:Handle(msg, name)
 end)

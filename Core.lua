@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.5.3"
+ns.VERSION = "0.5.4"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -253,6 +253,53 @@ function ns:S()
     end
     self._st, self._stKey = st, key
     return st
+end
+
+-- Odtlačok obsahu dát (bez signupov, logu a pomocných polí). Rovnaký počet zmien, ale iný
+-- odtlačok = dáta sa rozišli (napr. dvaja officeri menili dáta, keď neboli online naraz).
+local HASH_SKIP = { signups = true, suDel = true, log = true, seenOps = true, seenOrder = true, opLog = true,
+    rev = true, orev = true, updatedAt = true, updatedBy = true, lastOpT = true }
+-- prázdne tabuľky sa berú ako neexistujúce (u niekoho {} a u iného nil = rovnaké dáta)
+local function canon(v)
+    if type(v) ~= "table" then return tostring(v) end
+    local keys = {}
+    for k in pairs(v) do if not HASH_SKIP[k] then keys[#keys + 1] = k end end
+    table.sort(keys, function(a, b)
+        local ta, tb = type(a), type(b)
+        if ta ~= tb then return ta < tb end
+        if ta == "boolean" then return (a and 1 or 0) < (b and 1 or 0) end
+        return a < b
+    end)
+    local parts = {}
+    for _, k in ipairs(keys) do
+        local c = canon(v[k])
+        if c ~= "" then parts[#parts + 1] = tostring(k) .. "=" .. c end
+    end
+    if #parts == 0 then return "" end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+function ns:StateHash(st)
+    st = st or self:S()
+    local s = canon({ st.raids, st.players, st.config, st.customItems, st.hiddenItems or {}, st.raidOrder })
+    local h
+    local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
+    if LD and LD.Adler32 then
+        h = LD:Adler32(s)
+    else
+        h = 0
+        for i = 1, #s do h = (h * 31 + s:byte(i)) % 4294967296 end
+    end
+    return h
+end
+
+-- Hráč z iného realmu? (meno "Meno-Realm" s iným realmom ako môj)
+function ns.IsForeign(rawName)
+    if type(rawName) ~= "string" then return false end
+    local function norm(x) return x and (x:gsub("[%s%-']", "")):lower() or nil end
+    local realm = norm(rawName:match("%-(.+)$"))
+    local mine = norm(GetNormalizedRealmName and GetNormalizedRealmName())
+    return realm ~= nil and mine ~= nil and mine ~= "" and realm ~= mine
 end
 
 function ns:ReplaceState(newState)

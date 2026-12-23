@@ -152,7 +152,7 @@ function P.CloseRaid(st, raid)
     end
 
     raid.status = "closed"
-    raid.closedAt = ns.Now()
+    raid.closedAt = ns.OpNow()
     raid.result = summary
 end
 
@@ -215,13 +215,23 @@ end
 function P.ImportClose(st, data)
     local raid = data.raid
     local inst = raid.instance
-    for n, p in pairs(st.players) do
-        if p.bonus then p.bonus[inst] = nil end
-        if p.miss then p.miss[inst] = nil end
+    -- iba hráči, ktorých sa zatvorenie týkalo (nie ospravedlnení, napr. z paralelnej skupiny -
+    -- ich body sa mohli medzitým zmeniť inde)
+    local affected = {}
+    for n, res in pairs(type(raid.result) == "table" and raid.result or {}) do
+        local name = type(n) == "string" and ns.Short(n)
+        if name and res ~= "excused" then affected[name] = true end
+    end
+    for n in pairs(affected) do
+        local p = st.players[n]
+        if p then
+            if p.bonus then p.bonus[inst] = nil end
+            if p.miss then p.miss[inst] = nil end
+        end
     end
     for n, b in pairs(data.bonus or {}) do
         local name = ns.Short(n)
-        if name and type(b) == "table" then
+        if name and affected[name] and type(b) == "table" then
             local p = P.PlayerRec(st, name)
             p.bonus[inst] = {}
             for id, v in pairs(b) do
@@ -232,6 +242,6 @@ function P.ImportClose(st, data)
     end
     for n, m in pairs(data.miss or {}) do
         local name = ns.Short(n)
-        if name and tonumber(m) then P.PlayerRec(st, name).miss[inst] = math.floor(tonumber(m)) end
+        if name and affected[name] and tonumber(m) then P.PlayerRec(st, name).miss[inst] = math.floor(tonumber(m)) end
     end
 end

@@ -175,10 +175,12 @@ function ns.Ops.signup(st, op, sender)
     local cur = r.signups[name]
     -- čas prihlásenia (poradie): nie skôr ako vznikol raid, nie v budúcnosti
     local now = ns.Now()
-    local t = tonumber(op.t) or now
-    t = math.min(now + 300, math.max(t, tonumber(r.created) or 0))
-    -- hráč si nesmie dať skoršie poradie: najviac 3 h dozadu (opätovné poslanie po výpadku officera)
-    if not ns:IsOfficer(sender) then t = math.max(t, now - 3 * 3600) end
+    -- u = čas zmeny u odosielateľa (rovnaký pre všetkých príjemcov)
+    local u = math.min(now + 300, tonumber(op.u) or tonumber(op.t) or ns.OpNow())
+    local t = tonumber(op.t) or u
+    t = math.min(u, math.max(t, tonumber(r.created) or 0))
+    -- hráč si nesmie dať skoršie poradie: najviac 3 h pred svojou zmenou
+    if not ns:IsOfficer(sender) then t = math.max(t, u - 3 * 3600) end
     -- poradie sa nemení pri zmene roly / speku; nové poradie iba keď sa hráč znova prihlási po "Can't come"
     if cur and cur.t and cur.status ~= "absent" and op.status ~= "absent" then t = cur.t end
     r.signups[name] = {
@@ -187,7 +189,7 @@ function ns.Ops.signup(st, op, sender)
         spec = type(op.spec) == "string" and op.spec:sub(1, 30) or (cur and cur.spec),
         class = type(op.class) == "string" and op.class:sub(1, 20) or (cur and cur.class),
         note = type(op.note) == "string" and op.note:sub(1, 80) or nil,
-        t = t, by = sender, u = math.min(now + 300, tonumber(op.u) or now),
+        t = t, by = sender, u = u,
     }
     r.suDel[name] = nil
     -- officer mi zmenil signup -> moju starú verziu už neposielať znova
@@ -343,12 +345,11 @@ function S:HandleWhisper(msg, sender)
     if not role and not status then Reply(sender, "unknown option \"" .. word .. "\". Use tank, heal, melee, ranged, tentative, bench or no.") return end
     local name = sender
     local r0 = ns.roster[name]
-    local ok, err = ns:ApplyOp({ op = "signup", id = raid.id, name = name, status = status or "signed",
+    if not r0 then Reply(sender, "only guild members can sign up.") return end
+    local ok, err = ns:DoOp({ op = "signup", id = raid.id, name = name, status = status or "signed",
         role = role or (raid.signups and raid.signups[name] and raid.signups[name].role) or self:DefaultRole(r0 and r0.class),
-        class = r0 and r0.class, note = status == "absent" and after ~= "" and after or nil, t = ns.Now() }, ns.PlayerName())
+        class = r0 and r0.class, note = status == "absent" and after ~= "" and after or nil, t = ns.Now(), u = ns.Now() })
     if not ok then Reply(sender, tostring(err)) return end
-    ns.Comm:Send("OP", { op = "signup", id = raid.id, name = name, status = status or "signed", role = raid.signups[name].role,
-        class = r0 and r0.class, note = raid.signups[name].note, t = raid.signups[name].t })
     local order
     for _, e in ipairs(self:List(raid)) do if e.name == name then order = e.order end end
     Reply(sender, string.format("%s: %s%s%s.", when, self.STATUS_NAME[status or "signed"],
@@ -362,6 +363,7 @@ ns:On("CHAT_MSG_WHISPER", function(msg, sender)
     if not msg:find("^%s*![sS][iI][gG][nN][uU][pP]") and not msg:find("^%s*![sS][uU]%s") then return end
     local name = ns.Short(sender)
     if not name or name == ns.PlayerName() then return end
+    if ns.IsForeign(sender) then return end -- iný realm: nie je to náš člen guildy
     rawFor[name] = sender
     S:HandleWhisper(msg, name)
 end)
@@ -517,7 +519,7 @@ ns:On("CALENDAR_OPEN_EVENT", function()
     local seen, imported, updated = {}, 0, 0
     for i = 1, n or 0 do
         local ok, inv = Try(C.EventGetInvite, i)
-        if ok and type(inv) == "table" and inv.name and not ns.IsSecret(inv.name) then
+        if ok and type(inv) == "table" and inv.name and not ns.IsSecret(inv.name) and ns.Short(inv.name) then
             local name = ns.Short(inv.name)
             seen[name:lower()] = true
             local su = raid.signups and raid.signups[name]
@@ -528,7 +530,7 @@ ns:On("CALENDAR_OPEN_EVENT", function()
                 local cls = inv.classFilename
                 ns:DoOp({ op = "signup", id = raid.id, name = name, status = calStatus,
                     role = calStatus ~= "absent" and S:DefaultRole(cls) or nil, class = cls,
-                    t = (okT and CalTime(ct)) or ns.Now(), note = calStatus == "absent" and "calendar" or nil })
+                    t = (okT and CalTime(ct)) or ns.Now(), u = ns.Now(), note = calStatus == "absent" and "calendar" or nil })
                 imported = imported + 1
             elseif su and canEdit and TO_CAL[su.status] and inv.inviteStatus ~= TO_CAL[su.status] then
                 -- signup z addonu -> stav v kalendári
