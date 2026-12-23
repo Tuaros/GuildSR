@@ -712,7 +712,12 @@ ns:On("GROUP_ROSTER_UPDATE", function()
     if rosterTimer then return end
     rosterTimer = C_Timer.NewTimer(4, function()
         rosterTimer = nil
-        if not IsInGroup() then Pug.remote = nil return end
+        if not IsInGroup() then Pug.remote = nil ns:Fire("GSR_STATE_CHANGED") return end
+        -- vedúci PUGu odišiel zo skupiny
+        if Pug.remote and not ns.LootMaster:UnitOf(Pug.remote.leader) then
+            Pug.remote = nil
+            ns:Fire("GSR_STATE_CHANGED")
+        end
         if Pug:Active() then
             Pug:Broadcast()
         elseif not Pug.remote then

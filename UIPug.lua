@@ -102,6 +102,40 @@ function UI:BuildPugPage(p)
     self.ugHist.sf:SetPoint("BOTTOMRIGHT", s2, "BOTTOMRIGHT", -6, 8)
 
     -------------------------------------------------------------------
+    -- PUG vedie niekto iný v mojej skupine
+    -------------------------------------------------------------------
+    local rem = CreateFrame("Frame", nil, p)
+    rem:SetAllPoints()
+    self.ugRemote = rem
+    local rb = Section(rem, "PUG IN YOUR GROUP")
+    rb:SetPoint("TOPLEFT", rem, "TOPLEFT", 20, -96)
+    rb:SetSize(560, 250)
+    rem.head = W.Label(rb, "", "GameFontNormalLarge")
+    rem.head:SetPoint("TOPLEFT", rb, "TOPLEFT", 16, -40)
+    rem.info = W.Label(rb, "", "GameFontHighlight", C.text)
+    rem.info:SetPoint("TOPLEFT", rem.head, "BOTTOMLEFT", 0, -10)
+    rem.info:SetPoint("RIGHT", rb, "RIGHT", -16, 0)
+    rem.info:SetJustifyH("LEFT")
+    rem.mine = W.Label(rb, "", "GameFontHighlight", C.text)
+    rem.mine:SetPoint("TOPLEFT", rem.info, "BOTTOMLEFT", 0, -14)
+    rem.mine:SetPoint("RIGHT", rb, "RIGHT", -16, 0)
+    rem.mine:SetJustifyH("LEFT")
+    local open = W.Btn(rb, "Pick my SR (My SR)", 170, function()
+        local r = ns.Pug.remote
+        if not r then return end
+        UI.srInst = r.inst
+        UI.treeOpen[r.inst] = true
+        UI.selectedRaid = "pug"
+        UI.page = "sr"
+        UI:Refresh()
+    end, "primary", 34)
+    open:SetPoint("BOTTOMLEFT", rb, "BOTTOMLEFT", 16, 16)
+    rem.note = W.Label(rb, "Only the PUG leader can change the session. You can also whisper the leader: !sr [item].", "GameFontHighlightSmall", C.muted)
+    rem.note:SetPoint("LEFT", open, "RIGHT", 12, 0)
+    rem.note:SetPoint("RIGHT", rb, "RIGHT", -16, 0)
+    rem.note:SetJustifyH("LEFT")
+
+    -------------------------------------------------------------------
     -- aktívna session
     -------------------------------------------------------------------
     local act = CreateFrame("Frame", nil, p)
@@ -219,8 +253,22 @@ end
 function UI:RefreshPug()
     if not self.ugSetup then return end
     local s = ns.Pug:Active()
-    self.ugSetup:SetShown(not s)
+    local remote = not s and ns.Pug.remote
+    self.ugSetup:SetShown(not s and not remote)
     self.ugAct:SetShown(s ~= nil)
+    self.ugRemote:SetShown(remote and true or false)
+    if remote then
+        local rem = self.ugRemote
+        self.ph2.title:SetText("PUG: " .. ns.Loot:InstanceName(remote.inst))
+        self.ph2.sub:SetText("Run by " .. tostring(remote.leader))
+        rem.head:SetText(tostring(remote.leader) .. " runs this PUG")
+        rem.info:SetText(string.format("%s  ·  %d SR per player%s  ·  %s", ns.Loot:InstanceName(remote.inst), remote.n or 1,
+            remote.multi and " (same item allowed)" or "", remote.st == "locked" and (H.yellow .. "SR locked|r") or (H.green .. "SR open|r")))
+        local mine = {}
+        for _, id in ipairs(remote.mySR or {}) do table.insert(mine, ns.ItemColored(id)) end
+        rem.mine:SetText("Your SR: " .. (#mine > 0 and table.concat(mine, ", ") or (H.yellow .. "none yet|r")) .. "\n" .. ns.Pug:AckText())
+        return
+    end
     if not s then
         self.ph2.title:SetText("PUG")
         self.ph2.sub:SetText("Soft reserves for groups from the world")
