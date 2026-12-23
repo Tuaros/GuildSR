@@ -132,6 +132,11 @@ function W:Handle(msg, sender)
     local rest = msg:match("^%s*![sS][rR]%s*(.-)%s*$")
     if not rest then return end
     if GuildSRDB.ui.whisperSR == false then return end
+    -- PUG session: SR ide do PUGu, môže ho poslať ktokoľvek
+    if ns.Pug:Active() then
+        ns.Pug:HandleWhisper(rest, sender, function(m) Reply(sender, m) end)
+        return
+    end
     if not ns:IsOfficer() then return end
     if not Allowed(sender) then
         Reply(sender, "only guild members or players in my group can SR.")
@@ -286,7 +291,7 @@ end)
 -- Skryť príkazy "!sr" a odpovede addonu v chate officera, nech to nezahlcuje
 local function FilterIncoming(_, _, msg)
     if GuildSRDB and GuildSRDB.ui.hideWhispers and type(msg) == "string" and not ns.IsSecret(msg)
-        and msg:find("^%s*![sS][rR]") and ns:IsOfficer() then
+        and msg:find("^%s*![sS][rR]") and (ns:IsOfficer() or ns.Pug:Active()) then
         return true
     end
 end

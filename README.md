@@ -110,3 +110,7 @@ Everybody in the guild should run **the same version**.
 ## License
 
 [MIT](LICENSE) © 2026 Tuaros
+
+## Third-party libraries
+
+GuildSR includes [LibDeflate](https://github.com/SafeteeWoW/LibDeflate) (zlib License) and LibStub (public domain), used to read softres.it exports in PUG mode.

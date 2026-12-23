@@ -53,15 +53,30 @@ end
 -- Spustenie / vyhodnotenie (officer)
 ---------------------------------------------------------------------------
 function Roll:Start(itemID, link, onlyNames, dropKey, test)
-    if not ns:IsOfficer() then ns:Print("Only officers can start a roll.", "important") return end
+    local pug = not test and ns.Pug:Active()
+    if not pug and not ns:IsOfficer() then ns:Print("Only officers can start a roll.", "important") return end
     local raid = test and ns:GetRaid(ns.UI.selectedRaid) or ns.UI:RaidForLoot()
-    if test then
+    if pug then
+        local _, il = ns.ItemInfo(itemID)
+        link = link or il or ("item:" .. itemID)
+        -- hard reserve: bez rollu
+        local hr = ns.Pug:HRFor(itemID)
+        if hr and not onlyNames then
+            if self.current then self:Cancel(true) end
+            ns.Pug:Say(string.format("[GuildSR] %s is hard reserved for %s - no roll.", link, hr.name or "the raid leader"), true)
+            ns.UI.W.Confirm(string.format("%s is hard reserved for %s.\nAward it now?", link, hr.name or "?"), function()
+                Roll:AwardPug(itemID, link, hr.name, "hard reserve")
+            end)
+            return
+        end
+        raid = { id = "pug", instance = pug.instance, sr = {}, awarded = {} }
+    elseif test then
         raid = raid or { id = "test", instance = ns.Loot:Instances()[1], sr = {}, awarded = {} }
     elseif not raid or raid.status == "closed" then
         ns:Print("Select an open raid in the /gsr window first.", "important")
         return
     end
-    if not test and not ns:CanManage(raid) then
+    if not test and not pug and not ns:CanManage(raid) then
         ns:Print("Only the raid manager (" .. tostring(raid.manager) .. ") can start rolls in this raid.", "important")
         return
     end
@@ -70,7 +85,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
     local _, ilink = ns.ItemInfo(itemID)
     link = link or ilink or ("item:" .. itemID)
 
-    local holders = ns.Points.Holders(st, raid, itemID)
+    local holders = pug and ns.Pug:Holders(itemID) or ns.Points.Holders(st, raid, itemID)
     local allowed
     if onlyNames then
         local filtered = {}
@@ -82,17 +97,26 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
         holders = filtered
     end
     local hasSR = next(holders) ~= nil
-    local rollTime = tonumber(raid.rollTime) or st.config.rollTime or 20
+    local rollTime = tonumber(raid.rollTime) or (pug and tonumber(pug.rollTime)) or st.config.rollTime or 20
 
     self.current = {
         raidId = raid.id, item = itemID, link = link, holders = holders, hasSR = hasSR, key = dropKey,
         rolls = {}, order = {}, master = ns.PlayerName(), endsAt = GetTime() + rollTime, duration = rollTime,
         tie = onlyNames and true or false, test = test and true or false,
-        allowed = allowed, kinds = {},
+        allowed = allowed, kinds = {}, pug = pug and true or false,
     }
 
     -- oznámenie
-    if hasSR then
+    if pug then
+        local names = {}
+        for name in pairs(holders) do table.insert(names, name) end
+        table.sort(names)
+        if hasSR then
+            Announce(string.format("[GuildSR] %s - SR: %s. Only SR rolls count. %ds", link, table.concat(names, ", "), rollTime))
+        else
+            Announce(string.format("[GuildSR] %s - no SR. /roll 100 main spec, /roll 99 off spec. %ds", link, rollTime))
+        end
+    elseif hasSR then
         local parts = {}
         for name, b in pairs(holders) do table.insert(parts, { name = name, b = b }) end
         table.sort(parts, function(a, b) return a.b > b.b end)
@@ -105,10 +129,23 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
 
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames }, ch)
+        ns.Comm:Send("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames, pug = pug and true or nil }, ch)
     end
 
     self.timer = C_Timer.NewTimer(rollTime, function() Roll:Finish() end)
+    -- PUG: odpočítavanie posledných 5 sekúnd do raid warningu
+    if pug then
+        local cur = self.current
+        for left = 5, 1, -1 do
+            if rollTime > left then
+                C_Timer.After(rollTime - left, function()
+                    if Roll.current == cur and not cur.finished then
+                        ns.Pug:Say(left == 5 and string.format("[GuildSR] %s - 5", cur.link) or tostring(left), true)
+                    end
+                end)
+            end
+        end
+    end
     ns:Fire("GSR_ROLL_UPDATE")
 end
 
@@ -171,13 +208,13 @@ function Roll:Finish()
             Announce(string.format("[GuildSR] %s - tie (%d): %s. Reroll!", c.link, top.total, table.concat(tied, ", ")))
         else
             c.winner = top
-            local how = top.sr and string.format("SR %d + %d = %d", top.roll, top.bonus, top.total) or (top.kind .. " " .. top.roll)
+            local how = top.sr and (c.pug and ("SR roll " .. top.roll) or string.format("SR %d + %d = %d", top.roll, top.bonus, top.total)) or (top.kind .. " " .. top.roll)
             Announce(string.format("[GuildSR] %s won by %s (%s)", c.link, top.name, how))
         end
     end
     local ch = ns.Comm:GroupChannel()
     if ch then
-        ns.Comm:Send("ROLLEND", { item = c.item, winner = c.winner and c.winner.name, tied = c.tied, test = c.test or nil }, ch)
+        ns.Comm:Send("ROLLEND", { item = c.item, winner = c.winner and c.winner.name, tied = c.tied, test = c.test or nil, pug = c.pug or nil }, ch)
     end
     ns:Fire("GSR_ROLL_UPDATE")
 end
@@ -199,6 +236,11 @@ function Roll:Award(name)
     end
     local e
     for _, x in ipairs(self:Evaluate() or {}) do if x.name == name then e = x end end
+    if c.pug then
+        local how = e and (e.sr and ("SR roll " .. e.roll) or (e.kind .. " roll " .. e.roll)) or "given by leader"
+        self:AwardPug(c.item, c.link, name, how)
+        return
+    end
     local ok = ns:DoOp({
         op = "award", id = c.raidId, name = name, item = c.item, key = c.key,
         roll = e and e.roll, bonus = e and e.bonus, sr = e and e.sr, os = e and e.os or nil,
@@ -215,6 +257,19 @@ function Roll:Award(name)
     end
 end
 
+-- PUG: zapísať výhru lokálne (bez guildových bodov), dať cez master loot alebo trade
+function Roll:AwardPug(itemID, link, name, how)
+    ns.Pug:RecordAward(itemID, name, how)
+    local given, why = ns.LootMaster:TryMasterLoot(itemID, name)
+    if given then
+        ns:Print(string.format("%s given to %s (master loot).", link, name), "important")
+    else
+        ns:Print(string.format("%s awarded to %s. %s", link, name, ns.LootMaster:NotGivenHint(why)), "important")
+    end
+    if self.current and self.current.item == itemID then self.current = nil end
+    ns:Fire("GSR_ROLL_UPDATE")
+end
+
 ---------------------------------------------------------------------------
 -- Zachytávanie /roll
 ---------------------------------------------------------------------------
@@ -223,6 +278,9 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
     if not c or c.finished or type(msg) ~= "string" or ns.IsSecret(msg) then return end
     local name, roll, lo, hi = ParseRoll(msg)
     if not name or lo ~= 1 or (hi ~= 100 and hi ~= 99) then return end
+    if c.holders[name] == nil then
+        for n in pairs(c.holders) do if ns.SameName(n, name) then name = n break end end
+    end
     if c.rolls[name] then return end -- platí iba prvý roll
     if c.allowed and not c.allowed[name] then return end
     c.kinds = c.kinds or {}
@@ -233,15 +291,38 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
 end)
 
 ---------------------------------------------------------------------------
+-- Je hráč vedúci alebo asistent mojej skupiny? (PUG roll môže spustiť iba on)
+function Roll.IsGroupLead(name)
+    if not IsInGroup() then return false end
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            local n, rank = GetRaidRosterInfo(i)
+            if n and not ns.IsSecret(n) and ns.SameName(ns.Short(n), name) then return (rank or 0) >= 1 end
+        end
+        return false
+    end
+    for i = 1, 4 do
+        local unit = "party" .. i
+        if UnitExists(unit) then
+            local n = UnitName(unit)
+            if n and not ns.IsSecret(n) and ns.SameName(ns.Short(n), name) then return UnitIsGroupLeader(unit) end
+        end
+    end
+    return false
+end
+
+---------------------------------------------------------------------------
 -- Hráči bez officer práv: iba okno s tlačidlom Roll
 ---------------------------------------------------------------------------
 ns.Comm:Register("ROLL", function(d, sender)
     if type(d) ~= "table" or not d.item then return end
-    if not ns:IsOfficer(sender) then return end
+    if d.pug then
+        if not Roll.IsGroupLead(sender) then return end
+    elseif not ns:IsOfficer(sender) then return end
     Roll.current = {
         raidId = d.raidId, item = d.item, holders = d.holders or {}, hasSR = d.hasSR,
         rolls = {}, order = {}, master = sender, endsAt = GetTime() + (d.time or 20), duration = d.time or 20, remote = true,
-        test = d.test and true or false, kinds = {}, tie = d.allowed ~= nil,
+        test = d.test and true or false, kinds = {}, tie = d.allowed ~= nil, pug = d.pug and true or false,
     }
     if type(d.allowed) == "table" then
         Roll.current.allowed = {}

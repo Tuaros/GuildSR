@@ -253,6 +253,13 @@ ns:On("LOOT_OPENED", function()
     if not IsMasterLooter or not IsMasterLooter() then return end
     C_Timer.After(0.3, function()
         local me = ns.PlayerName()
+        local pug = ns.Pug:Active()
+        for _, a in ipairs(pug and pug.awards or {}) do
+            if a.status == "awarded" and (ns.Now() - (a.t or 0)) < 4 * 3600 and LM:TryMasterLoot(a.item, a.winner) then
+                a.status = "done"
+                ns:Print(ns.ItemColored(a.item) .. " given to " .. a.winner .. " (master loot).", "important")
+            end
+        end
         for _, r in ipairs(ns:AllRaids()) do
             if r.status ~= "closed" then
                 for _, d in ipairs(r.drops or {}) do
@@ -282,6 +289,12 @@ function LM:PendingFor(name)
             if d.status == "awarded" and ns.SameName(d.winner, name) and (d.holder == nil or d.holder == me) then
                 table.insert(out, { raid = r, drop = d })
             end
+        end
+    end
+    local pug = ns.Pug:Active()
+    for _, a in ipairs(pug and pug.awards or {}) do
+        if a.status == "awarded" and ns.SameName(a.winner, name) then
+            table.insert(out, { pug = true, drop = a })
         end
     end
     return out
@@ -356,10 +369,14 @@ ns:On("UI_INFO_MESSAGE", function(_, msg)
     local items = {}
     for _, id in ipairs(tradeSnapshot) do items[#items + 1] = id end
     tradeTarget = nil
-    if not ns:IsOfficer() then return end
     for _, id in ipairs(items) do
         for _, p in ipairs(LM:PendingFor(target)) do
-            if p.drop.item == id then
+            if p.drop.item == id and p.pug then
+                p.drop.status = "done"
+                ns:Print(ns.ItemColored(id) .. " handed over to " .. target .. ".", "important")
+                ns:Fire("GSR_STATE_CHANGED")
+                break
+            elseif p.drop.item == id and ns:IsOfficer() then
                 ns:DoOp({ op = "dropset", id = p.raid.id, key = p.drop.key, holder = target, status = "done" })
                 ns:Print(ns.ItemColored(id) .. " handed over to " .. target .. ".", "important")
                 break
@@ -389,7 +406,7 @@ if HandleModifiedItemClick then
     hooksecurefunc("HandleModifiedItemClick", function(link)
         if GuildSRDB and GuildSRDB.ui.altClickRoll == false then return end
         if type(link) ~= "string" or not IsAltKeyDown() or IsShiftKeyDown() or IsControlKeyDown() then return end
-        if not ns:IsOfficer() then return end
+        if not ns:IsOfficer() and not ns.Pug:Active() then return end
         local id = ns.ItemIDFromLink(link)
         if id then ns.Roll:Start(id, link) end
     end)

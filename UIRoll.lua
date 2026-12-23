@@ -153,8 +153,8 @@ function UI:RefreshRoll()
     local master = starter and not c.viewAsPlayer
     local me = ns.PlayerName()
     local testCtl = c.test and starter
-    f.testBadge:SetShown(c.test)
-    if c.test then W.SetPill(f.testBadge, "TEST", "yellow") end
+    f.testBadge:SetShown(c.test or c.pug)
+    if c.test then W.SetPill(f.testBadge, "TEST", "yellow") elseif c.pug then W.SetPill(f.testBadge, "PUG", "blue") end
     f.fake:SetShown(testCtl)
     f.view:SetShown(testCtl)
     if testCtl then
@@ -211,7 +211,7 @@ function UI:RefreshRoll()
             if bonus > 0 then
                 r.val:SetText(string.format("%d %s+ %d|r = %s%d|r", roll, H.green, bonus, isWin and H.yellow or H.white, roll + bonus))
             else
-                local tag = kind == "OS" and (H.blue .. "OS|r ") or (H.muted .. "MS|r ")
+                local tag = kind == "OS" and (H.blue .. "OS|r ") or (kind == "SR" and (H.green .. "SR|r ") or (H.muted .. "MS|r "))
                 r.val:SetText(tag .. (eligible and (isWin and H.yellow or H.white) or H.muted) .. roll .. "|r")
             end
         end
@@ -235,7 +235,7 @@ function UI:RefreshRoll()
         local k = c.kinds and c.kinds[me]
         f.roll:SetText("You rolled " .. myRoll .. (mySR and (" + " .. mySR) or (k == "OS" and " (off spec)" or " (main spec)")))
     elseif mySR then
-        f.roll:SetText("Roll SR (100)  +" .. mySR .. " bonus")
+        f.roll:SetText(mySR > 0 and ("Roll SR (100)  +" .. mySR .. " bonus") or "Roll SR (100)")
     else
         f.roll:SetText("Main spec (100)")
     end

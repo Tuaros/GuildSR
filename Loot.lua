@@ -128,6 +128,13 @@ function Loot:ScanLootWindow(inst)
 end
 
 ns:On("LOOT_OPENED", function()
+    -- PUG session: iba panel s Roll tlačidlami (nič sa neposiela guilde)
+    local pug = ns.Pug:Active()
+    if pug then
+        local items = Loot:ScanLootWindow(pug.instance)
+        if #items > 0 then ns.UI:ShowLootPanel(items) end
+        return
+    end
     if not ns:IsOfficer() then return end
     local raid = ns.UI:RaidForLoot()
     if not raid or raid.status == "closed" then return end

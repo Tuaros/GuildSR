@@ -13,6 +13,7 @@ UI.PAGES = {
     { key = "loot",    label = "Loot",    icon = "Interface\\Icons\\INV_Misc_Bag_10" },
     { key = "points",  label = "Points",  icon = "Interface\\Icons\\INV_Misc_Coin_02" },
     { key = "officer", label = "Officer", icon = "Interface\\Icons\\INV_Misc_Gear_01", officer = true },
+    { key = "pug",     label = "PUG",     icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
 }
 
 local function RailButton(parent, label, icon, fn)
@@ -132,6 +133,7 @@ function UI:Create()
     self:BuildLootPage(self.pages.loot)
     self:BuildPointsPage(self.pages.points)
     self:BuildOfficerPage(self.pages.officer)
+    self:BuildPugPage(self.pages.pug)
     f.close:Raise()
 
     self:CreateLogPanel(f)
@@ -186,7 +188,7 @@ function UI:Refresh()
         or ("GuildSR v" .. ns.VERSION))
 
     local fn = ({ sr = self.RefreshSR, raid = self.RefreshRaid, loot = self.RefreshLoot,
-        points = self.RefreshPoints, officer = self.RefreshOfficer })[self.page]
+        points = self.RefreshPoints, officer = self.RefreshOfficer, pug = self.RefreshPug })[self.page]
     if fn then
         local ok, err = pcall(fn, self)
         if not ok and err ~= self.lastUIError then

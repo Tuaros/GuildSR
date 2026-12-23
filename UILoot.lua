@@ -267,18 +267,22 @@ function UI:ShowLootPanel(items)
     else
         f:SetPoint("CENTER", UIParent, "CENTER", 250, 0)
     end
-    local raid = ns:GetRaid(self.selectedRaid)
+    local pug = ns.Pug:Active()
+    local raid = not pug and ns:GetRaid(self.selectedRaid) or nil
+    f.time:SetShown(not pug)
     f.time:SetText("Roll time: " .. self:RollTimeOf(raid) .. " s")
     f.time:SetEnabled(raid ~= nil and ns:CanManage(raid))
+    f.title:SetText(pug and "GUILDSR LOOT - PUG" or "GUILDSR LOOT")
     local st = ns:S()
     local data = {}
     for _, it in ipairs(items) do
-        local holders = raid and ns.Points.Holders(st, raid, it.id) or {}
+        local holders = pug and ns.Pug:Holders(it.id) or (raid and ns.Points.Holders(st, raid, it.id)) or {}
         local n = 0
         for _ in pairs(holders) do n = n + 1 end
+        local hr = pug and ns.Pug:HRFor(it.id)
         table.insert(data, {
             itemID = it.id,
-            cols = { it.link, n > 0 and (H.green .. n .. " SR|r") or "" },
+            cols = { it.link, hr and (H.yellow .. "HR|r") or (n > 0 and (H.green .. n .. " SR|r") or "") },
             btn = { text = "Roll", w = 64, style = "primary", fn = function() ns.Roll:Start(it.id, it.link, nil, it.key) end },
         })
     end
