@@ -10,7 +10,7 @@ local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
     drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
-    delitem = true, unaward = true, closesync = true,
+    delitem = true, unaward = true, closesync = true, leader = true,
 }
 
 -- Kým má raid správcu, tieto operácie smie robiť iba správca (alebo GM)
@@ -24,6 +24,7 @@ local MANAGED = {
 function ns:CanManage(raid, name)
     name = name or ns.PlayerName()
     if not self:IsOfficer(name) then return false end
+    if self:Leader() then return ns.SameName(name, self:Leader()) end -- raid leader mení všetko
     if not raid or not raid.manager then return true end
     return ns.SameName(raid.manager, name) or self:IsGM(name)
 end
@@ -72,6 +73,12 @@ function ns:ApplyOp(op, sender)
     sender = ns.Short(sender)
     if OFFICER_ONLY[op.op] and not self:IsOfficer(sender) then
         return false, "no permission (officer rank required)"
+    end
+    -- je nastavený raid leader: dáta mení iba on (nastavenia aj GM, raid leadera iba GM)
+    local leader = self:Leader()
+    if leader and OFFICER_ONLY[op.op] and op.op ~= "leader" and not ns.SameName(sender, leader)
+        and not (op.op == "config" and self:IsGM(sender)) then
+        return false, "only the raid leader (" .. leader .. ") can change this"
     end
     local st = self:S()
     -- tá istá zmena druhýkrát (opakované odoslanie, prehranie po synchronizácii) -> ignorovať
@@ -168,6 +175,9 @@ function Ops.create(st, op, sender)
         if r and r.status ~= "closed" then break end
         table.remove(st.raidOrder, 1)
         st.raids[oldest] = nil
+        -- záznam o odmazaní, aby ho spájanie dát nevrátilo
+        st.raidDel = type(st.raidDel) == "table" and st.raidDel or {}
+        st.raidDel[oldest] = math.max(tonumber(r and r.mt) or 0, ns.OpNow())
     end
     return true
 end
@@ -189,6 +199,7 @@ function Ops.status(st, op)
     if not r then return false, "raid does not exist" end
     if r.status == "closed" then return false, "raid is closed" end
     if op.status ~= "open" and op.status ~= "locked" then return false, "bad status" end
+    if op.status == "locked" and r.status ~= "locked" then r.lockedAt = ns.OpNow() end
     r.status = op.status
     return true
 end
@@ -197,7 +208,7 @@ function Ops.sr(st, op, sender)
     local r = st.raids[op.id]
     if not r then return false, "raid does not exist" end
     local name = ns.Short(op.name) or sender
-    local officer = ns:IsOfficer(sender)
+    local officer = ns:IsSource(sender)
     if not officer then
         if name ~= sender and not ns.SameName(name, sender) then
             return false, "you can only change your own SR (" .. tostring(name) .. " vs " .. tostring(sender) .. ")"
@@ -205,10 +216,13 @@ function Ops.sr(st, op, sender)
         name = sender -- hráč smie meniť iba seba, vždy pod svojím vlastným menom
     end
     if r.status == "closed" then return false, "raid is closed" end
-    if r.status == "locked" and not officer then return false, "SRs are locked" end
     if type(op.items) ~= "table" then return false, "bad list" end
     -- čas, kedy hráč SR vybral (pri opätovnom poslaní pôvodný čas)
     local at = math.min(ns.Now() + 300, tonumber(op.at) or ns.OpNow())
+    -- zamknuté: SR vybrané ešte pred zamknutím (a doručené až teraz pri Sync) sa prijme
+    if r.status == "locked" and not officer and not (r.lockedAt and at < r.lockedAt) then
+        return false, "SRs are locked"
+    end
     r.srAt = type(r.srAt) == "table" and r.srAt or {}
     -- staré SR poslané znova nesmie prepísať novšiu zmenu od officera
     if not officer and r.srAt[name] and r.srAt[name] > at and r.srBy and r.srBy[name]
@@ -461,6 +475,16 @@ function Ops.adjust(st, op, sender)
     local v = tonumber(op.value)
     if v then v = math.max(0, math.floor(v)) end
     ns.Points.Adjust(st, name, op.inst, id, v, sender)
+    return true
+end
+
+-- Raid leader (iba GM): jediný, kto mení dáta. Prázdne meno = bez leadera (menia officeri).
+function Ops.leader(st, op, sender)
+    if not ns:IsGM(sender) then return false, "only the GM can set the raid leader" end
+    local name = ns.Short(op.name)
+    if name and not ns:IsOfficer(name) then return false, name .. " is not an officer" end
+    st.leader = name
+    st.leaderT = ns.OpNow()
     return true
 end
 

@@ -58,6 +58,14 @@ function UI:BuildRaidPage(p)
         bx = bx + w + 6
         return b
     end
+    self.rSync = add("Sync SRs", 86, function() ns.Comm:RequestSR() end)
+    self.rSync:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Sync SRs")
+        GameTooltip:AddLine("Collects the SRs and signups of all online players (also ones they set while you were offline). Do it a few minutes before the raid, then Lock SR.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.rSync:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.rLoad = add("Load present", 110, function() UI:LoadPresent() end)
     self.rLock = add("Lock SR", 90, function()
         local r = ns:GetRaid(UI.selectedRaid)
@@ -79,7 +87,7 @@ function UI:BuildRaidPage(p)
         GameTooltip:Show()
     end)
     self.rApplySU:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    self.rManager = add("Manager: none", 190, function(btn) UI:ManagerMenu(btn) end)
+    self.rManager = add("Manager: none", 160, function(btn) UI:ManagerMenu(btn) end)
     self.rManager:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Raid manager")
@@ -195,7 +203,7 @@ function UI:RefreshRaid()
     local hasRaid = raid ~= nil
     self.rEmpty:SetShown(not hasRaid)
     self.rCreate:SetShown(not hasRaid)
-    for _, el in ipairs({ self.rBar, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rManager, self.rClose, self.rInfo, self.rScroll, self.rNone }) do
+    for _, el in ipairs({ self.rBar, self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rManager, self.rClose, self.rInfo, self.rScroll, self.rNone }) do
         el:SetShown(hasRaid)
     end
     for _, l in pairs(self.rLegend) do l.sw:SetShown(hasRaid) l.lbl:SetShown(hasRaid) end
@@ -208,7 +216,7 @@ function UI:RefreshRaid()
     local section = (ns.LootData[raid.instance] and (ns.LootData[raid.instance].size or 0) >= 10) and "Raids" or "Dungeons"
     h.crumb:SetText(string.format("%s  >  %s  >  %s%s|r", section, ns.Loot:InstanceName(raid.instance), H.text, date("%a %d.%m. %H:%M", ns.RaidDate(raid))))
 
-    for _, b in ipairs({ self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rClose }) do
+    for _, b in ipairs({ self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rClose }) do
         b:SetShown(not closed)
         b:SetEnabled(canManage)
     end
@@ -451,7 +459,7 @@ function UI:CloseRaid()
     table.sort(toBench) table.sort(toNoShow)
     local text = "Close the raid and recalculate points?\n\nThis cannot be undone."
     if #toNoShow > 0 then
-        text = text .. "\n\n" .. H.yellow .. "SR but not signed up and no status (No-show -" .. ns:S().config.noShowPenalty .. "):|r\n" .. table.concat(toNoShow, ", ")
+        text = text .. "\n\n" .. H.yellow .. "SR, not signed up, no status (No-show -" .. ns:S().config.noShowPenalty .. ", unless they were in a parallel group at the same time):|r\n" .. table.concat(toNoShow, ", ")
     end
     if #toBench > 0 then
         text = text .. "\n\n" .. H.yellow .. "Signed up but no status (will get Bench):|r\n" .. table.concat(toBench, ", ")

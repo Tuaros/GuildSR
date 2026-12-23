@@ -127,7 +127,7 @@ end
 
 ns:On("CHAT_MSG_LOOT", function(text)
     if type(text) ~= "string" or ns.IsSecret(text) then return end
-    if not IsInGroup() or not ns:IsOfficer() then return end
+    if not IsInGroup() or not ns:IsSource() then return end
     local id = tonumber(text:match("|Hitem:(%d+)"))
     if not id then return end
     local raid = LM:ActiveRaid()

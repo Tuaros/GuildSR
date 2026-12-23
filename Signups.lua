@@ -170,7 +170,7 @@ function ns.Ops.signup(st, op, sender)
     if not r then return false, "raid does not exist" end
     if r.status == "closed" then return false, "raid is closed" end
     local name = ns.Short(op.name) or sender
-    if not ns:IsOfficer(sender) then
+    if not ns:IsSource(sender) then
         if name ~= sender and not ns.SameName(name, sender) then
             return false, "you can only change your own signup"
         end
@@ -191,11 +191,11 @@ function ns.Ops.signup(st, op, sender)
     if op.role ~= nil and not VALID_ROLE[op.role] then return false, "bad role" end
     local cur = r.signups[name]
     -- staršia verzia od hráča (poslaná znova) nesmie prepísať novšiu zmenu od officera
-    if not ns:IsOfficer(sender) and cur and cur.by and not ns.SameName(cur.by, name)
+    if not ns:IsSource(sender) and cur and cur.by and not ns.SameName(cur.by, name)
         and (tonumber(cur.u) or 0) > (tonumber(op.u) or math.huge) then
         return false, "stale"
     end
-    if not ns:IsOfficer(sender) and r.suDel[name] and r.suDel[name] > (tonumber(op.u) or math.huge) then
+    if not ns:IsSource(sender) and r.suDel[name] and r.suDel[name] > (tonumber(op.u) or math.huge) then
         return false, "stale"
     end
     -- čas prihlásenia (poradie): nie skôr ako vznikol raid, nie v budúcnosti
@@ -205,7 +205,7 @@ function ns.Ops.signup(st, op, sender)
     local t = tonumber(op.t) or u
     t = math.min(u, math.max(t, tonumber(r.created) or 0))
     -- hráč si nesmie dať skoršie poradie: najviac 3 h pred svojou zmenou
-    if not ns:IsOfficer(sender) then
+    if not ns:IsSource(sender) then
         -- u nesmie byť ľubovoľne staré: najviac 24 h pred odoslaním (čas z id zmeny, rovnaký u všetkých)
         local ot = ns.opTime
         if ot then u = math.max(math.min(u, ot), ot - 86400) end
@@ -316,7 +316,7 @@ function S:ApplyToAttendance(raid)
     end
     if n == 0 then ns:Print("Nothing to apply: everyone who said Can't come / Bench OK already has a status.", "important") return end
     if ns:DoOp({ op = "attendBulk", id = raid.id, map = map }) then
-        ns:Print(string.format("Signups applied: %d players set to Excused / Bench. Players who signed up but don't show up stay No-show.", n), "important")
+        ns:Print(string.format("Signups applied: %d players set to Excused / Bench. Players who signed up and have no status when the raid is closed get Bench - mark real no-shows as No-show.", n), "important")
     end
 end
 
@@ -362,7 +362,7 @@ local function Reply(target, msg) ns.SendWhisper("[GuildSR] " .. msg, rawFor[tar
 function S:HandleWhisper(msg, sender)
     local rest = msg:match("^%s*![sS][iI][gG][nN][uU][pP]%s*(.-)%s*$") or msg:match("^%s*![sS][uU]%s+(.-)%s*$")
     if not rest then return end
-    if not ns:IsOfficer() or ns.Pug:Active() then return end
+    if not ns:IsSource() or ns.Pug:Active() then return end
     local raids = self:Upcoming()
     if #raids == 0 then Reply(sender, "there is no planned raid right now.") return end
     local word, after = rest:match("^(%S+)%s*(.-)$")
@@ -552,7 +552,7 @@ end
 ns:On("CALENDAR_OPEN_EVENT", function()
     local raid = S.pendingCal and ns:GetRaid(S.pendingCal)
     S.pendingCal = nil
-    if not raid or not ns:IsOfficer() then return end
+    if not raid or not ns:IsSource() then return end
     local C = C_Calendar
     local okN, n = Try(C.GetNumInvites)
     if not okN then ns:Print("Could not read the calendar invites.", "important") return end

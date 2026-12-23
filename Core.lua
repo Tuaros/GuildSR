@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.5.7"
+ns.VERSION = "0.5.8"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -315,7 +315,16 @@ function ns:MergeStates(mine, new)
             raids[id] = r
         else
             local base, other = o, r
-            if pickNewer(r, r.mt, o, o.mt) then base, other = r, o end
+            local rc, oc = r.status == "closed", o.status == "closed"
+            if rc ~= oc then
+                -- zatvorený raid má vždy prednosť (raid sa nikdy znova neotvorí)
+                if rc then base, other = r, o end
+            elseif rc and oc and (tonumber(r.closedAt) or 0) ~= (tonumber(o.closedAt) or 0) then
+                -- obaja zatvorený: platí prvé zatvorenie
+                if (tonumber(r.closedAt) or 0) < (tonumber(o.closedAt) or 0) then base, other = r, o end
+            elseif pickNewer(r, r.mt, o, o.mt) then
+                base, other = r, o
+            end
             if base.status ~= "closed" then
                 -- SR po hráčoch: novší výber vyhrá
                 base.sr = type(base.sr) == "table" and base.sr or {}
@@ -389,6 +398,10 @@ function ns:MergeStates(mine, new)
         out.config, out.customItems, out.hiddenItems = mine.config, mine.customItems, mine.hiddenItems
         out.cfgT, out.rankSet = mine.cfgT, mine.rankSet
     end
+    -- raid leader: novšie nastavenie
+    if (tonumber(mine.leaderT) or 0) > (tonumber(new.leaderT) or 0) then
+        out.leader, out.leaderT = mine.leader, mine.leaderT
+    end
     -- videné zmeny (spojiť, posledných 400)
     local seen, orderS = {}, {}
     for _, src in ipairs({ mine.seenOrder, new.seenOrder }) do
@@ -441,6 +454,7 @@ end
 function ns:CanForceSync(name)
     name = name or ns.PlayerName()
     if not self:IsOfficer(name) then return false end
+    if self:Leader() then return ns.SameName(name, self:Leader()) end
     if self:IsGM(name) then return true end
     local now = ns.Now()
     for _, r in pairs(self:S().raids) do
@@ -702,6 +716,21 @@ end
 function ns:IsOfficer(name)
     local ri = self:RankIndex(name or ns.PlayerName())
     return ri ~= nil and ri <= self:S().config.officerMaxRank
+end
+
+-- Raid leader (nastaví GM): jediný, kto mení dáta guildy (raidy, dochádzku, loot, body).
+-- Ostatní officeri dáta iba vidia. Bez nastaveného leadera môžu meniť všetci officeri.
+function ns:Leader()
+    local l = self:S().leader
+    return type(l) == "string" and l ~= "" and l or nil
+end
+
+-- Kto je zdrojom dát (posiela ich ostatným, potvrdzuje SR, mení raidy): raid leader, inak officeri
+function ns:IsSource(name)
+    name = name or ns.PlayerName()
+    local l = self:Leader()
+    if l then return ns.SameName(name, l) and self:IsOfficer(name) end
+    return self:IsOfficer(name)
 end
 
 function ns:IsGM(name)

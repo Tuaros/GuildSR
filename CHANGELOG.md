@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.8
+- Raid leader: the GM can set one raid leader (Officer tab -> Raid leader). While a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others; other officers can view. Without a raid leader everything works as before.
+- Sync SRs (Raid tab and Officer tab): the raid leader collects the SRs and signups of all online players before the raid, then locks the SRs. SRs chosen before the lock and delivered by Sync SRs are accepted.
+- A closed raid always stays closed when data is merged (the first close counts).
+- Old raids removed after the 40-raid limit no longer come back (no more full data transfers at every login after a few months).
+- A backup restored and sent with "Send data" (GM / raid leader) now stays, even when an officer who was offline logs in later.
+- Clearer texts: Apply signups and the Close raid window explain who gets Bench and who gets No-show.
+
 ## v0.5.7
 Fixes from a review of realistic guild use. Everyone should update.
 - Sync: officers' data is now merged instead of replaced. Raids that only one side has are added (a raid planned by one officer no longer disappears when another officer was offline); for the same raid the newer officer version wins; SRs are merged per player by time, signups by time; points per player and instance by the time of the last change. Deleted raids do not come back.

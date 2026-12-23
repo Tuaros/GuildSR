@@ -285,12 +285,12 @@ handlers.OP = function(op, sender, channel, rawSender)
     local ok, err = ns:ApplyOp(op, sender)
     if err == "duplicate" then ok = true end -- už ju mám: aj tak potvrdiť
     -- signup od hráča: officer potvrdí šepotom, aby ho hráč už neposielal znova
-    if ok and op.op == "signup" and op.uid and ns:IsOfficer() and not ns:IsOfficer(sender) then
+    if ok and op.op == "signup" and op.uid and ns:IsSource() and not ns:IsSource(sender) then
         Comm:Send("SUACK", { id = op.id, uid = op.uid }, "WHISPER", rawSender or sender)
     end
     -- staré SR / signup poslané znova, officer medzitým zmenil: hráčovi dať vedieť, nech ho už neposiela
     if err == "stale" then
-        if ns:IsOfficer() then
+        if ns:IsSource() then
             if op.op == "sr" then
                 Comm:Send("NACK", { id = op.id, stale = true }, "WHISPER", rawSender or sender)
             elseif op.op == "signup" then
@@ -300,12 +300,12 @@ handlers.OP = function(op, sender, channel, rawSender)
         return
     end
     if err == "duplicate" then
-        if op.op == "sr" and ns:IsOfficer() then
+        if op.op == "sr" and ns:IsSource() then
             Comm:Send("ACK", { id = op.id, n = type(op.items) == "table" and #op.items or 0 }, "WHISPER", rawSender or sender)
         end
         return
     end
-    if type(op) == "table" and op.op == "sr" and ns:IsOfficer() then
+    if type(op) == "table" and op.op == "sr" and ns:IsSource() then
         if ok then
             Comm:Send("ACK", { id = op.id, n = type(op.items) == "table" and #op.items or 0 }, "WHISPER", rawSender or sender)
         elseif err ~= "drop already listed" then
@@ -323,7 +323,7 @@ handlers.OP = function(op, sender, channel, rawSender)
             r and ns.Loot:InstanceName(r.instance) or "?",
             #names > 0 and table.concat(names, ", ") or "|cff888888cleared|r"))
     end
-    if not ok and ns:IsOfficer() and op and op.op == "sr" then
+    if not ok and ns:IsSource() and op and op.op == "sr" then
         -- dáme hráčovi vedieť, prečo jeho SR neprešlo
         Comm:Send("NACK", { err = err, id = op.id }, "WHISPER", rawSender or sender)
     end
@@ -331,7 +331,7 @@ end
 
 handlers.ACK = function(d, sender)
     if type(d) ~= "table" or type(d.id) ~= "string" then return end
-    if not ns:IsOfficer(sender) then return end
+    if not ns:IsSource(sender) then return end
     local chr = ns:CharDB()
     chr.ackSR = chr.ackSR or {}
     chr.ackSR[d.id] = sender
@@ -346,7 +346,7 @@ handlers.ACK = function(d, sender)
 end
 
 handlers.SUACK = function(d, sender)
-    if type(d) ~= "table" or type(d.id) ~= "string" or not ns:IsOfficer(sender) then return end
+    if type(d) ~= "table" or type(d.id) ~= "string" or not ns:IsSource(sender) then return end
     local mine = ns:CharDB().mySignups
     local su = mine and mine[d.id]
     if su and su.uid and su.uid == d.uid then
@@ -371,13 +371,13 @@ end
 
 -- Officer: požiadať všetkých o opätovné poslanie SR
 function Comm:RequestSR()
-    if not ns:IsOfficer() then ns:Print("Officers only.") return end
+    if not ns:IsSource() then ns:Print(ns:Leader() and ("Only the raid leader (" .. ns:Leader() .. ") can do this.") or "Officers only.") return end
     self:Send("REQSR", { t = ns.Now() })
     ns:Print("Asked all online members with GuildSR to re-send their SRs.", "important")
 end
 
 handlers.REQSR = function(d, sender)
-    if not ns:IsOfficer(sender) then return end
+    if not ns:IsSource(sender) then return end
     ns.Signups:ResendMine()
     local me = ns.PlayerName()
     local pending = ns:CharDB().pendingSR
@@ -416,7 +416,7 @@ handlers.NACK = function(d, sender)
         end
         return
     end
-    if d.stale and type(d.id) == "string" and ns:IsOfficer(sender) then
+    if d.stale and type(d.id) == "string" and ns:IsSource(sender) then
         -- officer medzitým zmenil moje SR - moje staré už neposielať
         local chr = ns:CharDB()
         chr.pendingSR[d.id] = nil
@@ -482,8 +482,8 @@ Comm.MyHello = MyHello
 -- target = meno hráča: dáta iba jemu (šepot); bez target celej guilde.
 -- fix = oprava rozídených dát (rovnaký počet zmien, iný obsah)
 function Comm:BroadcastFull(force, target, fix)
-    if not ns:IsOfficer() then
-        ns:Print("Only officers can sync data.", "important")
+    if not ns:IsSource() then
+        ns:Print(ns:Leader() and ("Only the raid leader (" .. ns:Leader() .. ") sends data.") or "Only officers can sync data.", "important")
         return
     end
     if force and not ns:CanForceSync() then
@@ -501,9 +501,19 @@ function Comm:BroadcastFull(force, target, fix)
     if self.fullBusy and not force then return end -- práve sa posiela, ďalšie netreba
     if force then
         -- vynútené poslanie (napr. po obnove zálohy): tieto dáta sa stávajú najnovšími
-        local st = ns:S()
-        st.lastOpT = math.max(st.lastOpT or 0, ns.Now())
+        -- (aj pri neskoršom spájaní s officerom, ktorý bol offline)
+        local st, now = ns:S(), ns.Now()
+        st.lastOpT = math.max(st.lastOpT or 0, now)
         st.orev = (st.orev or 0) + 1
+        for _, r in pairs(st.raids) do r.mt = math.max(tonumber(r.mt) or 0, now) end
+        for _, p in pairs(st.players) do
+            p.mt = type(p.mt) == "table" and p.mt or {}
+            for _, k in ipairs({ "bonus", "miss", "mt" }) do
+                for inst in pairs(type(p[k]) == "table" and p[k] or {}) do p.mt[inst] = now end
+            end
+        end
+        st.cfgT = now
+        ns:InvalidateHash()
     end
     self.fullBusy = true
     self:SendLazy("FULL", function() return { state = Snapshot(), force = force and true or false, fix = fix and true or nil } end,
@@ -553,7 +563,7 @@ handlers.HELLO = function(d, sender, channel, rawSender)
     if type(d) ~= "table" then return end
     -- prihlásil sa officer: pošli mu moje nepotvrdené SR a signupy (mohol byť offline, keď som ich zadal).
     -- Officer svoje neposiela - officeri si dáta vymieňajú celé.
-    if ns:IsOfficer(sender) and not ns:IsOfficer() and (not helloResend[sender] or GetTime() - helloResend[sender] > 60) then
+    if ns:IsSource(sender) and not ns:IsSource() and (not helloResend[sender] or GetTime() - helloResend[sender] > 60) then
         helloResend[sender] = GetTime()
         C_Timer.After(3 + math.random() * 6, function()
             ns.Signups:ResendMine()
@@ -564,18 +574,18 @@ handlers.HELLO = function(d, sender, channel, rawSender)
     local h = tonumber(d.h)
     if not h or h == ns:StateHash() then return end
     -- dáta sa líšia: officer pošle svoje (príjemca si ich spojí so svojimi, nič sa nestratí)
-    if ns:IsOfficer() then
+    if ns:IsSource() then
         QueueFull(sender, rawSender, true)
         -- druhý officer: aj on mi pošle svoje (obaja si dáta spoja)
-        if ns:IsOfficer(sender) then HelloAgain() end
-    elseif ns:IsOfficer(sender) then
+        if ns:IsSource(sender) then HelloAgain() end
+    elseif ns:IsSource(sender) then
         HelloAgain() -- officer má iné dáta: ozvem sa, nech mi ich pošle
     end
 end
 
 -- officer ohlásil (v guild kanáli), komu posiela dáta
 handlers.FULLFOR = function(d, sender)
-    if type(d) ~= "table" or type(d.to) ~= "table" or not ns:IsOfficer(sender) then return end
+    if type(d) ~= "table" or type(d.to) ~= "table" or not ns:IsSource(sender) then return end
     local me = ns.PlayerName()
     for _, n in ipairs(d.to) do
         local name = type(n) == "string" and ns.Short(n)
@@ -602,7 +612,7 @@ end
 
 handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     if type(d) ~= "table" or type(d.state) ~= "table" then return end
-    if not ns:IsOfficer(sender) then return end
+    if not ns:IsSource(sender) then return end
     -- šepotom iba po ohlásení v guild kanáli (cudzí hráč s rovnakým menom ho nevie poslať).
     -- Overuje sa čas začiatku prenosu (veľké dáta môžu prichádzať dlho).
     if channel == "WHISPER" then
@@ -662,7 +672,7 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     Comm:ResendMySR(officerRaids)
     ns.Signups:ResendMine(officerRaids)
     -- mal som niečo, čo officer nemal -> dať o sebe vedieť (officer si to vypýta a spojí)
-    if ns:IsOfficer() and ns:StateHash() ~= theirHash then HelloAgain() end
+    if ns:IsSource() and ns:StateHash() ~= theirHash then HelloAgain() end
 end
 
 -- Ak som poslal SR a žiadny officer ho nepotvrdil (neboli online), pošli znova.
@@ -726,7 +736,7 @@ end)
 local pendingSU
 local suSentTo = {}
 handlers.SUREQ = function(d, sender, channel, rawSender)
-    if not ns:IsOfficer() or pendingSU then return end
+    if not ns:IsSource() or pendingSU then return end
     if suSentTo[sender] and GetTime() - suSentTo[sender] < 600 then return end
     -- odpovedať iba ak má hráč iné signupy ako ja (inak by každé prihlásenie spustilo prenos)
     local theirs = type(d) == "table" and type(d.dig) == "table" and d.dig or {}
@@ -749,7 +759,7 @@ end
 
 handlers.SUSYNC = function(d, sender)
     if type(d) ~= "table" or type(d.raids) ~= "table" then return end
-    if not ns:IsOfficer(sender) then return end
+    if not ns:IsSource(sender) then return end
     if pendingSU then pendingSU:Cancel() pendingSU = nil end -- iný officer už poslal
     if ns.Signups:Merge(d.raids) then ns:Fire("GSR_STATE_CHANGED") end
 end

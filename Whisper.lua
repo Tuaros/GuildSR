@@ -108,7 +108,7 @@ end
 
 local function ApplySR(raid, name, items)
     -- whisper sa aplikuje s officerom ako odosielateľom -> zámok musíme overiť tu
-    if raid.status == "locked" and not ns:IsOfficer(name) then return false, "SRs are locked" end
+    if raid.status == "locked" and not ns:IsSource(name) then return false, "SRs are locked" end
     if raid.status == "closed" then return false, "raid is closed" end
     return ns:DoOp({ op = "sr", id = raid.id, name = name, items = items })
 end
@@ -139,7 +139,7 @@ function W:Handle(msg, sender)
         ns.Pug:HandleWhisper(rest, sender, function(m) Reply(sender, m) end)
         return
     end
-    if not ns:IsOfficer() then return end
+    if not ns:IsSource() then return end
     if not Allowed(sender) then
         Reply(sender, "only guild members or players in my group can SR.")
         return
@@ -296,7 +296,7 @@ end)
 -- Skryť príkazy "!sr" a odpovede addonu v chate officera, nech to nezahlcuje
 local function FilterIncoming(_, _, msg)
     if GuildSRDB and GuildSRDB.ui.hideWhispers and type(msg) == "string" and not ns.IsSecret(msg)
-        and msg:find("^%s*![sS][rR]") and (ns:IsOfficer() or ns.Pug:Active()) then
+        and msg:find("^%s*![sS][rR]") and (ns:IsSource() or ns.Pug:Active()) then
         return true
     end
 end

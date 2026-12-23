@@ -163,7 +163,15 @@ function UI:BuildOfficerPage(p)
         return bt
     end
     add("Send data", 92, function() ns.Comm:BroadcastFull(true) end)
-    add("Request SRs", 96, function() ns.Comm:RequestSR() end)
+    add("Sync SRs", 80, function() ns.Comm:RequestSR() end)
+    self.oLeader = add("Raid leader: none", 170, function(btn) UI:LeaderMenu(btn) end)
+    self.oLeader:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+        GameTooltip:SetText("Raid leader")
+        GameTooltip:AddLine("Set by the GM. When a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others. Players send their SRs and signups to the raid leader (Sync SRs before the raid). Without a raid leader, all officers can change data.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.oLeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
     add("Versions", 72, function() ns.Comm:PrintVersions() end)
     add("Export", 60, function() UI:ShowExport() end)
     add("Backups", 72, function(btn) UI:BackupMenu(btn) end)
@@ -242,6 +250,10 @@ function UI:RefreshOfficer()
     local rankBox = self.oFields.officerMaxRank
     if ns:IsGM() then rankBox:Enable() rankBox:SetAlpha(1) else rankBox:Disable() rankBox:SetAlpha(0.5) end
     self.oItemHint:SetText("Instance: " .. ns.Loot:InstanceName(self.newInst) .. " (pick it under Plan a raid). Items from boss loot are added automatically.")
+    if self.oLeader then
+        self.oLeader:SetText("Raid leader: " .. (ns:Leader() or "none"))
+        self.oLeader:SetEnabled(ns:IsGM())
+    end
     self.oRev:SetText(string.format("Data rev %d  ·  last change by %s  ·  GuildSR %s", st.orev or 0, st.updatedBy or "-", ns.VERSION))
 end
 
@@ -274,5 +286,23 @@ function UI:BackupMenu(anchor)
     if #entries == 0 then
         table.insert(entries, { text = H.muted .. "No backups yet - one is made whenever another officer overwrites your data.|r" })
     end
+    self:ShowMenu(anchor, entries)
+end
+
+-- Výber raid leadera (iba GM): officeri z guildy
+function UI:LeaderMenu(anchor)
+    if not ns:IsGM() then ns:Print("Only the GM can set the raid leader.", "important") return end
+    local names = {}
+    for n in pairs(ns.roster) do if ns:IsOfficer(n) then table.insert(names, n) end end
+    table.sort(names)
+    local entries = {}
+    local cur = ns:Leader()
+    for _, n in ipairs(names) do
+        local online = ns.roster[n] and ns.roster[n].online
+        table.insert(entries, { text = ns:ClassColorName(n) .. (online and "" or (W.HEX.muted .. "  (offline)|r")), checked = cur and ns.SameName(cur, n),
+            fn = function() ns:DoOp({ op = "leader", name = n }) end })
+    end
+    table.insert(entries, { text = W.HEX.muted .. "No raid leader (all officers can change data)|r", checked = cur == nil,
+        fn = function() ns:DoOp({ op = "leader", name = "" }) end })
     self:ShowMenu(anchor, entries)
 end

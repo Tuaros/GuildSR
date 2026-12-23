@@ -153,7 +153,7 @@ ns:On("LOOT_OPENED", function()
         if #items > 0 then ns.UI:ShowLootPanel(items) end
         return
     end
-    if not ns:IsOfficer() then return end
+    if not ns:IsSource() then return end
     -- loot zapisovať iba v inštancii, ku ktorej patrí otvorený raid (nie pri farmení vonku)
     local here = Loot:CurrentInstance()
     if not here then return end
