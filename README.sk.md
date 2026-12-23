@@ -1,118 +1,111 @@
 <p align="center"><img src="Media/banner.png" alt="GuildSR" width="760"></p>
 
-# GuildSR – Soft Reserve, body a loot master pre WoW Forever
+# GuildSR – Soft Reserve, body, loot master a PUG režim pre WoW Forever
 
 [English version](README.md) · Licencia: [MIT](LICENSE)
 
-Rozhranie addonu je v angličtine (od verzie 0.2.4).
+Addon pre **World of Warcraft: Forever 1.60.1**. Rozhranie addonu je v angličtine.
 
-Addon pre **World of Warcraft: Forever 1.60.1** (`## Interface: 16001`).
+## Myšlienka
+Kto chodí na raidy, má prednosť. Hráč si pred raidom dá **SR** (soft reserve) na itemy. Prvé SR na item je obyčajný roll. Za každý ďalší raid, na ktorý príde s rovnakým SR, získa **+100** k rollu na ten item (dá sa zmeniť). Bonus sa sčítava, takže 10. raid za sebou rolluje s **+900**. Kto zmení item alebo vynechá raidy bez ospravedlnenia, bonus stratí. Bench (online a načas) bonus získava tiež.
 
 ## Inštalácia
-Priečinok `GuildSR` skopíruj do `Interface\AddOns` v inštalácii WoW Forever, takže vznikne cesta `...\Interface\AddOns\GuildSR\GuildSR.toc`. V hre otvoríš okno príkazom `/gsr`.
+1. Stiahni najnovšiu verziu z [CurseForge](https://www.curseforge.com/projects/1893175) alebo z [Releases](https://github.com/Tuaros/GuildSR/releases) (`GuildSR-vX.Y.Z.zip`).
+2. Zmaž starý priečinok `GuildSR` a zip rozbaľ do `World of Warcraft\_forever_\Interface\AddOns`.
+3. Cesta musí byť `...\Interface\AddOns\GuildSR\GuildSR.toc`.
+4. V hre otvoríš okno príkazom `/gsr` alebo tlačidlom pri minimape.
 
-Addon si musí nainštalovať každý člen guildy. Dáta sa medzi hráčmi synchronizujú automaticky cez guild kanál.
+Všetci v guilde by mali mať **rovnakú verziu**. Hráč so starou verziou dostane upozornenie.
 
-## Správy addonu
-Správy addonu sa nepíšu do chatu, ukladajú sa do záložky **Log** (posledných 300). Dôležité správy (potvrdenie SR, chyby, odmietnuté SR, trade) navyše krátko bliknú na obrazovke. `/gsr chat` alebo tlačidlo v záložke Log zapne aj výpis do chatu. Odpovede na `/gsr` príkazy idú vždy do chatu.
+## Záložky
+- **My SR** – strom inštancií s **dátumami raidov** a bossmi, vyhľadávanie, filtre (Weapons, Armor, Jewelry, My class, Reserved), tlačidlá **+ Reserve** a **Submit SR**. Vpravo **Item detail**: tvoj bonus, progres, poradie hráčov a história lootu. Uzavreté raidy sa dajú skryť.
+- **Raid** (officeri) – karta pre každého hráča s bonusom pri každom SR iteme, dochádzka, Lock SR, Load present, Announce SR, výber **raid managera**, Close raid. Po uzavretí ukáže zmenu bodov, napr. `-100 (+200 -> +100)`.
+- **Loot** – všetky dropy raidu a ich stav, **Collector**, **čas na roll** (10–60 s), **Test roll**.
+- **Points** – rebríček: kto je na rade na každý item. Officeri môžu body upraviť.
+- **Officer** – plánovanie raidov (inštancia, dátum, čas, počet SR), pravidlá bodov, pridanie/odstránenie itemov z loot tabuľky, synchronizácia, zálohy, export.
+- **PUG** – SR pre skupiny z worldu (nižšie).
 
-Ak má hráč starú verziu addonu, pri prvej správe od novšej verzie dostane okno s upozornením, správu do chatu a v titulku okna addonu sa zobrazí červené *OUTDATED*. Upozornia sa aj hráči so staršími verziami, ktoré tento systém ešte nemajú.
+## Rolly a loot
+- **Roll okno** vyskočí každému s addonom: odpočítavanie, roll + bonus, kto ešte nerollol. Po skončení sa samo zavrie (dá sa vypnúť v Settings).
+- Poradie: **SR (roll + bonus) > main spec (`/roll 100`) > off spec (`/roll 99`)**. Remízy sa rerollujú.
+- Raid manager potvrdí **Award**. Šípkou vedľa môže item dať komukoľvek v skupine bez ohľadu na výsledok.
+- **Test roll** – vyskúšanie bez písania do chatu, bez pridelenia a bez zmeny bodov (fake rolly aj pohľad hráča).
+- **Master loot z mobky** – pri spôsobe lootu *Master Looter* ide item víťazovi rovno. Ak sa loot okno počas rollu zavrelo, addon item rozdá pri ďalšom otvorení.
+- **Collector** – hráči s addonom automaticky passnú a jeden hráč zbiera loot. Bez collectora si každý rolluje need/greed sám a addon zapíše, kto čo vyhral.
+- **Auto-trade** – pri trade s víťazom addon vloží jeho itemy do trade okna. **Alt+klik** na item spustí roll.
 
-## Ovládanie
-- **Minimap tlačidlo:** ľavý klik otvorí/zatvorí okno, pravý klik otvorí záložku Raid, ťahaním sa posúva okolo minimapy. `/gsr minimap` ho skryje alebo zobrazí.
-- **Výber raidu:** klik na názov raidu hore v okne. Otvorené raidy sú v zozname prvé. Naraz môže byť otvorených viac raidov (napr. Hyjal a UBRS v jednom týždni). Pri lootovaní addon sám vyberie otvorený raid pre inštanciu, v ktorej práve si.
-- **Officer nastaví SR hráčovi:** záložka Raid → *Edit SR* pri hráčovi, alebo v záložke My SR tlačidlo *SR for: ...* vľavo dole. Officer môže meniť SR aj po zamknutí.
-- **Upozornenia:** officer dostane do chatu správu, keď niekto odošle SR. Vypnúť/zapnúť: `/gsr notify`.
+## PUG režim
+Pre skupiny z worldu. Všetko je iba u vedúceho PUGu – nič sa neposiela guilde a guildové body sa nemenia.
+- **Import softres.it** (Gargul Export alebo CSV) – session sa spustí sama s raidom, počtom SR, rezerváciami aj hard reserves.
+- SR prídu **šepotom** (od kohokoľvek), importom, alebo ich vedúci pridá za hráča zo zoznamu.
+- **Hard reserve** – item ide hráčovi bez rollu.
+- Voľba **rovnaký item viackrát** – každé SR = jeden hod navyše, počíta sa najvyšší.
+- Hráči s GuildSR vidia PUG v **My SR** a dostanú roll okno. Meniť session môže iba vedúci.
+- Roll sa oznamuje v raid warningu s odpočítavaním **5-4-3-2-1**. Posledných 10 PUGov sa ukladá aj s výhrami.
 
 ## SR cez šepot (pre hráčov bez addonu)
-Hráč pošle šepot **ktorémukoľvek officerovi, ktorý má addon a je online**. Addon odpovie šepotom.
+Hráč pošle šepot officerovi s addonom (v PUGu vedúcemu PUGu). Addon odpovie šepotom.
 
 | Šepot | Čo spraví |
 |---|---|
-| `!sr Felstriker` | pridá item do SR (stačí časť mena, nezáleží na veľkých písmenách) |
+| `!sr Felstriker` | pridá item (stačí časť mena) |
 | `!sr [item]` | pridá item podľa linku (shift-klik) |
 | `!sr Felstriker, Eye of Rend` | viac itemov naraz |
-| `!sr ubrs Felstriker` | keď je otvorených viac raidov: hyjal / barrow / ony / ubrs |
+| `!sr ubrs Felstriker` | keď je otvorených viac raidov: hyjal / barrow / ony / ubrs / strat / scholo |
 | `!sr remove Felstriker` | odoberie item |
 | `!sr clear` | zmaže všetky SR |
-| `!sr list` | pošle späť aktuálne SR a body |
+| `!sr list` | pošle späť aktuálne SR |
 | `!sr help` | nápoveda |
 
-Platia rovnaké pravidlá ako v addone (počet SR, zámok, item musí byť v inštancii). Šepkať môžu iba členovia guildy alebo hráči v officerovej skupine. Officer môže návod jedným klikom poslať do raidu tlačidlom *Announce SR (/rw)* v záložke Raid (alebo `/gsr announce`). Officer si to môže vypnúť cez `/gsr whisper` a skryť tieto šepoty v chate cez `/gsr hidewhispers`.
-
-## Loot master (záložka Loot)
-- **Rozpoznanie lootu:** keď officer otvorí loot okno bossa, všetky itemy od nastavenej kvality (predvolene epic) sa zapíšu do záložky *Loot*. Addon číta aj správy „X receives loot: [item]“, takže vie, kto item reálne má.
-- **Zberač (Collector):** officer v záložke Loot nastaví hráča, ktorý zbiera loot. Hráči s addonom potom pri group loot rolloch automaticky passnú, zberač dá need/greed. Platí iba v inštancii otvoreného raidu a iba ak je zberač v skupine. Zberač by mal byť officer, aby sa tradeovanie zapisovalo. Vypnutie pre seba: `/gsr autopass`.
-- **Pridelenie:** *Roll* (so SR bonusmi), alebo *Award...* (hráč, Disenchant, Guild bank, späť na pending, odstrániť). Rýchla skratka: **Alt+klik** na item v taške, v loot okne alebo v chate spustí roll (`/gsr altclick` vypne).
-- **Odovzdanie:** ak hra dovolí master loot a loot okno je otvorené, item ide víťazovi priamo. Inak cez trade: *Trade* otvorí trade s víťazom a addon mu pridelené itemy sám vloží do trade okna (`/gsr autotrade` vypne). Po dokončení tradu sa drop označí ako hotový.
-
 ## Kto čo môže
-- **Officer** je každý s guild rankom `<=` nastavenej hodnoty (predvolene 0 = GM a 1 = officer). Môže vytvoriť raid, zamknúť alebo odomknúť SR, zapisovať dochádzku, spustiť roll, prideliť item, uzavrieť raid, upraviť body a meniť pravidlá. Hodnotu officer ranku môže zmeniť iba GM.
-- **Člen** si môže iba vybrať a odoslať vlastné SR, a to len kým je raid otvorený.
-- Každý addon pri prijatí zmeny overí guild rank odosielateľa. Ak člen pošle zmenu, na ktorú nemá právo, ostatné addony ju odmietnu.
+- **Officer** = guild rank `<=` nastavenej hodnoty (predvolene GM a rank 1). Hodnotu mení iba GM. Officer plánuje raidy, zapisuje dochádzku, rolluje, prideľuje a upravuje body.
+- **Raid manager** – po zamknutí SR sa vyberie jeden officer. Kým je nastavený, raid môže meniť iba on alebo GM.
+- **Člen** mení iba svoje vlastné SR, kým je raid otvorený.
+- Každý addon overuje rank odosielateľa sám podľa guild rosteru. Meno odosielateľa dopĺňa server hry, takže sa nedá sfalšovať.
+- **Prepísať dáta celej guilde** („Send data“) môže iba GM alebo raid manager. Pred každým prepísaním iným officerom si addon uloží **zálohu** (posledných 5): Officer → Backups alebo `/gsr restore`.
 
-## Priebeh raidu
-1. **Officer → Create raid** (alebo tlačidlo *Create raid* v záložke Raid) (Hyjal Summit / Barrow Deeps / Onyxia, počet SR).
-2. **Hráči → My SR**: zaškrtnú itemy a dajú *Submit SR*. Pri každom iteme vidia svoj nabraný bonus.
-3. **Officer → Raid → Lock SR** pred pullom.
-4. **Officer → Load present** označí všetkých v skupine ako *Present*. Bench, meškanie a ospravedlnenie sa nastavia tlačidlom *Status...* (výber zo zoznamu). Funguje až po vytvorení raidu v kroku 1.
-5. **Loot**: keď officer otvorí loot okno bossa, vedľa sa ukáže panel s itemmi a tlačidlom *Roll*. Roll sa dá spustiť aj príkazom `/gsr roll [shift-klik na item]`.
-   - Addon v raide oznámi, kto má item v SR a s akým bonusom.
-   - Hráči dajú `/roll` alebo kliknú na tlačidlo v okne. Výsledok je roll + bonus a ak má item niekto v SR, počítajú sa iba rolly SR hráčov.
-   - Officer potvrdí *Award* a víťazovi sa body za ten item vynulujú.
-6. **Officer → Close raid**: body sa prepočítajú a dáta sa pošlú celej guilde.
-
-## Pravidlá bodov (ako sú naprogramované)
-Všetky čísla sa dajú zmeniť v záložke Officer. Body sa vedú pre hráča + inštanciu + item.
+## Pravidlá bodov (predvolené)
 
 | Situácia pri uzavretí raidu | Výsledok |
 |---|---|
-| Prítomný, item v SR | +100 (prvý raid 0 → 100, takže 10. raid za sebou = +900) |
+| Prítomný, item v SR | +100 |
 | Neskoro, item v SR | +100 −50 |
 | Bench (online, načas), mal SR | +100 |
-| Bench bez SR | nič nezíska, nič nestratí |
-| Prítomný/bench, ale SR na iný item | body za pôvodný item prepadnú |
+| Bench bez SR | nič sa nemení |
+| SR na iný item | body za pôvodný item prepadnú |
 | Ospravedlnený | nič sa nemení |
-| Mal SR a neprišiel bez ospravedlnenia | −100 na SR itemoch, +1 absencia |
-| Nemal SR a nebol prítomný, ale má body | +1 absencia (bez mínusu) |
-| 2 absencie po sebe | všetky body v inštancii sa zmažú |
+| Mal SR a neprišiel bez ospravedlnenia | −100 a +1 absencia |
+| 2 absencie po sebe | body v inštancii sa zmažú |
 | Získal item | body za ten item sa zmažú |
 
-Body nikdy neklesnú pod 0. Hráč so SR, ktorému officer nenastaví stav, sa pri uzavretí berie ako *Neprišiel*. Addon na to pred uzavretím upozorní.
+Všetko sa dá zmeniť v záložke Officer. Body nikdy neklesnú pod 0.
 
-## Databáza itemov
-`Data/LootTables.lua` obsahuje kompletné loot tabuľky fázy 1 (stav k 21. 12. 2026, zdroj: conquestcapped.com, ID z odkazov na Wowhead):
-- **Hyjal Summit**: 13 bossov + trash, 240 itemov
-- **The Barrow Deeps**: 9 bossov (vrátane Umbrinotha) + trash, 105 itemov
-- **Onyxia's Lair**: 20 itemov (vrátane tokenov na tier helmu)
-- **Stratholme** a **Scholomance** (5 hráčov): kompletné loot tabuľky, sledujú sa aj modré (rare) itemy. Zdroj: wowtbc.gg.
-- **Upper Blackrock Spire** (10 hráčov): 10 bossov + trash, 81 itemov. Zdroj: wowtbc.gg. Táto stránka berie dropy pôvodných dungeonov z Classic tabuliek, takže niektoré itemy mohli byť vo Forever presunuté.
+## Loot tabuľky
+Hyjal Summit, The Barrow Deeps, Onyxia's Lair, Upper Blackrock Spire, Stratholme a Scholomance (zdroje: conquestcapped.com, wowtbc.gg). Chýbajúci item si addon zapíše sám, keď raid manager otvorí loot bossa. Officeri môžu itemy pridať alebo odstrániť v Officer → Loot table, keď Forever zmení loot.
 
-Každý item má ItemID a anglické meno. Podľa mena sa dá v záložke *My SR* vyhľadávať (pole vpravo hore, hľadá aj podľa bossa). Skutočný názov, ikonu a tooltip si addon berie z hry.
+## Príkazy
 
-Ak niektorý item chýba, addon si ho zapíše sám, keď officer otvorí loot okno bossa. Officer ho môže pridať aj ručne v záložke Officer (ItemID alebo shift-klik).
+| Príkaz | |
+|---|---|
+| `/gsr` | otvorí / zavrie okno |
+| `/gsr roll [item]` · `/gsr testroll [item]` | roll · testovací roll |
+| `/gsr announce` | návod na SR do raidu |
+| `/gsr requestsr` · `/gsr versions` | požiadať o SR znova · verzie addonu online členov |
+| `/gsr sync` | poslať dáta guilde |
+| `/gsr backups` · `/gsr restore <n>` | zoznam / obnovenie záloh |
+| `/gsr pug` | výpis aktuálnej PUG session |
+| `/gsr export` | JSON export |
+| `/gsr log` · `/gsr chat` | log správ · výpis správ aj do chatu |
+| `/gsr minimap` · `/gsr notify` · `/gsr whisper` · `/gsr hidewhispers` | prepínače |
+| `/gsr autotrade` · `/gsr autopass` · `/gsr altclick` | prepínače loot mastera |
 
-## Keď sa SR od člena neukáže u officera
-1. Všetci musia mať **rovnakú verziu** addonu. Officer uvidí v chate upozornenie, keď niekto má starú verziu. Tlačidlo *Versions* v záložke Officer (alebo `/gsr versions`) vypíše verzie online členov.
-2. Člen po odoslaní SR dostane potvrdenie „Your SR was received by …“. Ak nepríde do 15 sekúnd, addon ho upozorní.
-3. Ak officer SR odmietne, v chate uvidí červené **„Rejected SR from …“** s dôvodom.
-4. *Request SRs* (záložka Officer, `/gsr requestsr`) požiada všetkých online členov, aby SR poslali znova.
-5. `/gsr comm` vypisuje každú prijatú addon správu (na hľadanie chýb).
+## Obmedzenia
+- Forever má Midnight obmedzenia pre addony („secret values“). Addon preto neposiela dáta počas boja.
+- Rozdávanie z mobky vyžaduje spôsob lootu *Master Looter* a teba ako master lootera.
+- V battlegroundoch hra obmedzuje linkovanie itemov do chatu.
 
-## Známe obmedzenia
-- Kód je zatiaľ **netestovaný v hre**. Prvé spustenie treba skúsiť s 2–3 ľuďmi.
-- Forever má Midnight obmedzenia pre addony („secret values“). Addon preto neposiela dáta počas boja a rolly vyhodnocuje až po boji.
-- Ak nie je online žiadny officer, SR sa uloží u hráča a odošle sa znova, keď sa officer pripojí.
-- Officer, ktorý bol offline, dostane pri prihlásení najnovšie dáta od iného officera. Ak práve nikto iný nie je online, treba použiť tlačidlo *Send data to guild*.
+## Vydanie novej verzie
+Zvýšiť verziu v `GuildSR.toc` a `Core.lua`, dopísať `## vX.Y.Z` do `CHANGELOG.md` a poslať do `main`. Potom na GitHube **Releases → Draft a new release → tag `vX.Y.Z`** → Publish. GitHub Actions zabalí zip, nahrá ho na CurseForge a priloží k releasu.
 
-## Ďalšie kroky
-- **Krok 3:** prihlasovanie na raidy v addone (prihlásený / ospravedlnený / bench) a automatická dochádzka.
-- **Krok 4:** Discord bot. WoW addon nemá prístup na internet, takže prepojenie pôjde cez export/import textu (JSON export už je v záložke Officer) alebo cez malú desktop aplikáciu, ktorá číta súbor `WTF\Account\<účet>\SavedVariables\GuildSR.lua`.
-
-## Vydanie novej verzie (automaticky na GitHub a CurseForge)
-Jednorazové nastavenie v GitHube (*Settings → Secrets and variables → Actions*):
-- **Secret** `CF_API_TOKEN`: API token z CurseForge.
-- **Variable** `CF_PROJECT_ID`: číselné ID projektu na CurseForge (pravý panel na stránke projektu).
-- **Variable** `CF_GAME_VERSIONS` (nepovinné): verzie hry oddelené čiarkou, predvolene `1.60.1`.
-
-Vydanie: zvýšiť verziu v `GuildSR.toc` (`## Version:`) a v `Core.lua` (`ns.VERSION`), dopísať `## vX.Y.Z` do `CHANGELOG.md`, commitnúť a pushnúť tag `vX.Y.Z`. GitHub Actions potom skontroluje verziu, zabalí `GuildSR-vX.Y.Z.zip`, nahrá ho na CurseForge a vytvorí GitHub Release.
+## Knižnice tretích strán
+[LibDeflate](https://github.com/SafeteeWoW/LibDeflate) (zlib License) a LibStub (public domain) – na čítanie exportov zo softres.it v PUG režime.

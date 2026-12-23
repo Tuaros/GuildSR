@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Soft reserve with a stacking roll bonus, raid attendance and loot master tools — inside the game.</b><br>
+  <b>Soft reserve with a stacking roll bonus, raid attendance, loot master tools and a PUG mode — inside the game.</b><br>
   For <b>World of Warcraft: Forever</b> (patch 1.60.1, interface 16001).
   &nbsp;·&nbsp; <a href="README.sk.md">Slovenská verzia</a>
 </p>
@@ -16,35 +16,50 @@ GuildSR is a guild loot addon built around one idea: **showing up should earn yo
 
 Every raider soft-reserves (SR) items before a raid. The first time you reserve an item it is a normal SR roll. Every following raid where you reserve **the same item** and attend, you gain a bonus (+100 by default) that is added to your `/roll` for that item. The bonus stacks, so a rare drop you have reserved 10 raids in a row rolls with **+900**. Switch items or skip raids without notice and you lose it. Sitting on the bench, online and on time, still earns the bonus, so nobody is punished for being ready.
 
-Everything runs inside the game: reserving, attendance, rolling, awarding and handing items over by trade. Players without the addon can reserve by whisper.
+Everything runs inside the game: reserving, attendance, rolling, awarding and handing items over. Players without the addon can reserve by whisper. For groups from the world there is a separate **PUG mode** with softres.it import.
 
 ## Features
 
 **Soft reserves**
-- Pick SRs from the full loot tables of Hyjal Summit, The Barrow Deeps, Onyxia's Lair, Upper Blackrock Spire, Stratholme and Scholomance, with search by item or boss name.
-- Officers set the number of SRs per raid, lock and unlock reserves, and can set SRs for other players.
-- Several raids can be open at once (e.g. Hyjal and UBRS in the same week).
-- **SR by whisper** for players without the addon: `!sr Felstriker`, `!sr remove …`, `!sr list`.
-- One-click **Announce SR** posts the whisper instructions to `/rw`.
+- Modern window with icons: instances, **raid dates** and bosses in a tree, search, filters (Weapons, Armor, Jewelry, My class, Reserved) and **+ Reserve** buttons.
+- **Item detail** with your current bonus, progress, the priority queue and loot history.
+- Loot tables of Hyjal Summit, The Barrow Deeps, Onyxia's Lair, Upper Blackrock Spire, Stratholme and Scholomance. Officers can add or remove items when Forever changes the loot.
+- Officers plan raids with a date and time, set the number of SRs, lock reserves and can reserve for other players. Several raids can be open at once.
+- **SR by whisper** for players without the addon: `!sr Felstriker`, `!sr remove ...`, `!sr list`.
+- One click posts the whisper instructions to `/rw`. Closed raids can be hidden from the list.
 
 **Points (stacking roll bonus)**
 - Attendance per raid: Present, Late, Bench, Excused, No-show.
 - Points are calculated when the raid is closed and are fully configurable (see the table below).
+- **Item leaderboard**: who is next in line for every item.
+- **Raid roster** (officers): a card per player with the bonus next to every reserved item, and the change after the raid, e.g. `-100 (+200 -> +100)`.
 - Full change history and manual corrections for officers.
 
-**Loot master (Gargul-style)**
-- Detects loot from boss loot windows and from "X receives loot" chat messages.
-- **Loot tab** with every drop, its SR holders and its status (pending → awarded → done, disenchant, guild bank).
-- Rolls with SR bonuses, ties and rerolls, captured automatically from `/roll`.
-- **Collector mode**: raiders with GuildSR auto-pass on group loot rolls so one officer collects the loot.
-- **Auto-trade**: open a trade with the winner and GuildSR puts their awarded items into the trade window.
-- Uses master loot directly if the game allows it. **Alt+click** any item to roll it.
+**Rolls and loot master (Gargul-style)**
+- **Roll window** for everyone with the addon: countdown, roll + bonus bars, players still waiting. Closes by itself when the roll ends (setting).
+- Order: **SR (roll + bonus) > main spec (`/roll 100`) > off spec (`/roll 99`)**. Ties and rerolls are handled.
+- The raid manager sets the roll time (10-60 s) per raid and can **award to anyone** in the group, ignoring the result.
+- **Test roll**: try the whole flow without posting to chat, awarding items or changing points (fake rolls and player view included).
+- Detects loot from boss loot windows and from "X receives loot" chat messages. **Loot tab** with every drop and its status.
+- **Master loot from the corpse**: awarded items are given automatically, even if the loot window was closed during the roll.
+- **Collector mode**: raiders with GuildSR auto-pass and one player collects the loot. Without a collector everyone rolls need/greed and GuildSR still records who won.
+- **Auto-trade**: open a trade with the winner and GuildSR puts their items into the trade window. **Alt+click** any item to roll it.
 
-**Guild sync**
+**PUG mode**
+For groups from the world. Local only: nothing is sent to your guild and guild points do not change.
+- **Import from softres.it** (Gargul Export or CSV): the session starts with the raid, SR count, reserves and hard reserves.
+- SRs by whisper (from anyone), by import, or added by you from a list of group members.
+- **Hard reserves**: items that go to a player without a roll.
+- Option to SR **the same item more times**: every SR = one more roll, the highest counts.
+- Players with GuildSR see the PUG in their **My SR** tab and get the roll window. Only the PUG leader can change the session.
+- Rolls are announced in raid warning with a **5-4-3-2-1 countdown**. The last 10 sessions are kept with who won what.
+
+**Guild sync and safety**
 - Data syncs between all guild members through hidden addon messages.
-- Only officers (guild rank you choose) can change raids, attendance and points; every client verifies this.
-- Confirmation when an officer receives your SR, a warning when someone runs an outdated version, and a message log inside the addon instead of chat spam.
-- JSON export, ready for a future Discord bot.
+- Only officers (guild rank you choose) can change raids, attendance and points; every client verifies this. A raid manager can be chosen per raid.
+- Only the GM or the raid manager can overwrite the guild's data. **Automatic backups** (last 5) before another officer overwrites yours, with `/gsr restore`.
+- Confirmation when an officer receives your SR, a warning when someone runs an outdated version, and a message log instead of chat spam.
+- Themes, window size, minimap button (round and square minimaps), JSON export.
 
 ## Point rules (defaults)
 
@@ -64,9 +79,9 @@ All values can be changed in the Officer tab. Points never go below 0.
 
 ## Installation
 
-1. Download the latest version: **Code → Download ZIP** (or a release).
-2. Unzip it into the `Interface\AddOns` folder of your WoW: Forever installation.
-3. Rename the folder to exactly **`GuildSR`**, so the path is `…\Interface\AddOns\GuildSR\GuildSR.toc`.
+1. Download the latest version from [CurseForge](https://www.curseforge.com/projects/1893175) or from [Releases](https://github.com/Tuaros/GuildSR/releases) (`GuildSR-vX.Y.Z.zip`).
+2. Delete an old `GuildSR` folder, then unzip into the `Interface\AddOns` folder of your WoW: Forever installation.
+3. The path must be `…\Interface\AddOns\GuildSR\GuildSR.toc`.
 4. Start the game, make sure GuildSR is enabled on the character screen (AddOns), and type `/gsr`.
 
 Everybody in the guild should run **the same version**.
@@ -74,27 +89,35 @@ Everybody in the guild should run **the same version**.
 ## Quick start
 
 **Officers**
-1. `/gsr` → **Raid** tab → **Create raid** (choose the instance and number of SRs).
-2. **Announce SR (/rw)** so everybody knows how to reserve.
-3. Before the pull: **Lock SR** and **Load present**; set Bench / Late / Excused with **Status…**.
-4. Optional: **Loot** tab → **Collector** to collect all loot yourself.
-5. Roll items from the loot panel, the Loot tab, or with Alt+click, then **Award** and trade.
-6. After the raid: **Close raid (points)**.
+1. `/gsr` -> **Officer** tab -> **Plan a raid** (instance, date, time, number of SRs).
+2. **Raid** tab -> **Announce SR** so everybody knows how to reserve.
+3. Before the pull: **Lock SR**, **Load present**, set Bench / Late / Excused, and pick a **raid manager**.
+4. **Loot** tab: choose a **Collector** (or none for need/greed) and the **roll time**. Try **Test roll** first.
+5. Roll items from the loot panel or with Alt+click, then **Award**. Items go out by master loot or trade.
+6. After the raid: **Close raid** - points are calculated.
 
 **Raiders**
-- `/gsr` → **My SR** → tick your items → **Submit SR**. You get a confirmation when an officer receives it.
+- `/gsr` -> **My SR** -> pick the raid date -> **+ Reserve** -> **Submit SR**. You get a confirmation when an officer receives it.
 - No addon? Whisper an officer: `!sr <item name or link>`.
+- When a roll starts, the roll window pops up: **Main spec (100)** or **Off spec (99)**.
+
+**PUG**
+- `/gsr` -> **PUG** -> **Import softres.it** (or choose the instance and **Start PUG session**) -> **Post rules (/rw)**.
+- Players whisper you `!sr [item]` or use **My SR**. Roll and award as in a guild raid.
 
 ## Commands
 
 | Command | |
 |---|---|
 | `/gsr` | open / close the window (or click the minimap button) |
-| `/gsr roll [item]` | start a roll (officers) |
+| `/gsr roll [item]` | start a roll (officers, PUG leader) |
+| `/gsr testroll [item]` | test roll - nothing is posted, awarded or changed |
 | `/gsr announce` | post SR instructions to the raid (officers) |
 | `/gsr requestsr` | ask all online members to re-send their SRs (officers) |
 | `/gsr versions` | show the GuildSR version of online members |
-| `/gsr sync` | send all data to the guild (officers) |
+| `/gsr sync` | send all data to the guild (officers; overwrite only GM / raid manager) |
+| `/gsr backups` · `/gsr restore <n>` | list / restore automatic backups |
+| `/gsr pug` | show the current PUG session (debug) |
 | `/gsr export` | JSON export |
 | `/gsr log` · `/gsr chat` | open the message log · also print addon messages to chat |
 | `/gsr minimap` · `/gsr notify` · `/gsr whisper` · `/gsr hidewhispers` | toggles |
@@ -103,7 +126,8 @@ Everybody in the guild should run **the same version**.
 ## Notes and limitations
 
 - WoW: Forever applies the Midnight addon restrictions ("secret values"). GuildSR therefore does not sync during combat and some chat information may be hidden during boss encounters.
-- The loot method and item trading rules of Forever raids were not fully documented when this was written. Auto-trade only works if raid loot can be traded to other raid members.
+- Giving items from the corpse needs the loot method **Master Looter** with you as the master looter. Otherwise use a collector and trade.
+- Linking items to chat is limited by the game inside battlegrounds.
 - Loot tables come from public Forever loot databases (conquestcapped.com, wowtbc.gg). Missing items are learned automatically when an officer opens a boss loot window.
 - Character names: Forever sometimes reports only the first name and sometimes the full name with surname. GuildSR matches them using the guild and raid roster.
 
