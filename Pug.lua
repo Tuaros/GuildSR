@@ -16,8 +16,34 @@ local function DB()
 end
 
 function Pug:Active()
-    return DB().active
+    local s = DB().active
+    -- zabudnutá session (12 h od začiatku) sa ukončí sama, aby neprevzala ďalší guild raid
+    if s and ns.Now() - (s.started or 0) > 12 * 3600 then
+        Pug:End(true)
+        ns:Print("Your PUG session (" .. ns.Loot:InstanceName(s.instance) .. ") was ended automatically after 12 hours.", "important")
+        return nil
+    end
+    -- v guild raide: ak som v inštancii otvoreného guild raidu (a PUG je na inú inštanciu), PUG sa nepoužije
+    if s then
+        local here = ns.Loot.CurrentInstance and ns.Loot:CurrentInstance()
+        if here and here ~= s.instance and ns.OpenRaids then
+            for _, r in ipairs(ns:OpenRaids()) do
+                if r.instance == here then return nil end
+            end
+        end
+    end
+    return s
 end
+
+-- pripomienka po prihlásení, že beží PUG session
+ns:On("GSR_READY", function()
+    C_Timer.After(10, function()
+        local s = DB().active
+        if s then
+            ns:Print("A PUG session is still active (" .. ns.Loot:InstanceName(s.instance) .. "). Rolls and !sr whispers use the PUG until you press End in the PUG tab.", "important")
+        end
+    end)
+end)
 
 function Pug:History()
     return DB().history

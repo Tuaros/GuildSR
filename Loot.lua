@@ -154,7 +154,14 @@ ns:On("LOOT_OPENED", function()
         return
     end
     if not ns:IsOfficer() then return end
-    local raid = ns.UI:RaidForLoot()
+    -- loot zapisovať iba v inštancii, ku ktorej patrí otvorený raid (nie pri farmení vonku)
+    local here = Loot:CurrentInstance()
+    if not here then return end
+    local raid
+    local open = ns:OpenRaids()
+    for i = #open, 1, -1 do
+        if open[i].instance == here then raid = open[i] break end
+    end
     if not raid or raid.status == "closed" then return end
     if not ns:CanManage(raid) then return end -- raid má iného správcu
     local items = Loot:ScanLootWindow(raid.instance)

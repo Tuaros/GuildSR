@@ -133,7 +133,7 @@ function UI:SignupRaid()
     local list = S:Upcoming()
     local r = self.suRaid and ns:GetRaid(self.suRaid)
     if r and r.status ~= "closed" then return r end
-    r = list[1]
+    r = S:Next(list)
     self.suRaid = r and r.id
     return r
 end

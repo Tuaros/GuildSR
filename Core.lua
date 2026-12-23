@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.5.6"
+ns.VERSION = "0.5.7"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -258,8 +258,8 @@ end
 
 -- Odtlačok obsahu dát (bez signupov, logu a pomocných polí). Rovnaký počet zmien, ale iný
 -- odtlačok = dáta sa rozišli (napr. dvaja officeri menili dáta, keď neboli online naraz).
-local HASH_SKIP = { signups = true, suDel = true, log = true, seenOps = true, seenOrder = true, opLog = true,
-    rev = true, orev = true, updatedAt = true, updatedBy = true, lastOpT = true }
+local HASH_SKIP = { log = true, seenOps = true, seenOrder = true, opLog = true,
+    rev = true, orev = true, updatedAt = true, updatedBy = true, lastOpT = true, mt = true, cfgT = true }
 -- prázdne tabuľky sa berú ako neexistujúce (u niekoho {} a u iného nil = rovnaké dáta)
 local function canon(v)
     if type(v) ~= "table" then return tostring(v) end
@@ -282,6 +282,128 @@ end
 
 local hashCache = {}
 function ns:InvalidateHash() hashCache = {} end
+ns.Canon = canon
+
+-- Spojenie dvoch verzií dát (moje + od officera) bez straty:
+--  - raidy: chýbajúce sa doplnia; ten istý raid -> novšia verzia od officera (mt), SR po hráčoch
+--    podľa času (srAt), signupy podľa času zmeny; zmazané raidy (raidDel) sa nevrátia
+--  - body: po hráčoch a inštanciách podľa času poslednej zmeny (mt)
+--  - nastavenia a loot tabuľky: novšie (cfgT)
+local function pickNewer(a, ta, b, tb)
+    ta, tb = tonumber(ta) or 0, tonumber(tb) or 0
+    if ta ~= tb then return ta > tb end
+    return canon(a) >= canon(b)  -- rovnaký čas: rozhodne obsah (u všetkých rovnako)
+end
+
+function ns:MergeStates(mine, new)
+    local out = new
+    -- zmazané raidy
+    local del = {}
+    for _, src in ipairs({ mine.raidDel, new.raidDel }) do
+        if type(src) == "table" then
+            for id, t in pairs(src) do if tonumber(t) then del[id] = math.max(del[id] or 0, tonumber(t)) end end
+        end
+    end
+    out.raidDel = del
+    -- raidy
+    local raids = {}
+    for id, r in pairs(new.raids or {}) do if type(r) == "table" then raids[id] = r end end
+    for id, r in pairs(mine.raids or {}) do
+        local o = raids[id]
+        if type(r) ~= "table" then
+        elseif not o then
+            raids[id] = r
+        else
+            local base, other = o, r
+            if pickNewer(r, r.mt, o, o.mt) then base, other = r, o end
+            if base.status ~= "closed" then
+                -- SR po hráčoch: novší výber vyhrá
+                base.sr = type(base.sr) == "table" and base.sr or {}
+                base.srAt = type(base.srAt) == "table" and base.srAt or {}
+                base.srBy = type(base.srBy) == "table" and base.srBy or {}
+                local oat = type(other.srAt) == "table" and other.srAt or {}
+                local osr = type(other.sr) == "table" and other.sr or {}
+                local names = {}
+                for n in pairs(osr) do names[n] = true end
+                for n in pairs(oat) do names[n] = true end
+                for n in pairs(names) do
+                    if (tonumber(oat[n]) or 0) > (tonumber(base.srAt[n]) or 0) or (base.sr[n] == nil and oat[n] == nil and osr[n]) then
+                        base.sr[n] = osr[n]
+                        base.srAt[n] = oat[n]
+                        base.srBy[n] = type(other.srBy) == "table" and other.srBy[n] or nil
+                    end
+                end
+                -- signupy
+                if ns.Signups and ns.Signups.MergeRaid then ns.Signups.MergeRaid(base, other.signups, other.suDel) end
+            end
+            raids[id] = base
+        end
+    end
+    for id, t in pairs(del) do
+        local r = raids[id]
+        if r and (tonumber(r.mt) or 0) <= t then raids[id] = nil end
+    end
+    out.raids = raids
+    local order = {}
+    for id in pairs(raids) do order[#order + 1] = id end
+    table.sort(order, function(a, b)
+        local ca, cb = tonumber(raids[a].created) or 0, tonumber(raids[b].created) or 0
+        if ca ~= cb then return ca < cb end
+        return a < b
+    end)
+    out.raidOrder = order
+    -- body
+    local players = {}
+    local function insts(p)
+        local t = {}
+        for _, k in ipairs({ "bonus", "miss", "mt" }) do
+            if type(p[k]) == "table" then for inst in pairs(p[k]) do t[inst] = true end end
+        end
+        return t
+    end
+    local allNames = {}
+    for n in pairs(new.players or {}) do allNames[n] = true end
+    for n in pairs(mine.players or {}) do allNames[n] = true end
+    for n in pairs(allNames) do
+        local a = type(mine.players[n]) == "table" and mine.players[n] or {}
+        local b = type((new.players or {})[n]) == "table" and new.players[n] or {}
+        local rec = { bonus = {}, miss = {}, mt = {} }
+        local all = insts(a)
+        for inst in pairs(insts(b)) do all[inst] = true end
+        for inst in pairs(all) do
+            local at = type(a.mt) == "table" and a.mt[inst] or 0
+            local bt = type(b.mt) == "table" and b.mt[inst] or 0
+            local src = b
+            local ab = { (a.bonus or {})[inst], (a.miss or {})[inst] }
+            local bb = { (b.bonus or {})[inst], (b.miss or {})[inst] }
+            if pickNewer(ab, at, bb, bt) then src = a end
+            rec.bonus[inst] = type(src.bonus) == "table" and src.bonus[inst] or nil
+            rec.miss[inst] = type(src.miss) == "table" and src.miss[inst] or nil
+            rec.mt[inst] = math.max(tonumber(at) or 0, tonumber(bt) or 0)
+        end
+        players[n] = rec
+    end
+    out.players = players
+    -- nastavenia, loot tabuľky
+    if (tonumber(mine.cfgT) or 0) > (tonumber(new.cfgT) or 0) then
+        out.config, out.customItems, out.hiddenItems = mine.config, mine.customItems, mine.hiddenItems
+        out.cfgT, out.rankSet = mine.cfgT, mine.rankSet
+    end
+    -- videné zmeny (spojiť, posledných 400)
+    local seen, orderS = {}, {}
+    for _, src in ipairs({ mine.seenOrder, new.seenOrder }) do
+        for _, u in ipairs(type(src) == "table" and src or {}) do
+            if not seen[u] then seen[u] = true orderS[#orderS + 1] = u end
+        end
+    end
+    while #orderS > 400 do seen[table.remove(orderS, 1)] = nil end
+    out.seenOps, out.seenOrder = seen, orderS
+    out.orev = math.max(tonumber(mine.orev) or 0, tonumber(new.orev) or 0)
+    out.lastOpT = math.max(tonumber(mine.lastOpT) or 0, tonumber(new.lastOpT) or 0)
+    out.rev = math.max(tonumber(mine.rev) or 0, tonumber(new.rev) or 0) + 1
+    return out
+end
+
 function ns:StateHash(st)
     st = st or self:S()
     if hashCache.st == st and hashCache.rev == st.rev then return hashCache.h end

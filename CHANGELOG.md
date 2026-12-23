@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.5.7
+Fixes from a review of realistic guild use. Everyone should update.
+- Sync: officers' data is now merged instead of replaced. Raids that only one side has are added (a raid planned by one officer no longer disappears when another officer was offline); for the same raid the newer officer version wins; SRs are merged per player by time, signups by time; points per player and instance by the time of the last change. Deleted raids do not come back.
+- Members on v0.5.3-0.5.5 can SR and sign up again (their change IDs are accepted).
+- Your own SR or signup change is no longer dropped just because an officer once set it for you - the newer one wins.
+- Raid manager: changes to a raid with a raid manager are made only by the manager (or the GM); manual point edits only by the GM or the manager of an open raid of that instance.
+- Absences: only players who had an SR or signed up for the raid get an absence. Players who signed up but have no status when the raid is closed get Bench (Can't come / Tentative = excused). The close window lists who gets Bench and who gets No-show.
+- PUG: a PUG session ends automatically after 12 hours, you are reminded after login, and it is not used while you are in the instance of an open guild raid.
+- Loot is only recorded inside the instance of an open raid (no more items from farming added to a raid's loot table).
+- Signups: new signups go to the next upcoming raid, not to an old raid that was never closed.
+
 ## v0.5.6
 Fixes from a fifth code review. Everyone should update.
 - Sync: which data is newer is now decided by the time of the latest officer change (not by the number of changes). When data differs, the newest officer change wins; a backup is made and officers are told.

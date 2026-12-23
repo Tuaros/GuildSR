@@ -526,7 +526,7 @@ end
 local function QueueFull(name, raw, fix)
     -- rovnakému hráčovi najviac raz za 2 minúty - iba ak mám odvtedy nové zmeny, tak skôr
     local last = fullSentTo[name]
-    if last and GetTime() - last.t < 120 and (ns:S().orev or 0) <= last.orev then return end
+    if last and GetTime() - last.t < 120 and last.h == ns:StateHash() then return end
     fullFor[name] = { raw = raw or name, fix = fix }
     if fullTimer then return end
     -- odpovie iba jeden officer: náhodné oneskorenie, ostatní sa dozvedia cez FULLFOR
@@ -544,7 +544,7 @@ local function QueueFull(name, raw, fix)
         else
             for _, n in ipairs(list) do Comm:BroadcastFull(false, fullFor[n].raw, fullFor[n].fix) end
         end
-        for _, n in ipairs(list) do fullSentTo[n] = { t = GetTime(), orev = ns:S().orev or 0 } end
+        for _, n in ipairs(list) do fullSentTo[n] = { t = GetTime(), h = ns:StateHash() } end
         wipe(fullFor)
     end)
 end
@@ -560,37 +560,16 @@ handlers.HELLO = function(d, sender, channel, rawSender)
             Comm:ResendMySR()
         end)
     end
-    local theirs = tonumber(d.orev)
-    if not theirs then return end -- stará verzia addonu (nové dáta by aj tak nerozbalila)
-    local st = ns:S()
-    local myRev = st.orev or 0
-    local senderOfficer, iAmOfficer = ns:IsOfficer(sender), ns:IsOfficer()
-    -- Kto má novšie dáta, rozhoduje čas poslednej zmeny od officera (lastOpT), pri rovnakom čase počet zmien.
-    local theirT, myT = tonumber(d.lt) or 0, st.lastOpT or 0
-    local theyNewer = theirT > myT or (theirT == myT and theirs > myRev)
-    -- hráč (nie officer) s rovnakým časom poslednej zmeny, ale iným obsahom: dáta officera platia
-    if iAmOfficer and not senderOfficer and theirT == myT then
-        local h = tonumber(d.h)
-        if h and h ~= ns:StateHash(st) then QueueFull(sender, rawSender, true) end
-        return
-    end
-    if theyNewer then
-        -- officer má novšie dáta -> ozvem sa, aby mi ich poslal (môj HELLO prišiel, keď nebol online)
-        if senderOfficer then HelloAgain() end
-        return
-    end
-    if not iAmOfficer then return end
-    if myT > theirT or myRev > theirs then
-        QueueFull(sender, rawSender, true) -- moje dáta sú novšie
-        return
-    end
-    -- rovnaký čas aj počet: porovnať obsah (zhoda mien rozhodne, kto pošle)
+    if not tonumber(d.orev) then return end -- stará verzia addonu (nové dáta by aj tak nerozbalila)
     local h = tonumber(d.h)
-    if not h or h == ns:StateHash(st) then return end
-    if not senderOfficer or ns.PlayerName() < sender then
+    if not h or h == ns:StateHash() then return end
+    -- dáta sa líšia: officer pošle svoje (príjemca si ich spojí so svojimi, nič sa nestratí)
+    if ns:IsOfficer() then
         QueueFull(sender, rawSender, true)
-    else
-        HelloAgain()
+        -- druhý officer: aj on mi pošle svoje (obaja si dáta spoja)
+        if ns:IsOfficer(sender) then HelloAgain() end
+    elseif ns:IsOfficer(sender) then
+        HelloAgain() -- officer má iné dáta: ozvem sa, nech mi ich pošle
     end
 end
 
@@ -602,7 +581,7 @@ handlers.FULLFOR = function(d, sender)
         local name = type(n) == "string" and ns.Short(n)
         if name then
             fullFor[name] = nil
-            fullSentTo[name] = { t = GetTime(), orev = ns:S().orev or 0 }
+            fullSentTo[name] = { t = GetTime(), h = ns:StateHash() }
             if ns.SameName(name, me) then Comm.fullExpected[sender] = GetTime() end
         end
     end
@@ -632,47 +611,44 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
         Comm.fullExpected[sender] = nil
     end
     local new = d.state
-    local inRev = tonumber(new.orev)
-    if not inRev or type(new.raids) ~= "table" or type(new.raidOrder) ~= "table" then return end
+    if not tonumber(new.orev) or type(new.raids) ~= "table" or type(new.raidOrder) ~= "table"
+        or type(new.players) ~= "table" then return end
     local mine = ns:S()
-    local myRev = mine.orev or 0
     local force = d.force and channel == "GUILD" and ns:CanForceSync(sender)
-    -- prijať novšie dáta: novšia posledná zmena od officera, pri rovnakom čase viac zmien;
-    -- pri úplnej zhode času aj počtu iba opravu (fix) s iným obsahom
-    local inT, myT = tonumber(new.lastOpT) or 0, mine.lastOpT or 0
-    local newer = inT > myT or (inT == myT and inRev > myRev)
-    -- oprava: rovnako nová posledná zmena, iný obsah. Hráč prijme verziu officera; officer iba pri
-    -- úplnej zhode času aj počtu (vtedy rozhodlo meno)
-    local fix = d.fix and inT == myT and (not ns:IsOfficer() or inRev == myRev)
-        and ns:StateHash(new) ~= ns:StateHash(mine)
-    if not (newer or force or fix) then return end
+    local theirHash = ns:StateHash(new)
+    if not force and theirHash == ns:StateHash(mine) then return end -- rovnaké dáta
+    local officerRaids = ns.DeepCopy(new.raids) -- čo má officer (pred spojením s mojimi dátami)
     if not ns.SameName(sender, ns.PlayerName()) then
         ns:Backup("data from " .. sender)
     end
-    -- officer: upozorniť, ak prepísanie môže zahodiť moje vlastné zmeny
-    if ns:IsOfficer() and not force and inRev < myRev then
-        ns:Print("|cffff8040Your data differed from " .. sender .. "'s and was replaced by theirs (newer). A backup was made: /gsr backups, /gsr restore.|r", "important")
-    end
+    local oldRank, oldRankSet = mine.config.officerMaxRank, mine.rankSet
     new.log = MergeLog(mine.log, new.log)
     new.opLog = nil
-    new._hash, new._hashRev = nil, nil
-    -- hranicu officer ranku smie meniť iba GM
     new.config = type(new.config) == "table" and new.config or {}
-    -- (prevezme sa iba novšie nastavenie, ktoré urobil GM)
+    local merged
+    if force then
+        merged = new -- vynútené (GM / správca raidu): ich dáta platia celé
+    else
+        merged = ns:MergeStates(ns.DeepCopy(mine), new) -- spojiť: nič sa nestratí
+    end
+    -- hranicu officer ranku smie meniť iba GM (prevezme sa iba novšie nastavenie, ktoré urobil GM)
     if not ns:IsGM(sender) then
-        local rs, ms = type(new.rankSet) == "table" and new.rankSet or nil, type(mine.rankSet) == "table" and mine.rankSet or nil
-        local fromGM = rs and tonumber(rs.v) and ns:IsGM(rs.by) and (tonumber(rs.t) or 0) > (ms and tonumber(ms.t) or 0)
+        local rs = type(new.rankSet) == "table" and new.rankSet or nil
+        local fromGM = rs and tonumber(rs.v) and ns:IsGM(rs.by)
+            and (tonumber(rs.t) or 0) > (type(oldRankSet) == "table" and tonumber(oldRankSet.t) or 0)
+        merged.config = type(merged.config) == "table" and merged.config or {}
         if fromGM then
-            new.config.officerMaxRank = math.floor(tonumber(rs.v))
+            merged.config.officerMaxRank = math.floor(tonumber(rs.v))
+            merged.rankSet = rs
         else
-            new.config.officerMaxRank = mine.config.officerMaxRank
-            new.rankSet = ms
+            merged.config.officerMaxRank = oldRank
+            merged.rankSet = oldRankSet
         end
     end
-    ns:ReplaceState(new)
+    ns:ReplaceState(merged)
     -- zmeny, ktoré prišli počas prenosu (snapshot ich ešte nemá), aplikovať znova.
     -- Čo snapshot už obsahuje (podľa id zmeny), sa preskočí.
-    local seen = type(new.seenOps) == "table" and new.seenOps or {}
+    local seen = type(merged.seenOps) == "table" and merged.seenOps or {}
     local since = (startedAt or GetTime()) - 2
     Comm.replaying = true
     for _, e in ipairs(Comm.recent) do
@@ -681,24 +657,35 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     end
     Comm.replaying = false
     ns:Fire("GSR_STATE_CHANGED")
-    ns:Print("Data synced from " .. sender .. " (rev " .. (ns:S().orev or 0) .. ").")
+    ns:Print("Data synced with " .. sender .. ".")
     -- moje SR a signupy, ktoré v dátach officera chýbajú, poslať znova
-    Comm:ResendMySR(true)
-    ns.Signups:ResendMine(true)
+    Comm:ResendMySR(officerRaids)
+    ns.Signups:ResendMine(officerRaids)
+    -- mal som niečo, čo officer nemal -> dať o sebe vedieť (officer si to vypýta a spojí)
+    if ns:IsOfficer() and ns:StateHash() ~= theirHash then HelloAgain() end
 end
 
 -- Ak som poslal SR a žiadny officer ho nepotvrdil (neboli online), pošli znova.
 -- pendingSR sa zmaže až potvrdením (ACK) od officera.
--- onlyMissing: po synchronizácii - moje dáta sú od officera, ak tam SR je, je doručené
-function Comm:ResendMySR(onlyMissing)
+-- view: raidy z dát officera (po synchronizácii) - posielať iba to, čo v nich chýba
+function Comm:ResendMySR(view)
     local me = ns.PlayerName()
     local pending = ns:CharDB().pendingSR
     for raidId, items in pairs(pending) do
         local r = ns:GetRaid(raidId)
+        local onlyMissing = view ~= nil
+        if view and type(view[raidId]) == "table" then
+            local vr = view[raidId]
+            r = { status = r and r.status or vr.status, sr = type(vr.sr) == "table" and vr.sr or {},
+                srBy = type(vr.srBy) == "table" and vr.srBy or {}, srAt = type(vr.srAt) == "table" and vr.srAt or {} }
+        elseif view and r then
+            r = { status = r.status, sr = {}, srBy = {}, srAt = {} } -- officer tento raid nemá
+        end
         if not r or r.status ~= "open" then
             pending[raidId] = nil
-        elseif r.srBy and r.srBy[me] and not ns.SameName(r.srBy[me], me) then
-            pending[raidId] = nil -- SR mi nastavil officer, jeho verzia platí
+        elseif r.srBy and r.srBy[me] and not ns.SameName(r.srBy[me], me)
+            and (tonumber(r.srAt and r.srAt[me]) or 0) > (tonumber((ns:CharDB().pendingSRAt or {})[raidId]) or 0) then
+            pending[raidId] = nil -- officer mi SR zmenil neskôr, jeho verzia platí
         else
             local cur = r.sr[me] or {}
             local same = #cur == #items

@@ -62,6 +62,12 @@ function P.Holders(st, raid, itemID)
     return out
 end
 
+-- čas poslednej zmeny bodov hráča v inštancii (pri spájaní dát vyhrá novšia)
+function P.Touch(p, inst)
+    p.mt = type(p.mt) == "table" and p.mt or {}
+    p.mt[inst] = math.max(p.mt[inst] or 0, ns.OpNow())
+end
+
 local function setBonus(st, raid, name, itemID, value, reason)
     local p = P.PlayerRec(st, name)
     local inst = raid.instance
@@ -69,6 +75,7 @@ local function setBonus(st, raid, name, itemID, value, reason)
     local old = p.bonus[inst][itemID]
     if old == value then return end
     p.bonus[inst][itemID] = value
+    P.Touch(p, inst)
     ns:Log(st, { raid = raid.id, name = name, inst = inst, item = itemID, old = old, new = value, reason = reason })
 end
 
@@ -78,13 +85,12 @@ function P.CloseRaid(st, raid)
     raid.attendance = raid.attendance or {}
     raid.awarded = raid.awarded or {}
 
-    -- všetci, ktorých sa raid týka
+    -- koho sa raid týka: kto mal SR, kto bol zapísaný v dochádzke, kto sa prihlásil (signup).
+    -- Kto si nedal SR ani sa neprihlásil, absenciu nedostane (napr. ho na 5/10-man nevzali).
     local names = {}
     for n in pairs(raid.sr or {}) do names[n] = true end
     for n in pairs(raid.attendance) do names[n] = true end
-    for n, p in pairs(st.players) do
-        if p.bonus and p.bonus[inst] and next(p.bonus[inst]) then names[n] = true end
-    end
+    for n in pairs(raid.signups or {}) do names[n] = true end
 
     -- paralelné skupiny: kto je v inom raide tej istej inštancie v rovnaký čas (±12 h), nedostane absenciu.
     -- (dva behy v rôzne dni sú samostatné raidy - absencia sa počíta normálne)
@@ -105,16 +111,25 @@ function P.CloseRaid(st, raid)
         local sr = (raid.sr and raid.sr[name]) or {}
         local hasSR = #sr > 0
         local status = raid.attendance[name]
+        local su = raid.signups and raid.signups[name]
         if not status then
-            if elsewhere[name] and not hasSR then status = "excused"
-            else status = hasSR and "noshow" or "missed" end
+            if su and (su.status == "signed" or su.status == "bench") then
+                status = "bench"      -- prihlásil sa, ale nevzali ho
+            elseif su then
+                status = "excused"    -- Can't come / Tentative
+            elseif elsewhere[name] then
+                status = "excused"    -- bol v paralelnej skupine
+            else
+                status = hasSR and "noshow" or "excused"
+            end
         end
+        local missBefore = p.miss[inst]
 
         local srSet = {}
         for _, id in ipairs(sr) do srSet[id] = true end
 
         if status == "present" or status == "late" or status == "bench" then
-            p.miss[inst] = 0
+            p.miss[inst] = nil -- 0 absencií = žiadny záznam
             if hasSR then
                 -- zmena itemu: body za itemy, ktoré už nemá v SR, prepadnú
                 local drop = {}
@@ -149,6 +164,7 @@ function P.CloseRaid(st, raid)
             for id in pairs(bonus) do table.insert(all, id) end
             for _, id in ipairs(all) do setBonus(st, raid, name, id, nil, "reset after absences") end
         end
+        if p.miss[inst] ~= missBefore then P.Touch(p, inst) end
         summary[name] = status
     end
 
@@ -200,6 +216,7 @@ function P.Adjust(st, name, inst, itemID, value, by)
     p.bonus[inst] = p.bonus[inst] or {}
     local old = p.bonus[inst][itemID]
     p.bonus[inst][itemID] = value
+    P.Touch(p, inst)
     ns:Log(st, { name = name, inst = inst, item = itemID, old = old, new = value, reason = "manual: " .. (by or "?") })
 end
 
@@ -229,12 +246,14 @@ function P.ImportClose(st, data)
         if p then
             if p.bonus then p.bonus[inst] = nil end
             if p.miss then p.miss[inst] = nil end
+            P.Touch(p, inst)
         end
     end
     for n, b in pairs(data.bonus or {}) do
         local name = ns.Short(n)
         if name and affected[name] and type(b) == "table" then
             local p = P.PlayerRec(st, name)
+            P.Touch(p, inst)
             p.bonus[inst] = {}
             for id, v in pairs(b) do
                 id, v = tonumber(id), tonumber(v)

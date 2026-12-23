@@ -434,13 +434,28 @@ end
 function UI:CloseRaid()
     local raid = ns:GetRaid(self.selectedRaid)
     if not raid then return end
-    local unmarked = {}
+    -- hráči bez statusu: prihlásení dostanú Bench, ostatní s SR No-show
+    local toBench, toNoShow = {}, {}
     for n, items in pairs(raid.sr) do
-        if #items > 0 and not raid.attendance[n] then table.insert(unmarked, n) end
+        if #items > 0 and not raid.attendance[n] then
+            local su = raid.signups and raid.signups[n]
+            if su and (su.status == "signed" or su.status == "bench") then table.insert(toBench, n)
+            elseif not su then table.insert(toNoShow, n) end
+        end
     end
+    for n, su in pairs(raid.signups or {}) do
+        if not raid.attendance[n] and not (raid.sr[n] and #raid.sr[n] > 0) and (su.status == "signed" or su.status == "bench") then
+            table.insert(toBench, n)
+        end
+    end
+    table.sort(toBench) table.sort(toNoShow)
     local text = "Close the raid and recalculate points?\n\nThis cannot be undone."
-    if #unmarked > 0 then
-        text = text .. "\n\n" .. H.yellow .. "No status (will get No-show -" .. ns:S().config.noShowPenalty .. "):|r\n" .. table.concat(unmarked, ", ")
+    if #toNoShow > 0 then
+        text = text .. "\n\n" .. H.yellow .. "SR but not signed up and no status (No-show -" .. ns:S().config.noShowPenalty .. "):|r\n" .. table.concat(toNoShow, ", ")
+    end
+    if #toBench > 0 then
+        text = text .. "\n\n" .. H.yellow .. "Signed up but no status (will get Bench):|r\n" .. table.concat(toBench, ", ")
+            .. "\n" .. H.muted .. "If someone did not come without notice, mark them No-show first.|r"
     end
     W.Confirm(text, function()
         if ns:DoOp({ op = "close", id = raid.id }) then

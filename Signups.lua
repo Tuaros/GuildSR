@@ -61,6 +61,16 @@ function S:SetMySpec(spec)
 end
 
 -- Raidy, na ktoré sa dá prihlásiť (nie uzavreté), od najbližšieho
+-- Najbližší raid, na ktorý sa dá prihlásiť (nie starý nezatvorený raid z minulosti)
+function S:Next(list)
+    list = list or self:Upcoming()
+    local now = ns.Now()
+    for _, r in ipairs(list) do
+        if (ns.RaidDate(r) or 0) >= now - 12 * 3600 then return r end
+    end
+    return list[1]
+end
+
 function S:Upcoming()
     local out = {}
     for _, r in ipairs(ns:AllRaids()) do
@@ -119,17 +129,24 @@ function S:Set(raid, name, status, role, spec, note, class)
 end
 
 -- Pošle znova moje signupy, ktoré officeri ešte nemusia mať (po prihlásení officera, po synchronizácii)
--- onlyMissing: po synchronizácii (moje dáta = dáta officera) posielať iba to, čo tam chýba
-function S:ResendMine(onlyMissing)
+-- view: raidy z dát officera (po synchronizácii) - posielať iba to, čo v nich chýba
+function S:ResendMine(view)
     local mine = ns:CharDB().mySignups
     if not mine then return end
     local me = ns.PlayerName()
+    local onlyMissing = view ~= nil
     for raidId, su in pairs(mine) do
         local r = ns:GetRaid(raidId)
+        if view and r then
+            local vr = type(view[raidId]) == "table" and view[raidId] or {}
+            r = { status = r.status, signups = type(vr.signups) == "table" and vr.signups or {},
+                suDel = type(vr.suDel) == "table" and vr.suDel or {} }
+        end
         if not r or r.status == "closed" then
             mine[raidId] = nil
-        elseif r.signups and r.signups[me] and r.signups[me].by and not ns.SameName(r.signups[me].by, me) then
-            mine[raidId] = nil -- officer ma medzitym prihlasil inak, jeho verzia plati
+        elseif r.signups and r.signups[me] and r.signups[me].by and not ns.SameName(r.signups[me].by, me)
+            and (tonumber(r.signups[me].u) or 0) > (tonumber(su.at) or 0) then
+            mine[raidId] = nil -- officer ma neskôr prihlásil inak, jeho verzia platí
         elseif r.suDel and r.suDel[me] and r.suDel[me] >= (su.at or su.t or 0) then
             mine[raidId] = nil -- signup bol odstránený neskôr
         elseif su.acked and not onlyMissing then
@@ -230,6 +247,44 @@ end
 
 -- Zlúčenie signupov od officera (SUSYNC). Novší záznam (u) vyhráva, chýbajúce sa doplnia,
 -- odstránené (d) sa odstránia, ak je odstránenie novšie ako signup.
+-- Zlúčenie signupov jedného raidu (list = signupy, dels = záznamy o odstránení)
+function S.MergeRaid(r, list, dels)
+    local changed = false
+    r.signups = type(r.signups) == "table" and r.signups or {}
+    r.suDel = type(r.suDel) == "table" and r.suDel or {}
+    for rawName, du in pairs(dels or {}) do
+        local name, du2 = type(rawName) == "string" and ns.Short(rawName), tonumber(du)
+        if name and du2 then
+            local cur = r.signups[name]
+            if cur and (tonumber(cur.u) or 0) < du2 then r.signups[name] = nil changed = true end
+            if not r.signups[name] and (r.suDel[name] or 0) < du2 then r.suDel[name] = du2 end
+        end
+    end
+    for rawName, su in pairs(list or {}) do
+        local name = type(rawName) == "string" and ns.Short(rawName)
+        if name and type(su) == "table" and VALID_STATUS[su.status]
+            and (su.role == nil or VALID_ROLE[su.role]) then
+            local cur, u = r.signups[name], tonumber(su.u) or 0
+            local deleted = r.suDel[name] and r.suDel[name] >= u
+            if not deleted and (not cur or u > (tonumber(cur.u) or 0)) then
+                r.signups[name] = {
+                    status = su.status, role = su.role,
+                    spec = type(su.spec) == "string" and su.spec:sub(1, 30) or nil,
+                    class = type(su.class) == "string" and su.class:sub(1, 20) or nil,
+                    note = type(su.note) == "string" and su.note:sub(1, 80) or nil,
+                    t = tonumber(su.t) or ns.Now(), by = type(su.by) == "string" and su.by or nil,
+                    u = tonumber(su.u),
+                }
+                r.suDel[name] = nil
+                changed = true
+            end
+        end
+    end
+    return changed
+end
+
+-- Zlúčenie signupov od officera (SUSYNC). Novší záznam (u) vyhráva, chýbajúce sa doplnia,
+-- odstránené (d) sa odstránia, ak je odstránenie novšie ako signup.
 function S:Merge(raids)
     local st, changed = ns:S(), false
     for id, data in pairs(raids) do
@@ -237,37 +292,11 @@ function S:Merge(raids)
         if r and r.status ~= "closed" and type(data) == "table" then
             local list, dels = data, nil
             if type(data.s) == "table" then list, dels = data.s, type(data.d) == "table" and data.d or nil end
-            r.signups = r.signups or {}
-            r.suDel = r.suDel or {}
-            for rawName, du in pairs(dels or {}) do
-                local name, du2 = type(rawName) == "string" and ns.Short(rawName), tonumber(du)
-                if name and du2 then
-                    local cur = r.signups[name]
-                    if cur and (tonumber(cur.u) or 0) < du2 then r.signups[name] = nil changed = true end
-                    if not r.signups[name] and (r.suDel[name] or 0) < du2 then r.suDel[name] = du2 end
-                end
+            if S.MergeRaid(r, list, dels) then
+                changed = true
+                ns.MergeRaidNames(r)
+                ns:InvalidateHash()
             end
-            for rawName, su in pairs(list) do
-                local name = type(rawName) == "string" and ns.Short(rawName)
-                if name and type(su) == "table" and VALID_STATUS[su.status]
-                    and (su.role == nil or VALID_ROLE[su.role]) then
-                    local cur, u = r.signups[name], tonumber(su.u) or 0
-                    local deleted = r.suDel[name] and r.suDel[name] >= u
-                    if not deleted and (not cur or u > (tonumber(cur.u) or 0)) then
-                        r.signups[name] = {
-                            status = su.status, role = su.role,
-                            spec = type(su.spec) == "string" and su.spec:sub(1, 30) or nil,
-                            class = type(su.class) == "string" and su.class:sub(1, 20) or nil,
-                            note = type(su.note) == "string" and su.note:sub(1, 80) or nil,
-                            t = tonumber(su.t) or ns.Now(), by = type(su.by) == "string" and su.by or nil,
-                            u = tonumber(su.u),
-                        }
-                        r.suDel[name] = nil
-                        changed = true
-                    end
-                end
-            end
-            if changed then ns.MergeRaidNames(r) ns:InvalidateHash() end
         end
     end
     return changed
@@ -339,7 +368,7 @@ function S:HandleWhisper(msg, sender)
     local word, after = rest:match("^(%S+)%s*(.-)$")
     word = (word or ""):lower()
     -- voliteľná inštancia: "!signup hyjal tank"
-    local raid = raids[1]
+    local raid = self:Next(raids)
     for _, r in ipairs(raids) do
         local nm = ns.Loot:InstanceName(r.instance):lower()
         if word ~= "" and (nm:find(word, 1, true) or r.instance:lower() == word) then

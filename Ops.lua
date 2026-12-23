@@ -58,10 +58,14 @@ function ns:ApplyOp(op, sender)
     if op.uid ~= nil then
         -- id zmeny musí patriť odosielateľovi (inak by niekto vedel "obsadiť" id cudzej zmeny)
         if type(op.uid) ~= "string" or #op.uid > 80 then return false, "bad message" end
+        -- (staršie verzie addonu: celé meno bez medzier, alebo prvých 8 znakov mena)
         local pre = UidPrefix(sender)
-        if op.uid:sub(1, #pre) ~= pre or not op.uid:sub(#pre + 1):match("^%d+:%d+:%d+$") then
-            return false, "bad id"
-        end
+        local full = (sender or ""):gsub("[:%s]", "")
+        local ok = (op.uid:sub(1, #pre) == pre and op.uid:sub(#pre + 1):match("^%d+:%d+:%d+$"))
+            or (op.uid:sub(1, #full) == full and op.uid:sub(#full + 1):match("^%d+:%d+:%d+$"))
+            or (op.uid:match("^(.-):%d+:%d+$") == (sender or ""):sub(1, 8))
+            or (op.uid:match("^(.-):%d+:%d+$") == (ns.StripRealm(sender) or ""):match("^(%S+)"):sub(1, 8))
+        if not ok then return false, "bad id" end
     end
     local handler = Ops[op.op]
     if not handler then return false, "unknown operation " .. tostring(op.op) end
@@ -84,8 +88,16 @@ function ns:ApplyOp(op, sender)
     local ut = op.uid and tonumber(op.uid:match(":(%d+):%d+$"))
     ns.opTime = (ut and ut <= ns.Now() + 300) and ut or nil
     local ok, err = handler(st, op, sender)
-    ns.opTime = nil
     if ok then
+        -- čas poslednej zmeny raidu od officera (pri spájaní dát vyhrá novšia verzia raidu;
+        -- SR a signupy hráčov sa spájajú zvlášť po hráčoch)
+        if type(op.id) == "string" and st.raids[op.id] and op.op ~= "sr" and op.op ~= "signup" then
+            local rr = st.raids[op.id]
+            rr.mt = math.max(tonumber(rr.mt) or 0, ns.OpNow())
+        end
+        if op.op == "config" or op.op == "additem" or op.op == "delitem" then
+            st.cfgT = math.max(st.cfgT or 0, ns.OpNow())
+        end
         st.rev = st.rev + 1
         -- verzia dát pre synchronizáciu rastie iba pri zmenách od officerov
         if self:IsOfficer(sender) then st.orev = (st.orev or 0) + 1 end
@@ -105,6 +117,7 @@ function ns:ApplyOp(op, sender)
         st.updatedBy = sender or "?"
         self:Fire("GSR_STATE_CHANGED", op)
     end
+    ns.opTime = nil
     return ok, err
 end
 
@@ -162,6 +175,9 @@ end
 function Ops.delete(st, op)
     if not st.raids[op.id] then return false, "raid does not exist" end
     st.raids[op.id] = nil
+    -- záznam o zmazaní, aby ho spájanie dát nevrátilo
+    st.raidDel = type(st.raidDel) == "table" and st.raidDel or {}
+    st.raidDel[op.id] = ns.OpNow()
     for i = #st.raidOrder, 1, -1 do
         if st.raidOrder[i] == op.id then table.remove(st.raidOrder, i) end
     end
@@ -430,6 +446,18 @@ end
 function Ops.adjust(st, op, sender)
     local id, name = tonumber(op.item), ns.Short(op.name)
     if not id or not name or not ns.LootData[op.inst] then return false, "bad data" end
+    -- ručne meniť body smie GM, alebo raid manager otvoreného raidu tejto inštancie
+    -- (ak žiadny otvorený raid tejto inštancie managera nemá, smie ktorýkoľvek officer)
+    if not ns:IsGM(sender) then
+        local managed, mine = false, false
+        for _, r in pairs(st.raids) do
+            if r.instance == op.inst and r.status ~= "closed" and r.manager then
+                managed = true
+                if ns.SameName(r.manager, sender) then mine = true end
+            end
+        end
+        if managed and not mine then return false, "only the GM or the raid manager can change points here" end
+    end
     local v = tonumber(op.value)
     if v then v = math.max(0, math.floor(v)) end
     ns.Points.Adjust(st, name, op.inst, id, v, sender)
