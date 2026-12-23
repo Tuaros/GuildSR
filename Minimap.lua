@@ -4,11 +4,46 @@ local ADDON, ns = ...
 local MM = {}
 ns.Minimap = MM
 
+-- Tvar minimapy: addony so štvorcovou minimapou (ElvUI, SexyMap, ...) definujú GetMinimapShape().
+-- Každý štvrťkruh je buď zaoblený (true) alebo hranatý (false) - rovnako ako LibDBIcon.
+local SHAPES = {
+    ["ROUND"] = { true, true, true, true },
+    ["SQUARE"] = { false, false, false, false },
+    ["CORNER-TOPLEFT"] = { false, false, false, true },
+    ["CORNER-TOPRIGHT"] = { false, false, true, false },
+    ["CORNER-BOTTOMLEFT"] = { false, true, false, false },
+    ["CORNER-BOTTOMRIGHT"] = { true, false, false, false },
+    ["SIDE-LEFT"] = { false, true, false, true },
+    ["SIDE-RIGHT"] = { true, false, true, false },
+    ["SIDE-TOP"] = { false, false, true, true },
+    ["SIDE-BOTTOM"] = { true, true, false, false },
+    ["TRICORNER-TOPLEFT"] = { false, true, true, true },
+    ["TRICORNER-TOPRIGHT"] = { true, false, true, true },
+    ["TRICORNER-BOTTOMLEFT"] = { true, true, false, true },
+    ["TRICORNER-BOTTOMRIGHT"] = { true, true, true, false },
+}
+
 local function UpdatePosition(btn)
     local angle = math.rad(GuildSRDB.ui.minimapAngle or 215)
-    local radius = (Minimap:GetWidth() / 2) + 6
+    local x, y = math.cos(angle), math.sin(angle)
+    local q = 1
+    if x < 0 then q = q + 1 end
+    if y > 0 then q = q + 2 end
+    local shape = (GetMinimapShape and GetMinimapShape()) or "ROUND"
+    local quad = SHAPES[shape] or SHAPES.ROUND
+    local w = (Minimap:GetWidth() / 2) + 5
+    local h = (Minimap:GetHeight() / 2) + 5
+    if quad[q] then
+        x, y = x * w, y * h
+    else
+        -- hranatý roh: posúvať po okraji štvorca
+        local dw = math.sqrt(2 * w * w) - 10
+        local dh = math.sqrt(2 * h * h) - 10
+        x = math.max(-w, math.min(x * dw, w))
+        y = math.max(-h, math.min(y * dh, h))
+    end
     btn:ClearAllPoints()
-    btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+    btn:SetPoint("CENTER", Minimap, "CENTER", x, y)
 end
 
 local function OnDragUpdate(btn)
@@ -84,7 +119,11 @@ function MM:Toggle()
     ns:Print(GuildSRDB.ui.minimapHidden and "Minimap button hidden (/gsr minimap to show)." or "Minimap button shown.", "important")
 end
 
-ns:On("GSR_READY", function() MM:Create() end)
+ns:On("GSR_READY", function()
+    MM:Create()
+    -- addony s vlastnou minimapou ju často menia až po načítaní
+    C_Timer.After(3, function() if MM.button then UpdatePosition(MM.button) end end)
+end)
 
 -- Addon compartment (tlačidlo s addonmi pri minimape v modernom klientovi)
 function GuildSR_OnAddonCompartmentClick()
