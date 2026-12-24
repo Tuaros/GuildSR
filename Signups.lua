@@ -661,6 +661,8 @@ ns:On("CALENDAR_OPEN_EVENT", function()
             end
         end
     end
+    -- niektoré verzie hry zmeny v otvorenej udalosti uložia až po "Update" (ako tlačidlo v okne udalosti)
+    if canEdit and (updated + invited + removed) > 0 and C.UpdateEvent then Try(C.UpdateEvent) end
     if quiet then
         -- automatická synchronizácia: hlásiť iba nových hráčov z kalendára
         if imported > 0 then ns:Print(string.format("Calendar: %d new signup%s from the in-game calendar (%s).", imported,
