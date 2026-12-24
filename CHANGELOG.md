@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.5.12
-**Highlights since v0.4.0** (the versions in between were test builds only):
+**Highlights since v0.4.0:**
 - **Raid signups**: Signups tab (Tank / Healer / Melee / Ranged with spec, Tentative, Bench OK, Can't come), signup order, whisper `!signup`, Copy for Discord, Apply signups, in-game calendar (experimental).
 - **Data owner** (set by the GM): one officer owns the guild's data - plans and closes raids and sends data to everyone. **Sync SRs** collects SRs and signups before the raid. Another officer can **take over a raid** (Raid lead) when the data owner cannot come.
 - **Raid tab for everyone** (read-only for players) with an **item filter and search** - who reserved which item and how many.
