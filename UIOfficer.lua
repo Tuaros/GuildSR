@@ -155,13 +155,31 @@ function UI:BuildOfficerPage(p)
 
     local s5 = Section(b, "DATA", 556, -494, 0, 76)
     s5:SetPoint("RIGHT", p, "RIGHT", -20, 0)
-    local x = 16
+    -- tlačidlá sa prispôsobia šírke rámčeka (inak by pri menšom okne pretekali)
+    local dataBtns = {}
     local function add(text, w, fn)
         local bt = W.Btn(s5, text, w, fn, nil, 26)
-        bt:SetPoint("TOPLEFT", s5, "TOPLEFT", x, -34)
-        x = x + w + 6
+        table.insert(dataBtns, { b = bt, w = w })
         return bt
     end
+    local function layoutData()
+        local total, gap = 0, 6
+        for _, e in ipairs(dataBtns) do total = total + e.w end
+        local avail = (s5:GetWidth() or 0) - 32 - gap * (#dataBtns - 1)
+        local k = (avail > 0 and total > avail) and (avail / total) or 1
+        local x = 16
+        for _, e in ipairs(dataBtns) do
+            local w = math.floor(e.w * k)
+            e.b:SetWidth(w)
+            local fs = e.b:GetFontString()
+            if fs then fs:SetWidth(w - 6) fs:SetWordWrap(false) end
+            e.b:ClearAllPoints()
+            e.b:SetPoint("TOPLEFT", s5, "TOPLEFT", x, -34)
+            x = x + w + gap
+        end
+    end
+    s5:SetScript("OnSizeChanged", layoutData)
+    self.oLayoutData = layoutData
     add("Send data", 82, function() ns.Comm:BroadcastFull(true) end)
     add("Sync SRs", 74, function() ns.Comm:RequestSR() end)
     self.oLeader = add("Leader: none", 140, function(btn) UI:LeaderMenu(btn) end)
@@ -250,6 +268,7 @@ function UI:RefreshOfficer()
     local rankBox = self.oFields.officerMaxRank
     if ns:IsGM() then rankBox:Enable() rankBox:SetAlpha(1) else rankBox:Disable() rankBox:SetAlpha(0.5) end
     self.oItemHint:SetText("Instance: " .. ns.Loot:InstanceName(self.newInst) .. " (pick it under Plan a raid). Items from boss loot are added automatically.")
+    if self.oLayoutData then self.oLayoutData() end
     if self.oLeader then
         -- iba krstné meno, aby sa text zmestil do tlačidla (celé meno v tooltipe)
         local l = ns:Leader()
