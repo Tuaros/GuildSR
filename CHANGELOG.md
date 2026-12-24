@@ -3,6 +3,7 @@
 ## v0.5.13
 - Calendar sync runs automatically for the data owner: the replies from the in-game calendar event of the next raid are read after login, every 15 minutes, when the Signups tab is opened and with Sync SRs, so players who signed up in the calendar appear in the Signups tab. Players who signed up in GuildSR are added to the calendar event automatically (each one invited only once per raid, not players who can't come) and their status is written there. A player removed from the signups in GuildSR is not imported back from the calendar (GuildSR tries once to remove them from the event too; if the game doesn't allow it, it says so and they can be removed by hand). Each change to the calendar event is tried only once (fixed: the calendar reply time was read in realm time, so a removed player could come back).(Not in combat and not while the calendar window is open; the button Sync calendar still does a full sync.)
 - Signups tab: tooltips for Copy for Discord, Create calendar event, Sync calendar, Add player and Apply to attendance.
+- Signups tab: players who can't come are now clickable like the others - click your own name to change your status (officers get the player menu). A little more space between the raid name and the date in the raid list.
 
 ## v0.5.12
 **Highlights since v0.4.0:**

@@ -179,6 +179,21 @@ function UI:SignupSpecMenu(anchor)
 end
 
 -- Officer: zmeniť prihlásenie iného hráča
+-- klik na hráča v zozname: officer dostane menu hráča, hráč pri sebe menu na zmenu svojho stavu
+function UI:SignupRowClick(anchor, name)
+    if ns:IsOfficer() then return self:SignupPlayerMenu(anchor, name) end
+    if not ns.SameName(name, ns.PlayerName()) then return end
+    self:ShowMenu(anchor, {
+        { text = H.muted .. "Change my status|r" },
+        { text = "Sign up", fn = function() UI:SignupSet("signed", "") end },
+        { text = "Tentative", fn = function() UI:SignupSet("tentative", "") end },
+        { text = "Bench OK", fn = function() UI:SignupSet("bench", "") end },
+        { text = H.red .. "Can't come|r", fn = function()
+            W.Ask("Can't come - reason (optional):", "", function(txt) UI:SignupSet("absent", strtrim(txt or "")) end)
+        end },
+    })
+end
+
 function UI:SignupPlayerMenu(anchor, name)
     local r = self:SignupRaid()
     if not r then return end
@@ -254,7 +269,7 @@ function UI:RefreshSignups()
     if #data == 0 then table.insert(data, { wide = true, cols = { H.muted .. "No raids planned yet.|r" } }) end
     self.suList:SetData(data)
     for _, row in ipairs(self.suList.rows) do
-        if row.cols[1] then row.cols[1]:SetWordWrap(true) row.cols[1]:SetHeight(36) end
+        if row.cols[1] then row.cols[1]:SetWordWrap(true) row.cols[1]:SetSpacing(4) row.cols[1]:SetHeight(40) end
     end
 
     local has = raid ~= nil
@@ -336,21 +351,38 @@ function UI:RefreshSignups()
             row.tip = string.format("%s\n%s%s\nSigned up %s\nSR: %d", e.name, e.su.spec and (e.su.spec .. " ") or "", S.ROLE_NAME[role],
                 date("%d.%m. %H:%M", e.su.t or 0), nSR)
             local nm = e.name
-            row:SetScript("OnClick", function(btn) if officer then UI:SignupPlayerMenu(btn, nm) end end)
+            row:SetScript("OnClick", function(btn) UI:SignupRowClick(btn, nm) end)
             row:Show()
         end
         maxRows = math.max(maxRows, #l)
     end
-    for i = n + 1, #d.rows do d.rows[i]:Hide() end
     local y = 24 + maxRows * ROW_H + 16
     d.absent:ClearAllPoints()
     d.absent:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
     if #absent > 0 then
-        local parts = {}
-        for _, e in ipairs(absent) do table.insert(parts, e.name .. (e.su.note and (H.muted .. " (" .. e.su.note .. ")|r") or "")) end
-        d.absent:SetText(H.red .. "Can't come (" .. #absent .. "):|r " .. table.concat(parts, ", "))
+        d.absent:SetText(H.red .. "Can't come (" .. #absent .. ")|r")
+        -- hráči, ktorí neprídu: klikateľné ako ostatní (zmena vlastného stavu / officer menu), 4 v riadku
+        for ai, e in ipairs(absent) do
+            n = n + 1
+            local row = d.rows[n]
+            if not row then row = Row(content) d.rows[n] = row end
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", content, "TOPLEFT", ((ai - 1) % 4) * (COL_W + 10), -(y + 18) - math.floor((ai - 1) / 4) * ROW_H)
+            row.num:SetText("")
+            W.SetClassIcon(row.icon, e.name)
+            row.name:SetText(e.name .. (e.su.note and (H.muted .. " (" .. e.su.note .. ")|r") or ""))
+            local c = W.ClassColor(e.name)
+            row.name:SetTextColor(c[1] * 0.7, c[2] * 0.7, c[3] * 0.7)
+            row.tip = string.format("%s\nCan't come%s\n%s", e.name, e.su.note and (" - " .. e.su.note) or "",
+                date("%d.%m. %H:%M", e.su.t or e.su.u or 0))
+            local nm = e.name
+            row:SetScript("OnClick", function(btn) UI:SignupRowClick(btn, nm) end)
+            row:Show()
+        end
+        y = y + 18 + math.ceil(#absent / 4) * ROW_H
     else
         d.absent:SetText(n == 0 and (H.muted .. "Nobody signed up yet.|r") or "")
     end
+    for i = n + 1, #d.rows do d.rows[i]:Hide() end
     d.scroll:SetContentHeight(y + 60)
 end
