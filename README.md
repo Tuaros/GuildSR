@@ -105,7 +105,7 @@ Everybody in the guild should run **the same version**.
 **Data owner**
 1. `/gsr` -> **Officer** tab -> **Plan a raid** (instance, date, time, number of SRs).
 2. **Raid** tab -> **Announce SR** so everybody knows how to reserve. Players sign up in the **Signups** tab.
-3. A few minutes before the raid, when everyone is online: **Sync SRs**, then **Lock SR**, **Load present**, **Apply signups**, set Late / No-show.
+3. A few minutes before the raid, when everyone is online: **Sync SRs**, then **Lock SR**, **Group = Present** (everyone in your group gets Present), **Apply signups**, set Late / No-show.
 4. **Loot** tab: choose a **Collector** (or none for need/greed) and the **roll time**. Try **Test roll** first.
 5. Roll items from the loot panel or with Alt+click, then **Award**. Items go out by master loot or trade.
 6. After the raid: **Close raid** - points are calculated.
