@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.9
+- Substitute raid lead: when the raid leader cannot come, another officer can take over a raid (Raid tab -> Manager -> Take over this raid), press Sync SRs, lock the SRs, mark attendance, roll and hand out loot. Only the raid leader closes the raid (points) later.
+- The raid leader automatically gets the data of a raid run by a substitute from any player who is online (also when the substitute is offline), and sends it to everyone.
+- Loot won in a substitute's raid resets the winner's points when the raid leader closes the raid.
+- The GM can change the raid leader at any time (Officer tab -> Raid leader).
+
 ## v0.5.8
 - Raid leader: the GM can set one raid leader (Officer tab -> Raid leader). While a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others; other officers can view. Without a raid leader everything works as before.
 - Sync SRs (Raid tab and Officer tab): the raid leader collects the SRs and signups of all online players before the raid, then locks the SRs. SRs chosen before the lock and delivered by Sync SRs are accepted.

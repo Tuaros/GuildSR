@@ -139,7 +139,10 @@ function P.CloseRaid(st, raid)
                 for _, id in ipairs(drop) do setBonus(st, raid, name, id, nil, "SR changed") end
 
                 for _, id in ipairs(sr) do
-                    if not raid.awarded[name .. ":" .. id] then
+                    if raid.awarded[name .. ":" .. id] then
+                        -- vyhral (aj keď loot rozdával zástupca): body za item sa vynulujú
+                        if bonus[id] then setBonus(st, raid, name, id, nil, "won item") end
+                    else
                         local gain = (status == "bench") and cfg.benchBonus or cfg.bonusPerRaid
                         if status == "late" then gain = gain - cfg.latePenalty end
                         local new = math.max(0, (bonus[id] or 0) + gain)

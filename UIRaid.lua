@@ -110,7 +110,23 @@ end
 function UI:ManagerMenu(anchor)
     local raid = ns:GetRaid(self.selectedRaid)
     if not raid then return end
-    if raid.status ~= "locked" and not raid.manager then
+    -- raid leader je nastavený a ja nie som on: môžem raid iba prevziať (zástup)
+    if ns:Leader() and not ns:IsSource() then
+        local me = ns.PlayerName()
+        local entries = {}
+        if not raid.manager then
+            table.insert(entries, { text = "Take over this raid (" .. me .. ")", fn = function()
+                ns:DoOp({ op = "manager", id = raid.id, name = me })
+            end })
+        elseif ns.SameName(raid.manager, me) then
+            table.insert(entries, { text = H.muted .. "You run this raid. The raid leader (" .. ns:Leader() .. ") closes it later.|r", fn = function() end })
+        else
+            table.insert(entries, { text = H.muted .. raid.manager .. " runs this raid.|r", fn = function() end })
+        end
+        self:ShowMenu(anchor, entries)
+        return
+    end
+    if raid.status ~= "locked" and not raid.manager and not ns:Leader() then
         ns:Print("Lock the SRs first, then pick a raid manager.", "important")
         return
     end
@@ -220,9 +236,12 @@ function UI:RefreshRaid()
         b:SetShown(not closed)
         b:SetEnabled(canManage)
     end
+    -- raid (body) zatvára iba raid leader; zástupca raid len vedie
+    if ns:Leader() and not ns:IsSource() then self.rClose:SetEnabled(false) end
     self.rManager:SetShown(not closed)
     self.rManager:SetText("Manager: " .. (raid.manager or "none"))
-    self.rManager:SetEnabled(canManage and (raid.status == "locked" or raid.manager ~= nil))
+    local canTake = ns:Leader() and ns:IsOfficer() and not raid.manager
+    self.rManager:SetEnabled((canManage and (raid.status == "locked" or raid.manager ~= nil or ns:Leader() ~= nil)) or canTake)
     self.rLock:SetText(raid.status == "locked" and "Unlock SR" or "Lock SR")
 
     local st = ns:S()

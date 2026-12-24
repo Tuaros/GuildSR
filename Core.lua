@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.5.8"
+ns.VERSION = "0.5.9"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -82,7 +82,9 @@ end
 -- Rovnaká postava? (Forever: mená môžu prísť s priezviskom alebo realmom, bez ohľadu na veľkosť písmen)
 function ns.SameName(a, b)
     if not a or not b then return false end
-    a, b = ns.Short(a):lower(), ns.Short(b):lower()
+    a, b = ns.Short(a), ns.Short(b)
+    if not a or not b then return false end
+    a, b = a:lower(), b:lower()
     if a == b then return true end
     local fa, fb = a:match("^(%S+)"), b:match("^(%S+)")
     return fa ~= nil and fa == fb and (not a:find(" ") or not b:find(" "))
@@ -295,6 +297,42 @@ local function pickNewer(a, ta, b, tb)
     return canon(a) >= canon(b)  -- rovnaký čas: rozhodne obsah (u všetkých rovnako)
 end
 
+-- Spojenie dvoch verzií toho istého raidu (o = ich, r = moja). Vráti výslednú verziu.
+function ns.MergeRaid(o, r)
+    local base, other = o, r
+    local rc, oc = r.status == "closed", o.status == "closed"
+    if rc ~= oc then
+        -- zatvorený raid má vždy prednosť (raid sa nikdy znova neotvorí)
+        if rc then base, other = r, o end
+    elseif rc and oc and (tonumber(r.closedAt) or 0) ~= (tonumber(o.closedAt) or 0) then
+        -- obaja zatvorený: platí prvé zatvorenie
+        if (tonumber(r.closedAt) or 0) < (tonumber(o.closedAt) or 0) then base, other = r, o end
+    elseif pickNewer(r, r.mt, o, o.mt) then
+        base, other = r, o
+    end
+    if base.status ~= "closed" then
+        -- SR po hráčoch: novší výber vyhrá
+        base.sr = type(base.sr) == "table" and base.sr or {}
+        base.srAt = type(base.srAt) == "table" and base.srAt or {}
+        base.srBy = type(base.srBy) == "table" and base.srBy or {}
+        local oat = type(other.srAt) == "table" and other.srAt or {}
+        local osr = type(other.sr) == "table" and other.sr or {}
+        local names = {}
+        for n in pairs(osr) do names[n] = true end
+        for n in pairs(oat) do names[n] = true end
+        for n in pairs(names) do
+            if (tonumber(oat[n]) or 0) > (tonumber(base.srAt[n]) or 0) or (base.sr[n] == nil and oat[n] == nil and osr[n]) then
+                base.sr[n] = osr[n]
+                base.srAt[n] = oat[n]
+                base.srBy[n] = type(other.srBy) == "table" and other.srBy[n] or nil
+            end
+        end
+        -- signupy
+        if ns.Signups and ns.Signups.MergeRaid then ns.Signups.MergeRaid(base, other.signups, other.suDel) end
+    end
+    return base
+end
+
 function ns:MergeStates(mine, new)
     local out = new
     -- zmazané raidy
@@ -314,38 +352,7 @@ function ns:MergeStates(mine, new)
         elseif not o then
             raids[id] = r
         else
-            local base, other = o, r
-            local rc, oc = r.status == "closed", o.status == "closed"
-            if rc ~= oc then
-                -- zatvorený raid má vždy prednosť (raid sa nikdy znova neotvorí)
-                if rc then base, other = r, o end
-            elseif rc and oc and (tonumber(r.closedAt) or 0) ~= (tonumber(o.closedAt) or 0) then
-                -- obaja zatvorený: platí prvé zatvorenie
-                if (tonumber(r.closedAt) or 0) < (tonumber(o.closedAt) or 0) then base, other = r, o end
-            elseif pickNewer(r, r.mt, o, o.mt) then
-                base, other = r, o
-            end
-            if base.status ~= "closed" then
-                -- SR po hráčoch: novší výber vyhrá
-                base.sr = type(base.sr) == "table" and base.sr or {}
-                base.srAt = type(base.srAt) == "table" and base.srAt or {}
-                base.srBy = type(base.srBy) == "table" and base.srBy or {}
-                local oat = type(other.srAt) == "table" and other.srAt or {}
-                local osr = type(other.sr) == "table" and other.sr or {}
-                local names = {}
-                for n in pairs(osr) do names[n] = true end
-                for n in pairs(oat) do names[n] = true end
-                for n in pairs(names) do
-                    if (tonumber(oat[n]) or 0) > (tonumber(base.srAt[n]) or 0) or (base.sr[n] == nil and oat[n] == nil and osr[n]) then
-                        base.sr[n] = osr[n]
-                        base.srAt[n] = oat[n]
-                        base.srBy[n] = type(other.srBy) == "table" and other.srBy[n] or nil
-                    end
-                end
-                -- signupy
-                if ns.Signups and ns.Signups.MergeRaid then ns.Signups.MergeRaid(base, other.signups, other.suDel) end
-            end
-            raids[id] = base
+            raids[id] = ns.MergeRaid(o, r)
         end
     end
     for id, t in pairs(del) do
@@ -731,6 +738,16 @@ function ns:IsSource(name)
     local l = self:Leader()
     if l then return ns.SameName(name, l) and self:IsOfficer(name) end
     return self:IsOfficer(name)
+end
+
+-- Vedie tento officer niektorý otvorený raid (zástup za raid leadera)?
+function ns:ManagesOpenRaid(name)
+    name = name or ns.PlayerName()
+    if not self:IsOfficer(name) then return false end
+    for _, r in pairs(self:S().raids) do
+        if r.status ~= "closed" and r.manager and ns.SameName(r.manager, name) then return true end
+    end
+    return false
 end
 
 function ns:IsGM(name)

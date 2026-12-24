@@ -16,9 +16,10 @@ local queue = {}    -- bežné správy (OP, ROLL, ACK...) idú vždy prvé
 local bulk = {}     -- veľké správy (FULL, SUSYNC) - až keď nič iné nečaká
 local sending = false
 -- veľké správy sa komprimujú a posielajú s nižšou prioritou
-local BULK = { FULL = true, SUSYNC = true }
+local BULK = { FULL = true, SUSYNC = true, RAIDDATA = true }
 -- tieto správy sa prijmú iba z guild kanála (odosielateľ je určite člen guildy)
-local GUILD_ONLY = { OP = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR = true, FULLFOR = true }
+local GUILD_ONLY = { OP = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR = true, FULLFOR = true,
+    RAIDREQ = true, RAIDDATA = true }
 -- FULL príde buď celej guilde, alebo šepotom iba tomu, kto ho potrebuje
 local GUILD_OR_WHISPER = { FULL = true, ACK = true, SUACK = true }
 -- od hráča z iného realmu (cross-realm skupina) iba toto
@@ -167,6 +168,7 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     -- (kým nie je načítaný roster, veľké správy z guild kanála iba odložíme a overíme neskôr)
     local early = channel == "GUILD" and not Comm:RosterReady()
     local trusted = (channel == "GUILD" or channel == "WHISPER") and (ns:IsOfficer(sender) or early)
+        or (channel == "GUILD" and ns:IsSource() and ns.roster[sender] ~= nil) -- raid leader: údaje o raide od člena
     if n > 40 and not trusted then return end
     local key = sender .. ":" .. id
     local box = inbox[key]
@@ -198,6 +200,7 @@ function Comm:Deliver(payload, sender, channel, rawSender, startedAt, early)
         end
     end
     local trusted = (channel == "GUILD" or channel == "WHISPER") and ns:IsOfficer(sender)
+        or (channel == "GUILD" and ns:IsSource() and ns.roster[sender] ~= nil)
     if payload:sub(1, 1) == "~" then
         -- komprimované dáta rozbaliť iba od officera (ochrana pred "komprimačnou bombou")
         if not LD or not trusted then return end
@@ -371,13 +374,17 @@ end
 
 -- Officer: požiadať všetkých o opätovné poslanie SR
 function Comm:RequestSR()
-    if not ns:IsSource() then ns:Print(ns:Leader() and ("Only the raid leader (" .. ns:Leader() .. ") can do this.") or "Officers only.") return end
+    if not ns:IsSource() and not ns:ManagesOpenRaid() then
+        ns:Print(ns:Leader() and ("Only the raid leader (" .. ns:Leader() .. ") or the officer who took over the raid (Manager) can do this.") or "Officers only.", "important")
+        return
+    end
     self:Send("REQSR", { t = ns.Now() })
+    self:RequestRaids()
     ns:Print("Asked all online members with GuildSR to re-send their SRs.", "important")
 end
 
 handlers.REQSR = function(d, sender)
-    if not ns:IsSource(sender) then return end
+    if not ns:IsSource(sender) and not ns:ManagesOpenRaid(sender) then return end
     ns.Signups:ResendMine()
     local me = ns.PlayerName()
     local pending = ns:CharDB().pendingSR
@@ -482,7 +489,9 @@ Comm.MyHello = MyHello
 -- target = meno hráča: dáta iba jemu (šepot); bez target celej guilde.
 -- fix = oprava rozídených dát (rovnaký počet zmien, iný obsah)
 function Comm:BroadcastFull(force, target, fix)
-    if not ns:IsSource() then
+    -- officer (napr. zástupca) môže poslať svoje dáta raid leaderovi, ten si ich spojí
+    local toLeader = target and ns:IsOfficer() and ns:Leader() and ns.SameName(target, ns:Leader()) and not force
+    if not ns:IsSource() and not toLeader then
         ns:Print(ns:Leader() and ("Only the raid leader (" .. ns:Leader() .. ") sends data.") or "Only officers can sync data.", "important")
         return
     end
@@ -577,7 +586,12 @@ handlers.HELLO = function(d, sender, channel, rawSender)
     if ns:IsSource() then
         QueueFull(sender, rawSender, true)
         -- druhý officer: aj on mi pošle svoje (obaja si dáta spoja)
-        if ns:IsSource(sender) then HelloAgain() end
+        if ns:IsSource(sender) or (ns:Leader() and ns:IsOfficer(sender)) then HelloAgain() end
+    elseif ns:Leader() and ns:IsOfficer() and ns:IsSource(sender) then
+        -- som officer (napr. zástupca) a raid leader má iné dáta: pošlem mu svoje (spojí si ich),
+        -- a ozvem sa, aby mi poslal svoje
+        QueueFull(sender, rawSender, true)
+        HelloAgain()
     elseif ns:IsSource(sender) then
         HelloAgain() -- officer má iné dáta: ozvem sa, nech mi ich pošle
     end
@@ -585,7 +599,7 @@ end
 
 -- officer ohlásil (v guild kanáli), komu posiela dáta
 handlers.FULLFOR = function(d, sender)
-    if type(d) ~= "table" or type(d.to) ~= "table" or not ns:IsSource(sender) then return end
+    if type(d) ~= "table" or type(d.to) ~= "table" or not ns:IsOfficer(sender) then return end
     local me = ns.PlayerName()
     for _, n in ipairs(d.to) do
         local name = type(n) == "string" and ns.Short(n)
@@ -612,7 +626,8 @@ end
 
 handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     if type(d) ~= "table" or type(d.state) ~= "table" then return end
-    if not ns:IsSource(sender) then return end
+    -- dáta prijímam od zdroja (raid leader); raid leader prijme aj od officera (zástupca) a spojí ich
+    if not ns:IsSource(sender) and not (ns:IsSource() and ns:IsOfficer(sender)) then return end
     -- šepotom iba po ohlásení v guild kanáli (cudzí hráč s rovnakým menom ho nevie poslať).
     -- Overuje sa čas začiatku prenosu (veľké dáta môžu prichádzať dlho).
     if channel == "WHISPER" then
@@ -721,6 +736,7 @@ local function SendHello(tries)
     end
     Comm:Send("HELLO", MyHello())
     Comm:Send("SUREQ", { dig = ns.Signups:Digest() })
+    C_Timer.After(15, function() Comm:RequestRaids() end)
 end
 
 ns:On("GSR_READY", function()
@@ -762,6 +778,54 @@ handlers.SUSYNC = function(d, sender)
     if not ns:IsSource(sender) then return end
     if pendingSU then pendingSU:Cancel() pendingSU = nil end -- iný officer už poslal
     if ns.Signups:Merge(d.raids) then ns:Fire("GSR_STATE_CHANGED") end
+end
+
+---------------------------------------------------------------------------
+-- Raid, ktorý viedol zástupca (raid leader nebol online): leader si ho vypýta od hocikoho online
+--   RAIDREQ  {raids = {id = mt}} - raid leader: "kto má novšie údaje o týchto raidoch?"
+--   RAIDDATA {raid}              - ktokoľvek s novšou verziou (odpovie jeden)
+---------------------------------------------------------------------------
+function Comm:RequestRaids()
+    if not ns:Leader() or not ns:IsSource() then return end
+    local want, any = {}, false
+    for id, r in pairs(ns:S().raids) do
+        if r.status ~= "closed" then
+            want[id] = tonumber(r.mt) or 0
+            any = true
+        end
+    end
+    if any then self:Send("RAIDREQ", { raids = want }) end
+end
+
+local pendingRaid = {}
+handlers.RAIDREQ = function(d, sender)
+    if type(d) ~= "table" or type(d.raids) ~= "table" or not ns:IsSource(sender) then return end
+    for id, mt in pairs(d.raids) do
+        local r = type(id) == "string" and ns:S().raids[id]
+        if r and r.status ~= "closed" and (tonumber(r.mt) or 0) > (tonumber(mt) or 0) and not pendingRaid[id] then
+            pendingRaid[id] = C_Timer.NewTimer(1 + math.random() * 5, function()
+                pendingRaid[id] = nil
+                local cur = ns:S().raids[id]
+                if cur then Comm:Send("RAIDDATA", { raid = ns.DeepCopy(cur) }) end
+            end)
+        end
+    end
+end
+
+handlers.RAIDDATA = function(d, sender)
+    if type(d) ~= "table" or type(d.raid) ~= "table" or type(d.raid.id) ~= "string" then return end
+    local id = d.raid.id
+    if pendingRaid[id] then pendingRaid[id]:Cancel() pendingRaid[id] = nil end -- niekto iný už poslal
+    if not ns:Leader() or not ns:IsSource() then return end
+    local cur = ns:S().raids[id]
+    if not cur or cur.status == "closed" or d.raid.status == "closed" then return end
+    -- iba raid vedený zástupcom (manager nie je raid leader) a novší, než mám
+    local mgr = type(d.raid.manager) == "string" and d.raid.manager or nil
+    if not mgr or ns.SameName(mgr, ns:Leader()) or not ns:IsOfficer(mgr) then return end
+    if (tonumber(d.raid.mt) or 0) <= (tonumber(cur.mt) or 0) then return end
+    if ns:DoOp({ op = "raidsync", id = id, raid = d.raid }) then
+        ns:Print("Got the data of " .. ns:RaidLabel(cur) .. " (run by " .. mgr .. ") from " .. sender .. ".", "important")
+    end
 end
 
 -- Roll správy (spracúva Roll.lua)
