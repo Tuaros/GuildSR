@@ -16,12 +16,12 @@ local queue = {}    -- bežné správy (OP, ROLL, ACK...) idú vždy prvé
 local bulk = {}     -- veľké správy (FULL, SUSYNC) - až keď nič iné nečaká
 local sending = false
 -- veľké správy sa komprimujú a posielajú s nižšou prioritou
-local BULK = { FULL = true, SUSYNC = true, RAIDDATA = true }
+local BULK = { FULL = true, SUSYNC = true, RAIDDATA = true, BACKUP = true }
 -- tieto správy sa prijmú iba z guild kanála (odosielateľ je určite člen guildy)
 local GUILD_ONLY = { OP = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR = true, FULLFOR = true,
-    RAIDREQ = true, RAIDDATA = true }
+    RAIDREQ = true, RAIDDATA = true, BACKREQ = true, LEADREQ = true, LEADOK = true, LEADREADY = true }
 -- FULL príde buď celej guilde, alebo šepotom iba tomu, kto ho potrebuje
-local GUILD_OR_WHISPER = { FULL = true, ACK = true, SUACK = true }
+local GUILD_OR_WHISPER = { FULL = true, ACK = true, SUACK = true, BACKUP = true }
 -- od hráča z iného realmu (cross-realm skupina) iba toto
 local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true }
 local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
@@ -501,13 +501,14 @@ end
 
 local function MyHello()
     local st = ns:S()
-    return { rev = st.rev, orev = st.orev or 0, h = ns:StateHash(st), lt = st.lastOpT or 0 }
+    -- h = odtlačok bez resetu/hesla (staršie verzie), h2 = úplný, ep = obdobie po resete guildy
+    return { rev = st.rev, orev = st.orev or 0, h = ns:LegacyHash(st), h2 = ns:StateHash(st), ep = st.epoch, lt = st.lastOpT or 0 }
 end
 Comm.MyHello = MyHello
 
 -- target = meno hráča: dáta iba jemu (šepot); bez target celej guilde.
 -- fix = oprava rozídených dát (rovnaký počet zmien, iný obsah)
-function Comm:BroadcastFull(force, target, fix)
+function Comm:BroadcastFull(force, target, fix, handover)
     -- officer (napr. zástupca) môže poslať svoje dáta raid leaderovi, ten si ich spojí
     local toLeader = target and ns:IsOfficer() and ns:Leader() and ns.SameName(target, ns:Leader()) and not force
     if not ns:IsSource() and not toLeader then
@@ -522,7 +523,7 @@ function Comm:BroadcastFull(force, target, fix)
         self:SendLazy("FULL", function()
             -- ohlásiť znova tesne pred odoslaním (mohol som byť dlho v boji)
             Comm:Send("FULLFOR", { to = { ns.Short(target) } })
-            return { state = Snapshot(), fix = fix and true or nil }
+            return { state = Snapshot(), fix = fix and true or nil, handover = handover and true or nil }
         end, "WHISPER", target)
         return
     end
@@ -550,6 +551,7 @@ function Comm:BroadcastFull(force, target, fix)
 end
 
 local helloResend = {}
+local helloAgainFor = {}
 local fullFor, fullSentTo, fullTimer = {}, {}, nil
 Comm.fullExpected = {}  -- officer -> čas, kedy ohlásil (v guild kanáli), že mi pošle dáta šepotom
 
@@ -603,21 +605,72 @@ handlers.HELLO = function(d, sender, channel, rawSender)
         C_Timer.After(5 + math.random() * 5, function() ns.Pug:SendReports(true) end)
     end
     if not tonumber(d.orev) then return end -- stará verzia addonu (nové dáta by aj tak nerozbalila)
-    local h = tonumber(d.h)
-    if not h or h == ns:StateHash() then return end
+    local h, h2 = tonumber(d.h), tonumber(d.h2)
+    if h2 then
+        if h2 == ns:StateHash() then return end
+    elseif not h or h == ns:LegacyHash() then
+        return
+    end
+    -- druhá strana je po resete guildy pozadu (alebo má starú verziu, ktorá reset nepozná):
+    -- jej dáta by sme aj tak zahodili, takže ju o ne nežiadame (iba jej pošleme naše)
+    local myE, theirE = tonumber(ns:S().epoch) or 0, tonumber(d.ep) or 0
+    local behind = theirE < myE
+    -- tej istej odpovedi od toho istého hráča sa znova ozveme najviac raz za 10 minút
+    -- (inak by sa dvaja, ktorých dáta sa nevedia zhodnúť, donekonečna striedali)
+    local key = tostring(h2 or h)
+    local last = helloAgainFor[sender]
+    local again = not behind and not (last and last.h == key and GetTime() - last.t < 600)
+    if again then helloAgainFor[sender] = { h = key, t = GetTime() } end
     -- dáta sa líšia: officer pošle svoje (príjemca si ich spojí so svojimi, nič sa nestratí)
     if ns:IsSource() then
         QueueFull(sender, rawSender, true)
         -- druhý officer: aj on mi pošle svoje (obaja si dáta spoja)
-        if ns:IsSource(sender) or (ns:Leader() and ns:IsOfficer(sender)) then HelloAgain() end
+        if again and (ns:IsSource(sender) or (ns:Leader() and ns:IsOfficer(sender))) then HelloAgain() end
     elseif ns:Leader() and ns:IsOfficer() and ns:IsSource(sender) then
         -- som officer (napr. zástupca) a raid leader má iné dáta: pošlem mu svoje (spojí si ich),
         -- a ozvem sa, aby mi poslal svoje
-        QueueFull(sender, rawSender, true)
-        HelloAgain()
+        if theirE >= myE then QueueFull(sender, rawSender, true) end
+        if again then HelloAgain() end
     elseif ns:IsSource(sender) then
-        HelloAgain() -- officer má iné dáta: ozvem sa, nech mi ich pošle
+        if again then HelloAgain() end -- officer má iné dáta: ozvem sa, nech mi ich pošle
     end
+end
+
+-- Kópia dát od data ownera (zálohu robí iba on): officer / GM si ju vyžiada, keď sú obaja online
+function Comm:RequestBackup()
+    local owner = ns:Leader()
+    if not owner or not ns:IsOfficer() then return end
+    local r = ns.roster[ns.Short(owner)]
+    if r and r.online == false then ns:Print(owner .. " is offline - you can request the data only when both of you are online.", "important") return end
+    Comm.backupAsked = GetTime()
+    Comm:Send("BACKREQ", {})
+    ns:Print("Asked " .. owner .. " for a copy of the data...", "important")
+    C_Timer.After(60, function()
+        if Comm.backupAsked then
+            Comm.backupAsked = nil
+            ns:Print("No answer from " .. owner .. " - they may be offline or busy. Try again later.", "important")
+        end
+    end)
+end
+
+local backupSentTo = {}
+handlers.BACKREQ = function(d, sender, channel, rawSender)
+    if not ns:Leader() or not ns:IsSource() or not ns:IsOfficer(sender) then return end
+    if backupSentTo[sender] and GetTime() - backupSentTo[sender] < 60 then return end
+    backupSentTo[sender] = GetTime()
+    Comm:SendLazy("BACKUP", function() return { state = Snapshot() } end, "WHISPER", rawSender or sender)
+end
+
+handlers.BACKUP = function(d, sender, channel)
+    if channel ~= "WHISPER" or type(d) ~= "table" or type(d.state) ~= "table" then return end
+    local owner = ns:Leader()
+    if not owner or not ns.SameName(sender, owner) then return end
+    if not Comm.backupAsked or GetTime() - Comm.backupAsked > 180 then return end
+    local st = d.state
+    if type(st.raids) ~= "table" or type(st.players) ~= "table" then return end
+    Comm.backupAsked = nil
+    ns:Backup("copy from " .. sender, false, st, true)
+    ns:Print("Copy of the data from " .. sender .. " saved (Officer -> Backups).", "important")
 end
 
 -- officer ohlásil (v guild kanáli), komu posiela dáta
@@ -670,9 +723,11 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
         ns:Backup("before guild reset", true, mine)
         mine = ns.DeepCopy(mine)
         ns.WipeGuild(mine, theirE)
-        ns:Print("The guild data was reset by the data owner while you were offline. A backup was saved (Officer -> Backups).", "important")
+        ns:Print("The guild data was reset by the data owner while you were offline.", "important")
     end
-    local force = (d.force and channel == "GUILD" and ns:CanForceSync(sender)) or reset
+    -- odovzdanie data ownera: nový data owner prevezme dáta súčasného celé
+    local handover = d.handover and channel == "WHISPER" and ns:Leader() and ns.SameName(sender, ns:Leader())
+    local force = (d.force and channel == "GUILD" and ns:CanForceSync(sender)) or reset or handover
     local theirHash = ns:StateHash(new)
     if not force and theirHash == ns:StateHash(mine) then return end -- rovnaké dáta
     local officerRaids = ns.DeepCopy(new.raids) -- čo má officer (pred spojením s mojimi dátami)
@@ -721,6 +776,83 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     ns.Signups:ResendMine(officerRaids)
     -- mal som niečo, čo officer nemal -> dať o sebe vedieť (officer si to vypýta a spojí)
     if ns:IsSource() and ns:StateHash() ~= theirHash then HelloAgain() end
+    -- odovzdanie: potvrdiť súčasnému data ownerovi, aké dáta mám (porovná si ich so svojimi)
+    if handover then Comm:Send("LEADOK", { from = sender, h = ns:StateHash() }) end
+end
+
+---------------------------------------------------------------------------
+-- Zmena data ownera (GM): iba keď sú súčasný aj nový online a nový dostal všetky dáta.
+--   GM -> LEADREQ (komu) -> súčasný data owner pošle novému celé dáta -> nový: LEADOK (odtlačok)
+--   -> súčasný porovná so svojimi: LEADREADY -> GM zmení data ownera. Inak ostáva súčasný.
+---------------------------------------------------------------------------
+local function isOnline(name)
+    if ns.SameName(name, ns.PlayerName()) then return true end
+    local r = ns.roster[ns.Short(name)]
+    return r ~= nil and r.online ~= false
+end
+
+function Comm:StartHandover(newName)
+    if not ns:IsGM() then return end
+    newName = ns.Short(newName)
+    local cur = ns:Leader()
+    if not cur then ns:DoOp({ op = "leader", name = newName }) return end
+    if ns.SameName(cur, newName) then return end
+    if not isOnline(cur) or not isOnline(newName) then
+        ns:Print("The data owner can be changed only when both " .. cur .. " and " .. newName .. " are online.", "important")
+        return
+    end
+    local token = {}
+    Comm.handover = { to = newName, from = cur, token = token }
+    ns:Print("Handing the data over from " .. cur .. " to " .. newName .. "...", "important")
+    if ns.SameName(cur, ns.PlayerName()) then Comm:HandoverSend(newName) else Comm:Send("LEADREQ", { to = newName }) end
+    C_Timer.After(120, function()
+        if Comm.handover and Comm.handover.token == token then
+            Comm.handover = nil
+            ns:Print("Handover to " .. newName .. " did not finish (offline, or the data changed meanwhile). " .. cur .. " stays the data owner - try again.", "important")
+        end
+    end)
+end
+
+-- súčasný data owner: pošli novému celé dáta
+function Comm:HandoverSend(to)
+    if not ns:IsSource() then return end
+    Comm.handoverTo = { name = ns.Short(to), t = GetTime() }
+    Comm:BroadcastFull(false, to, nil, true)
+end
+
+handlers.LEADREQ = function(d, sender)
+    if type(d) ~= "table" or not ns:IsGM(sender) or not ns:IsSource() then return end
+    local to = ns.Short(d.to)
+    if not to or not ns:IsOfficer(to) then return end
+    Comm:HandoverSend(to)
+end
+
+local function handoverReady(to)
+    local h = Comm.handover
+    if not h or not ns.SameName(h.to, to) then return end
+    Comm.handover = nil
+    if ns:DoOp({ op = "leader", name = h.to }) then
+        ns:Print(h.to .. " received all data and is now the data owner.", "important")
+    end
+end
+
+handlers.LEADOK = function(d, sender)
+    local ho = Comm.handoverTo
+    if type(d) ~= "table" or not ho or not ns.SameName(ho.name, sender) or GetTime() - ho.t > 150 then return end
+    if not ns:IsSource() then return end
+    if tonumber(d.h) ~= ns:StateHash() then
+        -- dáta sa medzitým zmenili: pošli ešte raz
+        ho.tries = (ho.tries or 0) + 1
+        if ho.tries <= 2 then Comm:BroadcastFull(false, sender, nil, true) end
+        return
+    end
+    Comm.handoverTo = nil
+    if ns:IsGM() then handoverReady(sender) else Comm:Send("LEADREADY", { to = sender }) end
+end
+
+handlers.LEADREADY = function(d, sender)
+    if type(d) ~= "table" or not ns:Leader() or not ns.SameName(sender, ns:Leader()) then return end
+    handoverReady(ns.Short(d.to))
 end
 
 -- Ak som poslal SR a žiadny officer ho nepotvrdil (neboli online), pošli znova.

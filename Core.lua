@@ -428,24 +428,36 @@ function ns:MergeStates(mine, new)
     return out
 end
 
-function ns:StateHash(st)
-    st = st or self:S()
-    if hashCache.st == st and hashCache.rev == st.rev then return hashCache.h end
-    local parts = { st.raids, st.players, st.config, st.customItems, st.hiddenItems or {}, st.raidOrder }
-    -- reset guildy a heslo na reset (iba keď sú nastavené - inak rovnaký hash ako staršie verzie)
-    if (tonumber(st.epoch) or 0) > 0 then parts[#parts + 1] = "epoch" .. st.epoch end
-    if type(st.resetPw) == "table" then parts[#parts + 1] = "pw" .. tostring(st.resetPw.t) end
-    local s = canon(parts)
-    local h
+local function hashStr(s)
     local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
-    if LD and LD.Adler32 then
-        h = LD:Adler32(s)
-    else
-        h = 0
-        for i = 1, #s do h = (h * 31 + s:byte(i)) % 4294967296 end
-    end
-    hashCache = { st = st, rev = st.rev, h = h }
+    if LD and LD.Adler32 then return LD:Adler32(s) end
+    local h = 0
+    for i = 1, #s do h = (h * 31 + s:byte(i)) % 4294967296 end
     return h
+end
+
+local function computeHashes(st)
+    if hashCache.st == st and hashCache.rev == st.rev then return hashCache.h, hashCache.lh end
+    local base = canon({ st.raids, st.players, st.config, st.customItems, st.hiddenItems or {}, st.raidOrder })
+    local lh = hashStr(base)
+    -- reset guildy a heslo na reset: iba v úplnom odtlačku. Starší odtlačok (bez nich) ostáva pre staršie
+    -- verzie addonu, inak by sa s nimi dáta nikdy nezhodli a posielali by sa donekonečna.
+    local extra = ""
+    if (tonumber(st.epoch) or 0) > 0 then extra = extra .. "|epoch" .. st.epoch end
+    if type(st.resetPw) == "table" then extra = extra .. "|pw" .. tostring(st.resetPw.t) end
+    local h = extra == "" and lh or hashStr(base .. extra)
+    hashCache = { st = st, rev = st.rev, h = h, lh = lh }
+    return h, lh
+end
+
+function ns:StateHash(st)
+    local h = computeHashes(st or self:S())
+    return h
+end
+
+function ns:LegacyHash(st)
+    local _, lh = computeHashes(st or self:S())
+    return lh
 end
 
 -- Hráč z iného realmu? (meno "Meno-Realm" s iným realmom ako môj)
@@ -483,7 +495,16 @@ end
 
 -- Zálohy dát pred prepísaním iným officerom (posledných 5 pre každú guildu)
 local MAX_BACKUPS = 5
-function ns:Backup(reason, keep, st)
+-- Zálohy robí a obnovuje iba data owner (bez data ownera officeri). Officer / GM si môže kópiu dát
+-- vyžiadať od data ownera (force = uložiť ju aj tak).
+function ns:CanKeepBackups()
+    local leader = self:Leader()
+    if leader then return ns.SameName(leader, ns.PlayerName()) end
+    return self:IsOfficer()
+end
+
+function ns:Backup(reason, keep, st, force)
+    if not force and not self:CanKeepBackups() then return end
     GuildSRDB.backups = GuildSRDB.backups or {}
     local key = self:GuildKey()
     local list = GuildSRDB.backups[key] or {}
@@ -518,7 +539,19 @@ end
 -- Reset guildy: zmaže raidy, body, históriu a loot zo všetkých raidov. Ostanú nastavenia
 -- (pravidlá, loot tabuľky, officer rank), data owner a heslo na reset.
 function ns.WipeGuild(st, epoch)
-    st.raids, st.raidOrder, st.raidDel = {}, {}, {}
+    -- záznamy o zmazaní: spájanie dát (aj u starších verzií) zmazané raidy nevráti
+    local del = {}
+    for id in pairs(type(st.raids) == "table" and st.raids or {}) do del[id] = epoch end
+    for id, t in pairs(type(st.raidDel) == "table" and st.raidDel or {}) do del[id] = math.max(tonumber(t) or 0, del[id] or 0) end
+    st.raids, st.raidOrder, st.raidDel = {}, {}, del
+    -- moje neodoslané SR a signupy zo starých raidov (aj ostatných postáv v tejto guilde) zahodiť,
+    -- inak by sa poslali znova, keby sa naplánoval raid s rovnakým id
+    local suffix = "@" .. ns:GuildKey()
+    for key, c in pairs(GuildSRDB.chars or {}) do
+        if type(key) == "string" and key:sub(-#suffix) == suffix and type(c) == "table" then
+            c.mySignups, c.pendingSR, c.pendingSRAt, c.calInv = {}, {}, nil, nil
+        end
+    end
     st.players, st.log, st.opLog = {}, {}, nil
     st.epoch = epoch
 end
@@ -528,8 +561,11 @@ function ns:Backups()
 end
 
 function ns:RestoreBackup(i)
+    if not self:CanKeepBackups() then
+        return false, "Only the data owner (" .. tostring(self:Leader()) .. ") can restore backups."
+    end
     local b = self:Backups()[i]
-    if not b then return false end
+    if not b then return false, "No backup number " .. tostring(i) .. "." end
     self:Backup("before restore")
     local state = ns.DeepCopy(b.state)
     -- obnova platí iba u mňa: dáta sa tvária ako o chvíľu staršie, takže pri ďalšej synchronizácii
@@ -917,13 +953,14 @@ SlashCmdList.GUILDSR = function(msg)
         local list = ns:Backups()
         local n = tonumber(rest)
         if cmd == "restore" and n then
-            if ns:RestoreBackup(n) then
-                ns:Print("Backup " .. n .. " restored on your side. To send it to the guild: Officer -> Send data (GM / raid manager).", "important")
+            local ok, err = ns:RestoreBackup(n)
+            if ok then
+                ns:Print("Backup " .. n .. " restored on your side. To send it to the guild: Officer -> Send data.", "important")
             else
-                ns:Print("No backup number " .. n .. ".", "important")
+                ns:Print(err, "important")
             end
         elseif #list == 0 then
-            ns:Chat("GuildSR: no backups yet. A backup is made whenever another officer overwrites your data.")
+            ns:Chat("GuildSR: no backups yet. The data owner's addon makes them by itself; officers can request a copy in Officer -> Backups.")
         else
             ns:Chat("GuildSR backups (newest first) - /gsr restore <number>:")
             for i, b in ipairs(list) do
@@ -988,3 +1025,13 @@ SlashCmdList.GUILDSR = function(msg)
         ns:Chat("Commands: /gsr (window), /gsr roll [item], /gsr sync, /gsr export, /gsr announce, /gsr autotrade, /gsr autopass, /gsr altclick, /gsr minimap, /gsr notify, /gsr whisper, /gsr hidewhispers, /gsr requestsr, /gsr versions, /gsr comm, /gsr chat, /gsr log, /gsr theme, /gsr settings, /gsr debug")
     end
 end
+
+-- Denná záloha u data ownera (zálohy robí iba on)
+ns:On("GSR_READY", function()
+    C_Timer.After(60, function()
+        if not ns:CanKeepBackups() then return end
+        local newest = 0
+        for _, b in ipairs(ns:Backups()) do if not b.keep then newest = math.max(newest, tonumber(b.t) or 0) end end
+        if ns.Now() - newest > 20 * 3600 then ns:Backup("daily") end
+    end)
+end)

@@ -185,6 +185,8 @@ function Ops.create(st, op, sender)
     if not ns.LootData[op.inst] then return false, "unknown instance" end
     local count = math.floor(tonumber(op.srCount) or st.config.srPerRaid)
     if count < 1 or count > 20 then return false, "SR per player must be 1-20 (maximum 20)" end
+    -- raid do minulosti nie (hodina rezerva na rozdiel hodín medzi počítačmi)
+    if tonumber(op.date) and tonumber(op.date) < ns.OpNow() - 3600 then return false, "the raid can't be in the past" end
     st.raids[op.id] = {
         id = op.id, instance = op.inst, srCount = count,
         status = "open", created = tonumber(op.created) or ns.OpNow(), createdBy = sender,
@@ -549,7 +551,7 @@ function Ops.reset(st, op, sender)
     if epoch <= (tonumber(st.epoch) or 0) then return false, "stale" end
     ns:Backup("before guild reset", true, st)
     ns.WipeGuild(st, epoch)
-    ns:Print("Guild data was reset by " .. sender .. ". A backup was saved (Officer -> Backups).", "important")
+    ns:Print("Guild data was reset by " .. sender .. "." .. (ns:CanKeepBackups() and " A backup was saved (Officer -> Backups)." or ""), "important")
     return true
 end
 

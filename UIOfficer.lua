@@ -53,7 +53,7 @@ function UI:BuildOfficerPage(p)
     self.oDay:SetPoint("TOPLEFT", l2, "BOTTOMLEFT", 0, -4)
     local l3 = W.Label(s1, "Time (hh:mm)", "GameFontHighlightSmall", C.muted)
     l3:SetPoint("TOPLEFT", s1, "TOPLEFT", 120, -100)
-    self.oTime = W.EditBox(s1, 80, "20:00")
+    self.oTime = W.EditBox(s1, 80, "now")
     self.oTime:SetPoint("TOPLEFT", l3, "BOTTOMLEFT", 0, -4)
     local l4 = W.Label(s1, "SR per player", "GameFontHighlightSmall", C.muted)
     l4:SetPoint("TOPLEFT", s1, "TOPLEFT", 214, -100)
@@ -74,13 +74,11 @@ function UI:BuildOfficerPage(p)
     self.oPreview = W.Label(s1, "", "GameFontHighlightSmall")
     self.oPreview:SetPoint("BOTTOMLEFT", s1, "BOTTOMLEFT", 16, 22)
     self.oCreate = W.Btn(s1, "Create raid", 130, function()
-        local when
         local day, tm = strtrim(UI.oDay:GetText() or ""), strtrim(UI.oTime:GetText() or "")
-        if day == "" and tm == "" then
-            when = UI:DefaultRaidDate()
-        else
-            when = UI:ParseRaidDate(day, tm ~= "" and tm or "20:00")
-            if not when then ns:Print("Date must be dd.mm. and time hh:mm, e.g. 24.12. and 20:00.", "important") return end
+        local when = UI:RaidDateFromInput(day, tm)
+        if not when then ns:Print("Date must be dd.mm. and time hh:mm, e.g. 24.12. and 20:00.", "important") return end
+        if when < math.floor(ns.Now() / 60) * 60 then
+            ns:Print("The raid can't be in the past - pick a later date or time.", "important") return
         end
         local srTxt = strtrim(UI.oSR:GetText() or "")
         local sr = tonumber(srTxt)
@@ -96,8 +94,8 @@ function UI:BuildOfficerPage(p)
         e:HookScript("OnTextChanged", function() UI:UpdateRaidPreview() end)
     end
     W.Tip(self.oInst, "Instance", "The instance of the raid you plan. It also picks the loot table for Add / Remove item.")
-    W.Tip(self.oDay, "Date", "Day of the raid as dd.mm., e.g. 24.12. Empty = today.")
-    W.Tip(self.oTime, "Time", "Start time as hh:mm, e.g. 20:00. Empty = 20:00.")
+    W.Tip(self.oDay, "Date", "Day of the raid as dd.mm., e.g. 24.12. Empty = today. A raid can't be planned in the past.")
+    W.Tip(self.oTime, "Time", "Start time as hh:mm, e.g. 20:00. Empty = the current time. A raid can't be planned in the past.")
     W.Tip(self.oSR, "SR per player", "How many items each player can soft-reserve in this raid, 1 to 20. Empty = the value of 'SR per raid' in the point rules (default 2).")
     for _, qb in pairs(self.oQuick) do W.Tip(qb, "Quick date", "Puts this day into Date (and 20:00 into Time if it is empty).") end
     W.Tip(self.oCreate, "Create raid", "Creates the raid for the whole guild. Players can then sign up (Signups tab) and set their SRs (My SR tab).")
@@ -200,12 +198,12 @@ function UI:BuildOfficerPage(p)
     s5:SetScript("OnSizeChanged", layoutData)
     self.oLayoutData = layoutData
     W.Tip(add("Send data", 82, function() ns.Comm:BroadcastFull(true) end), "Send data",
-        "Sends YOUR data to everyone online and REPLACES theirs completely: raids (also closed), SRs, signups, attendance, awards, everyone's points, loot table changes and point rules (officer rank only from the GM). Your data also counts as the newest, so an officer with older data cannot overwrite it later.\n\nNot changed: personal settings, PUG sessions and PUG history, backups (everyone saves one before), the log (only added to). Unconfirmed SRs of players are re-sent, so they are not lost.\n\nNot needed normally - sync runs by itself. Use it after restoring a backup (/gsr restore) or to fix wrong data for everyone at once. Only the data owner can do it (the GM when no data owner is set).")
+        "Sends YOUR data to everyone online and REPLACES theirs completely: raids (also closed), SRs, signups, attendance, awards, everyone's points, loot table changes and point rules (officer rank only from the GM). Your data also counts as the newest, so an officer with older data cannot overwrite it later.\n\nNot changed: personal settings, PUG sessions and PUG history, backups, the log (only added to). Unconfirmed SRs of players are re-sent, so they are not lost.\n\nNot needed normally - sync runs by itself. Use it after restoring a backup (/gsr restore) or to fix wrong data for everyone at once. Only the data owner can do it (the GM when no data owner is set).")
     self.oLeader = add("Data owner: none", 150, function(btn) UI:LeaderMenu(btn) end)
     self.oLeader:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_TOP")
         GameTooltip:SetText("Data owner: " .. (ns:Leader() or "none"))
-        GameTooltip:AddLine("Set by the GM. The data owner is the one officer who owns the guild's data: plans raids, closes them (points) and sends the data to everyone. Players send their SRs and signups to the data owner (Sync SRs in the Raid tab before the raid). Each raid can still be run by another officer (Raid lead in the Raid tab), but the data owner closes it. Without a data owner, all officers can change data.", 1, 1, 1, true)
+        GameTooltip:AddLine("Set by the GM. The data owner is the one officer who owns the guild's data: plans raids, closes them (points) and sends the data to everyone. Players send their SRs and signups to the data owner (Sync SRs in the Raid tab before the raid). Each raid can still be run by another officer (Raid lead in the Raid tab), but the data owner closes it. Without a data owner, all officers can change data.\n\nTo change the data owner, the current and the new one must both be online: the data is handed over first, and only when the new one has all of it does the role change.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     self.oLeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -214,9 +212,9 @@ function UI:BuildOfficerPage(p)
     W.Tip(add("Export", 56, function() UI:ShowExport() end), "Export",
         "All data as JSON text to copy (for a spreadsheet or a future Discord bot).")
     W.Tip(add("Backups", 66, function(btn) UI:BackupMenu(btn) end), "Backups",
-        "The last 5 automatic backups, made before data from another officer is synced. Pick one to restore it on your side.")
+        "Only the data owner makes and restores backups: one every day by itself, before a guild reset, before a restore, or by hand (the last 5 are kept, plus the one before the last reset). Restore one, then use Send data to share it.\n\nOfficers and the GM can request a copy of the data owner's data when both are online. The copy is the data at that moment; it can be restored only by whoever is the data owner.")
     W.Tip(add("Reset", 56, function(btn) UI:ResetMenu(btn) end), "Reset guild data",
-        "Deletes the data of the whole guild: all raids, SRs, signups, attendance, loot history, everyone's points and the log. Settings (rules, loot tables, officer rank) and the data owner stay.\n\nOnly the data owner can do it, with the reset password the GM sets here, by typing DELETE and confirming. Everyone (also players who are offline now, when they log in) saves a backup first, which can be restored in Backups and sent with Send data.")
+        "Deletes the data of the whole guild: all raids, SRs, signups, attendance, loot history, everyone's points and the log. Settings (rules, loot tables, officer rank) and the data owner stay.\n\nOnly the data owner can do it, with the reset password the GM sets here, by typing DELETE and confirming. The data owner's addon saves a backup first, which the data owner can restore in Backups and send with Send data. Players who are offline now are reset when they log in.")
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
@@ -227,13 +225,11 @@ function UI:UpdateRaidPreview()
     if not self.oPreview then return end
     local day, tm = strtrim(self.oDay:GetText() or ""), strtrim(self.oTime:GetText() or "")
     local when, ok
-    if day == "" and tm == "" then
-        when, ok = self:DefaultRaidDate(), true
-    else
-        when = self:ParseRaidDate(day, tm ~= "" and tm or "20:00")
-        ok = when ~= nil
-    end
-    if ok then
+    when = self:RaidDateFromInput(day, tm)
+    ok = when ~= nil
+    if ok and when < math.floor(ns.Now() / 60) * 60 then
+        self.oPreview:SetText(H.red .. "This date and time is in the past|r")
+    elseif ok then
         self.oPreview:SetText(string.format("%s%s|r  ·  %s", H.white, ns.Loot:InstanceName(self.newInst), date("%A %d.%m.%Y  %H:%M", when)))
     else
         self.oPreview:SetText(H.red .. "Invalid date or time (use 24.12. and 20:00)|r")
@@ -316,22 +312,36 @@ function UI:SaveConfig()
     ns:Print(changed > 0 and ("Saved changes: " .. changed) or "No changes.", "important")
 end
 
--- Zálohy: vytvoria sa samé, keď iný officer prepíše dáta
+-- Zálohy: robí a obnovuje ich iba data owner. Officer / GM si môže vyžiadať kópiu dát od data ownera.
 function UI:BackupMenu(anchor)
     local list = ns:Backups()
+    local owner = ns:Leader()
+    local canKeep = ns:CanKeepBackups()
     local entries = {}
+    if canKeep then
+        table.insert(entries, { text = "Make a backup now", fn = function()
+            ns:Backup("made by hand")
+            ns:Print("Backup saved (Officer -> Backups).", "important")
+        end })
+    elseif owner then
+        table.insert(entries, { text = "Request a copy of the data from " .. owner, fn = function() ns.Comm:RequestBackup() end })
+    end
     for i, b in ipairs(list) do
         table.insert(entries, { text = string.format("%s  rev %d  %s%s|r", date("%d.%m. %H:%M", b.t), b.rev or 0, H.muted, b.reason or ""),
             fn = function()
-                W.Confirm(string.format("Restore the backup from %s?\nYour current data is backed up first.", date("%d.%m. %H:%M", b.t)), function()
-                    if ns:RestoreBackup(i) then
-                        ns:Print("Backup restored on your side. Use Officer -> Send data to share it (GM / raid manager).", "important")
-                    end
+                if not ns:CanKeepBackups() then
+                    ns:Print("Only the data owner (" .. tostring(ns:Leader()) .. ") can restore backups. This copy stays here in case you become the data owner.", "important")
+                    return
+                end
+                W.Confirm(string.format("Restore the backup from %s?\nYour current data is backed up first. Then use Send data to share it with the guild.", date("%d.%m. %H:%M", b.t)), function()
+                    local ok, err = ns:RestoreBackup(i)
+                    ns:Print(ok and "Backup restored on your side. Use Officer -> Send data to share it with the guild." or err, "important")
                 end)
             end })
     end
-    if #entries == 0 then
-        table.insert(entries, { text = H.muted .. "No backups yet - one is made whenever another officer overwrites your data.|r" })
+    if #list == 0 then
+        table.insert(entries, { text = H.muted .. (canKeep and "No backups yet - one is made every day and before a reset or a restore.|r"
+            or "No copies yet - request one from the data owner (both of you must be online).|r") })
     end
     self:ShowMenu(anchor, entries)
 end
@@ -382,7 +392,7 @@ function UI:ResetGuild()
         end
         W.Ask("Type DELETE to delete all raids, points, SRs, signups and loot history:", "", function(txt)
             if strtrim(txt or "") ~= "DELETE" then ns:Print("Not confirmed - nothing was deleted.", "important") return end
-            W.Confirm("Reset the guild data for EVERYONE now?\nEveryone saves a backup first (Officer -> Backups). Settings, loot tables and the data owner stay.", function()
+            W.Confirm("Reset the guild data for EVERYONE now?\nA backup is saved first (Officer -> Backups). Settings, loot tables and the data owner stay.", function()
                 ns:DoOp({ op = "reset" })
             end)
         end)
@@ -400,9 +410,14 @@ function UI:LeaderMenu(anchor)
     for _, n in ipairs(names) do
         local online = ns.roster[n] and ns.roster[n].online
         table.insert(entries, { text = ns:ClassColorName(n) .. (online and "" or (W.HEX.muted .. "  (offline)|r")), checked = cur and ns.SameName(cur, n),
-            fn = function() ns:DoOp({ op = "leader", name = n }) end })
+            fn = function() ns.Comm:StartHandover(n) end })
     end
     table.insert(entries, { text = W.HEX.muted .. "No data owner (all officers can change data)|r", checked = cur == nil,
-        fn = function() ns:DoOp({ op = "leader", name = "" }) end })
+        fn = function()
+            if not cur then return end
+            W.Confirm("Remove the data owner?\nUse this only when " .. cur .. " can't come back (e.g. left the guild): data they have and others don't is lost. To give the role to another officer, pick them instead - the data is handed over while both are online.", function()
+                ns:DoOp({ op = "leader", name = "" })
+            end)
+        end })
     self:ShowMenu(anchor, entries)
 end

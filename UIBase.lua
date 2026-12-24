@@ -696,6 +696,11 @@ StaticPopupDialogs["GUILDSR_INPUT"] = {
             eb:SetText(data.default or "") eb:HighlightText()
         end
     end,
+    OnHide = function(self)
+        -- skrytie textu (heslo) vypnúť, aby neostalo v ďalšom okne, ktoré hra použije
+        local eb = self.GetEditBox and self:GetEditBox() or self.editBox
+        if eb and eb.SetPassword then eb:SetPassword(false) end
+    end,
     OnAccept = function(self, data)
         local eb = self.GetEditBox and self:GetEditBox() or self.editBox
         if data and data.fn and eb then
@@ -911,6 +916,14 @@ function UI:ParseRaidDate(dayText, timeText)
         t = time({ year = year + 1, month = m, day = d, hour = h, min = mi, sec = 0 })
     end
     return t
+end
+
+-- Termín z políčok Date / Time: prázdny dátum = dnes, prázdny čas = aktuálny čas
+function UI:RaidDateFromInput(day, tm)
+    local now = ns.Now()
+    if day == "" then day = date("%d.%m.", now) end
+    if tm == "" then tm = date("%H:%M", now) end
+    return self:ParseRaidDate(day, tm)
 end
 
 -- Predvolený termín: dnes o 20:00 (ak je už po, tak teraz)
