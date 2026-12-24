@@ -23,7 +23,7 @@ Všetci v guilde by mali mať **rovnakú verziu**. Hráč so starou verziou dost
 - **Raid** (vidia všetci, tlačidlá iba officeri) – **filter a hľadanie itemu** (koľko ľudí a kto má SR na konkrétny item, stačí napísať napr. `deep` alebo shift-klik na item), karta pre každého hráča s bonusom pri každom SR iteme, dochádzka, **Sync SRs**, Lock SR, Load present, Announce SR, **Manager** (zástupca), Close raid. Po uzavretí ukáže zmenu bodov, napr. `-100 (+200 -> +100)`.
 - **Loot** – všetky dropy raidu a ich stav, **Collector**, **čas na roll** (10–60 s), **Test roll**.
 - **Points** – rebríček: kto je na rade na každý item. Officeri môžu body upraviť.
-- **Officer** – plánovanie raidov (inštancia, dátum, čas, počet SR), **Raid leader** (nastavuje GM), pravidlá bodov, pridanie/odstránenie itemov z loot tabuľky, synchronizácia, zálohy, export.
+- **Officer** – plánovanie raidov (inštancia, dátum, čas, počet SR), **Data owner** (nastavuje GM), pravidlá bodov, pridanie/odstránenie itemov z loot tabuľky, synchronizácia, zálohy, export.
 - **PUG** – SR pre skupiny z worldu (nižšie).
 
 ## Rolly a loot
@@ -60,12 +60,12 @@ Hráč pošle šepot officerovi s addonom (v PUGu vedúcemu PUGu). Addon odpovie
 
 ## Kto čo môže
 - **Officer** = guild rank `<=` nastavenej hodnoty (predvolene GM a rank 1). Hodnotu mení iba GM.
-- **Raid leader** – nastavuje ho GM (Officer → Raid leader). Kým je nastavený, dáta guildy mení iba on: plánuje raidy, zapisuje dochádzku, rozdáva loot, upravuje a počíta body. Iba on posiela dáta ostatným. Bez raid leadera môžu meniť všetci officeri.
-- **Pred raidom** (keď sú všetci online): raid leader klikne **Sync SRs** (stiahne SR a signupy od všetkých online), potom **Lock SR**. Potom už hráči nič nezmenia.
-- **Zástupca** – keď raid leader nemôže prísť, iný officer raid prevezme (Raid → Manager → Take over this raid), dá Sync SRs, vedie dochádzku, rolly a loot. Raid (body) zatvorí neskôr raid leader – údaje o raide si vypýta od hocikoho online.
-- **Člen** mení iba svoje vlastné SR a signup. Addon ich drží, kým ich raid leader nepotvrdí. Keď mu raid leader SR zmení, hráč to hneď uvidí (hráč bez addonu dostane šepot).
+- **Data owner** – nastavuje ho GM (Officer → Data owner). Kým je nastavený, dáta guildy mení iba on: plánuje raidy, zapisuje dochádzku, rozdáva loot, upravuje a počíta body. Iba on posiela dáta ostatným. Bez data ownera môžu meniť všetci officeri.
+- **Pred raidom** (keď sú všetci online): data owner klikne **Sync SRs** (stiahne SR a signupy od všetkých online), potom **Lock SR**. Potom už hráči nič nezmenia.
+- **Zástupca** – keď data owner nemôže prísť, iný officer raid prevezme (Raid → Raid lead → Take over this raid), dá Sync SRs, vedie dochádzku, rolly a loot. Raid (body) zatvorí neskôr data owner – údaje o raide si vypýta od hocikoho online.
+- **Člen** mení iba svoje vlastné SR a signup. Addon ich drží, kým ich data owner nepotvrdí. Keď mu data owner SR zmení, hráč to hneď uvidí (hráč bez addonu dostane šepot).
 - Každý addon overuje rank odosielateľa sám podľa guild rosteru. Meno odosielateľa dopĺňa server hry, takže sa nedá sfalšovať.
-- Dáta od rôznych officerov sa **spájajú**, nič sa nestratí (raidy, SR a signupy po hráčoch podľa času, body po hráčoch a inštanciách). Pred každou synchronizáciou si addon uloží **zálohu** (posledných 5): Officer → Backups alebo `/gsr restore`. Natrvalo ju do guildy pošle raid leader (bez neho GM) cez **Send data**.
+- Dáta od rôznych officerov sa **spájajú**, nič sa nestratí (raidy, SR a signupy po hráčoch podľa času, body po hráčoch a inštanciách). Pred každou synchronizáciou si addon uloží **zálohu** (posledných 5): Officer → Backups alebo `/gsr restore`. Natrvalo ju do guildy pošle data owner (bez neho GM) cez **Send data**.
 
 ## Pravidlá bodov (predvolené)
 
@@ -95,8 +95,8 @@ Hyjal Summit, The Barrow Deeps, Onyxia's Lair, Upper Blackrock Spire, Stratholme
 | `/gsr` | otvorí / zavrie okno |
 | `/gsr roll [item]` · `/gsr testroll [item]` | roll · testovací roll |
 | `/gsr announce` | návod na SR do raidu |
-| `/gsr requestsr` · `/gsr versions` | Sync SRs (raid leader) · verzie addonu online členov |
-| `/gsr sync` | poslať dáta guilde (raid leader; bez neho GM) |
+| `/gsr requestsr` · `/gsr versions` | Sync SRs (data owner) · verzie addonu online členov |
+| `/gsr sync` | poslať dáta guilde (data owner; bez neho GM) |
 | `/gsr backups` · `/gsr restore <n>` | zoznam / obnovenie záloh |
 | `/gsr pug` | výpis aktuálnej PUG session |
 | `/gsr export` | JSON export |

@@ -2,31 +2,31 @@
 
 ## v0.5.12
 - Raid tab: item filter (top right of the roster). Pick an item to see only the players who reserved it and how many they are; the list shows every reserved item with its count, most reserved first.
-- Loot recording with a raid leader: drops from loot windows and "X receives loot" messages are recorded by the raid leader, or by the substitute who runs the raid (before, a substitute recorded nothing).
-- Raid tab: "Manager" is now called "Raid lead" (the officer who runs this raid).
+- Loot recording with a data owner: drops from loot windows and "X receives loot" messages are recorded by the data owner, or by the substitute who runs the raid (before, a substitute recorded nothing).
+- Raid tab: "Manager" is now called "Raid lead" (the officer who runs this raid). Officer tab: "Raid leader" is now called "Data owner" (the one officer who plans and closes raids and sends the guild's data).
 - Raid tab: search box next to it - type part of an item name (e.g. "deep") or a player name, or shift-click an item link.
 
 ## v0.5.11
-- Raid tab for everyone: players can see the raid roster (who reserved which items, their bonus, and the attendance status the raid leader set). Players see it read-only, without buttons.
+- Raid tab for everyone: players can see the raid roster (who reserved which items, their bonus, and the attendance status the data owner set). Players see it read-only, without buttons.
 
 ## v0.5.10
-- When the raid leader (or an officer) changes your SR, your My SR tab now shows the new SR right away and you get a message with the new items. Before, the tab kept showing your old choice until you reloaded.
+- When the data owner (or an officer) changes your SR, your My SR tab now shows the new SR right away and you get a message with the new items. Before, the tab kept showing your old choice until you reloaded.
 - Players without the addon get a whisper when an officer sets their SR.
 - No more red "stale" message when your old SR is not re-sent because an officer changed it.
 - Officer tab: the buttons in the Data section fit the window.
 
 ## v0.5.9
-- Substitute raid lead: when the raid leader cannot come, another officer can take over a raid (Raid tab -> Manager -> Take over this raid), press Sync SRs, lock the SRs, mark attendance, roll and hand out loot. Only the raid leader closes the raid (points) later.
-- The raid leader automatically gets the data of a raid run by a substitute from any player who is online (also when the substitute is offline), and sends it to everyone.
-- Loot won in a substitute's raid resets the winner's points when the raid leader closes the raid.
-- The GM can change the raid leader at any time (Officer tab -> Raid leader).
+- Substitute raid lead: when the data owner cannot come, another officer can take over a raid (Raid tab -> Raid lead -> Take over this raid), press Sync SRs, lock the SRs, mark attendance, roll and hand out loot. Only the data owner closes the raid (points) later.
+- The data owner automatically gets the data of a raid run by a substitute from any player who is online (also when the substitute is offline), and sends it to everyone.
+- Loot won in a substitute's raid resets the winner's points when the data owner closes the raid.
+- The GM can change the data owner at any time (Officer tab -> Data owner).
 
 ## v0.5.8
-- Raid leader: the GM can set one raid leader (Officer tab -> Raid leader). While a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others; other officers can view. Without a raid leader everything works as before.
-- Sync SRs (Raid tab and Officer tab): the raid leader collects the SRs and signups of all online players before the raid, then locks the SRs. SRs chosen before the lock and delivered by Sync SRs are accepted.
+- Data owner: the GM can set one data owner (Officer tab -> Data owner). While a data owner is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others; other officers can view. Without a data owner everything works as before.
+- Sync SRs (Raid tab and Officer tab): the data owner collects the SRs and signups of all online players before the raid, then locks the SRs. SRs chosen before the lock and delivered by Sync SRs are accepted.
 - A closed raid always stays closed when data is merged (the first close counts).
 - Old raids removed after the 40-raid limit no longer come back (no more full data transfers at every login after a few months).
-- A backup restored and sent with "Send data" (GM / raid leader) now stays, even when an officer who was offline logs in later.
+- A backup restored and sent with "Send data" (GM / data owner) now stays, even when an officer who was offline logs in later.
 - Clearer texts: Apply signups and the Close raid window explain who gets Bench and who gets No-show.
 
 ## v0.5.7

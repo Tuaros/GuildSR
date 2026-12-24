@@ -182,11 +182,11 @@ function UI:BuildOfficerPage(p)
     self.oLayoutData = layoutData
     add("Send data", 82, function() ns.Comm:BroadcastFull(true) end)
     add("Sync SRs", 74, function() ns.Comm:RequestSR() end)
-    self.oLeader = add("Leader: none", 140, function(btn) UI:LeaderMenu(btn) end)
+    self.oLeader = add("Data owner: none", 150, function(btn) UI:LeaderMenu(btn) end)
     self.oLeader:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_TOP")
-        GameTooltip:SetText("Raid leader: " .. (ns:Leader() or "none"))
-        GameTooltip:AddLine("Set by the GM. When a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others. Players send their SRs and signups to the raid leader (Sync SRs before the raid). Without a raid leader, all officers can change data.", 1, 1, 1, true)
+        GameTooltip:SetText("Data owner: " .. (ns:Leader() or "none"))
+        GameTooltip:AddLine("Set by the GM. The data owner is the one officer who owns the guild's data: plans raids, closes them (points) and sends the data to everyone. Players send their SRs and signups to the data owner (Sync SRs before the raid). Each raid can still be run by another officer (Raid lead in the Raid tab), but the data owner closes it. Without a data owner, all officers can change data.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     self.oLeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -272,7 +272,7 @@ function UI:RefreshOfficer()
     if self.oLeader then
         -- iba krstné meno, aby sa text zmestil do tlačidla (celé meno v tooltipe)
         local l = ns:Leader()
-        self.oLeader:SetText("Leader: " .. (l and l:match("^(%S+)") or "none"))
+        self.oLeader:SetText("Data owner: " .. (l and l:match("^(%S+)") or "none"))
         self.oLeader:SetEnabled(ns:IsGM())
     end
     self.oRev:SetText(string.format("Data rev %d  ·  last change by %s  ·  GuildSR %s", st.orev or 0, st.updatedBy or "-", ns.VERSION))
@@ -312,7 +312,7 @@ end
 
 -- Výber raid leadera (iba GM): officeri z guildy
 function UI:LeaderMenu(anchor)
-    if not ns:IsGM() then ns:Print("Only the GM can set the raid leader.", "important") return end
+    if not ns:IsGM() then ns:Print("Only the GM can set the data owner.", "important") return end
     local names = {}
     for n in pairs(ns.roster) do if ns:IsOfficer(n) then table.insert(names, n) end end
     table.sort(names)
@@ -323,7 +323,7 @@ function UI:LeaderMenu(anchor)
         table.insert(entries, { text = ns:ClassColorName(n) .. (online and "" or (W.HEX.muted .. "  (offline)|r")), checked = cur and ns.SameName(cur, n),
             fn = function() ns:DoOp({ op = "leader", name = n }) end })
     end
-    table.insert(entries, { text = W.HEX.muted .. "No raid leader (all officers can change data)|r", checked = cur == nil,
+    table.insert(entries, { text = W.HEX.muted .. "No data owner (all officers can change data)|r", checked = cur == nil,
         fn = function() ns:DoOp({ op = "leader", name = "" }) end })
     self:ShowMenu(anchor, entries)
 end

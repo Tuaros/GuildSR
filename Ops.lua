@@ -96,7 +96,7 @@ function ns:ApplyOp(op, sender)
             and (not rr.manager or ns.SameName(rr.manager, sender))
         local runs = SUBSTITUTE[op.op] and open and rr.manager and ns.SameName(rr.manager, sender)
         if not (takes or runs) then
-            return false, "only the raid leader (" .. leader .. ") can change this"
+            return false, "only the data owner (" .. leader .. ") can change this"
         end
     end
     local st = self:S()
@@ -529,7 +529,7 @@ end
 
 -- Raid leader (iba GM): jediný, kto mení dáta. Prázdne meno = bez leadera (menia officeri).
 function Ops.leader(st, op, sender)
-    if not ns:IsGM(sender) then return false, "only the GM can set the raid leader" end
+    if not ns:IsGM(sender) then return false, "only the GM can set the data owner" end
     local name = ns.Short(op.name)
     if name and not ns:IsOfficer(name) then return false, name .. " is not an officer" end
     st.leader = name

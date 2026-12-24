@@ -390,7 +390,7 @@ end
 -- Officer: požiadať všetkých o opätovné poslanie SR
 function Comm:RequestSR()
     if not ns:IsSource() and not ns:ManagesOpenRaid() then
-        ns:Print(ns:Leader() and ("Only the raid leader (" .. ns:Leader() .. ") or the officer who took over the raid (Manager) can do this.") or "Officers only.", "important")
+        ns:Print(ns:Leader() and ("Only the data owner (" .. ns:Leader() .. ") or the raid lead of an open raid can do this.") or "Officers only.", "important")
         return
     end
     self:Send("REQSR", { t = ns.Now() })
@@ -507,7 +507,7 @@ function Comm:BroadcastFull(force, target, fix)
     -- officer (napr. zástupca) môže poslať svoje dáta raid leaderovi, ten si ich spojí
     local toLeader = target and ns:IsOfficer() and ns:Leader() and ns.SameName(target, ns:Leader()) and not force
     if not ns:IsSource() and not toLeader then
-        ns:Print(ns:Leader() and ("Only the raid leader (" .. ns:Leader() .. ") sends data.") or "Only officers can sync data.", "important")
+        ns:Print(ns:Leader() and ("Only the data owner (" .. ns:Leader() .. ") sends data.") or "Only officers can sync data.", "important")
         return
     end
     if force and not ns:CanForceSync() then

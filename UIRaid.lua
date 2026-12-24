@@ -91,7 +91,7 @@ function UI:BuildRaidPage(p)
     self.rManager:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Raid lead (this raid)")
-        GameTooltip:AddLine("The officer who runs this raid in the addon: attendance, lock, rolls and awarding loot. Normally the raid leader; if they cannot come, another officer takes over. This is not the person who picks up the loot - that is the Collector (Loot tab).", 1, 1, 1, true)
+        GameTooltip:AddLine("The officer who runs this raid in the addon: attendance, lock, rolls and awarding loot. Normally the data owner (Officer tab); if they cannot come, another officer takes over. The data owner closes the raid. This is not the person who picks up the loot - that is the Collector (Loot tab).", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     self.rManager:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -131,7 +131,7 @@ function UI:ManagerMenu(anchor)
                 ns:DoOp({ op = "manager", id = raid.id, name = me })
             end })
         elseif ns.SameName(raid.manager, me) then
-            table.insert(entries, { text = H.muted .. "You run this raid. The raid leader (" .. ns:Leader() .. ") closes it later.|r", fn = function() end })
+            table.insert(entries, { text = H.muted .. "You run this raid. The data owner (" .. ns:Leader() .. ") closes it later.|r", fn = function() end })
         else
             table.insert(entries, { text = H.muted .. raid.manager .. " runs this raid.|r", fn = function() end })
         end
@@ -378,7 +378,7 @@ function UI:RefreshRaid()
         self.rInfo:SetText(string.format("Closed %s - points applied. Each item shows the change and (bonus before -> after).", date("%d.%m. %H:%M", raid.closedAt or 0)))
     elseif not officer then
         self.rInfo:SetText((raid.status == "locked" and "SRs are locked." or "SRs are open.")
-            .. (raid.manager and ("  Raid run by " .. raid.manager .. ".") or "") .. "  Attendance is set by the raid leader.")
+            .. (raid.manager and ("  Raid run by " .. raid.manager .. ".") or "") .. "  Attendance is set by the raid lead.")
     elseif raid.manager and not canManage then
         self.rInfo:SetText(H.yellow .. "Managed by " .. raid.manager .. " - view only.|r")
     else

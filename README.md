@@ -61,11 +61,11 @@ For groups from the world. Local only: nothing is sent to your guild and guild p
 - Players with GuildSR see the PUG in their **My SR** tab and get the roll window. Only the PUG leader can change the session.
 - Rolls are announced in raid warning with a **5-4-3-2-1 countdown**. The last 10 sessions are kept with who won what.
 
-**Raid leader and guild sync**
-- The GM can set one **raid leader** (Officer tab). While a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others. Without a raid leader all officers can change data.
-- Players set their SRs and signups any time. Their addon keeps them until the raid leader confirms them. A few minutes before the raid the raid leader presses **Sync SRs** to collect them from everyone online, then **Lock SR**.
-- **Substitute**: when the raid leader cannot come, another officer takes over the raid (Raid tab -> Manager -> Take over this raid), syncs, runs attendance, rolls and loot. The raid leader closes the raid (points) later and gets the raid's data from any player online.
-- When the raid leader changes a player's SR, the player sees it right away (players without the addon get a whisper).
+**Data owner and guild sync**
+- The GM can set one **data owner** (Officer tab). While a data owner is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others. Without a data owner all officers can change data.
+- Players set their SRs and signups any time. Their addon keeps them until the data owner confirms them. A few minutes before the raid the data owner presses **Sync SRs** to collect them from everyone online, then **Lock SR**.
+- **Substitute**: when the data owner cannot come, another officer takes over the raid (Raid tab -> Raid lead -> Take over this raid), syncs, runs attendance, rolls and loot. The data owner closes the raid (points) later and gets the raid's data from any player online.
+- When the data owner changes a player's SR, the player sees it right away (players without the addon get a whisper).
 - Data from different officers is merged, nothing is lost: raids, SRs and signups per player by time, points per player and instance. Large messages are compressed; every client verifies who sent a change. **Automatic backups** (last 5) with `/gsr restore`.
 - Confirmation when an officer receives your SR, a warning when someone runs an outdated version, and a message log instead of chat spam.
 - Themes, window size, minimap button (round and square minimaps), JSON export.
@@ -100,9 +100,9 @@ Everybody in the guild should run **the same version**.
 ## Quick start
 
 **GM (once)**
-- **Officer** tab -> **Raid leader** -> pick the officer who runs the raids.
+- **Officer** tab -> **Data owner** -> pick the officer who owns the guild's data (plans and closes raids, points).
 
-**Raid leader**
+**Data owner**
 1. `/gsr` -> **Officer** tab -> **Plan a raid** (instance, date, time, number of SRs).
 2. **Raid** tab -> **Announce SR** so everybody knows how to reserve. Players sign up in the **Signups** tab.
 3. A few minutes before the raid, when everyone is online: **Sync SRs**, then **Lock SR**, **Load present**, **Apply signups**, set Late / No-show.
@@ -112,7 +112,7 @@ Everybody in the guild should run **the same version**.
 
 **Raiders**
 - `/gsr` -> **Signups** -> pick your spec -> **Sign up** (or Tentative / Bench OK / Can't come).
-- `/gsr` -> **My SR** -> pick the raid date -> **+ Reserve** -> **Submit SR**. You get a confirmation when the raid leader receives it (also later, if they are offline now).
+- `/gsr` -> **My SR** -> pick the raid date -> **+ Reserve** -> **Submit SR**. You get a confirmation when the data owner receives it (also later, if they are offline now).
 - No addon? Whisper an officer: `!sr <item name or link>`.
 - When a roll starts, the roll window pops up: **Main spec (100)** or **Off spec (99)**.
 
@@ -128,9 +128,9 @@ Everybody in the guild should run **the same version**.
 | `/gsr roll [item]` | start a roll (officers, PUG leader) |
 | `/gsr testroll [item]` | test roll - nothing is posted, awarded or changed |
 | `/gsr announce` | post SR instructions to the raid (officers) |
-| `/gsr requestsr` | Sync SRs: collect SRs and signups from all online members (raid leader) |
+| `/gsr requestsr` | Sync SRs: collect SRs and signups from all online members (data owner) |
 | `/gsr versions` | show the GuildSR version of online members |
-| `/gsr sync` | send all data to the guild (raid leader; GM if no raid leader is set) |
+| `/gsr sync` | send all data to the guild (data owner; GM if no data owner is set) |
 | `/gsr backups` · `/gsr restore <n>` | list / restore automatic backups |
 | `/gsr pug` | show the current PUG session (debug) |
 | `/gsr export` | JSON export |
