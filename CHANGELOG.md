@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.5.11
+- Raid tab for everyone: players can see the raid roster (who reserved which items, their bonus, and the attendance status the raid leader set). Players see it read-only, without buttons.
+
 ## v0.5.10
 - When the raid leader (or an officer) changes your SR, your My SR tab now shows the new SR right away and you get a message with the new items. Before, the tab kept showing your old choice until you reloaded.
 - Players without the addon get a whisper when an officer sets their SR.

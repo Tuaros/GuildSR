@@ -97,6 +97,7 @@ function UI:BuildRaidPage(p)
     self.rManager:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.rClose = add("Close raid", 110, function() UI:CloseRaid() end, "primary")
 
+    self.rPage = p
     self.rInfo = W.Label(p, "", "GameFontHighlightSmall", C.muted)
     self.rInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -176)
 
@@ -211,34 +212,48 @@ end
 function UI:RefreshRaid()
     if not self.rScroll then return end
     local raid = ns:GetRaid(self.selectedRaid)
+    if raid and raid.pug and not ns:IsOfficer() then raid = nil end -- PUG má vlastnú záložku
     local canManage = ns:IsOfficer() and ns:CanManage(raid)
     local closed = raid and raid.status == "closed"
     local h = self.rh
     h.chip:SetText(self:RaidChipText(raid))
 
     local hasRaid = raid ~= nil
+    -- bežní hráči vidia raid iba na čítanie (kto má aké SR, kto bol na raide) - bez tlačidiel
+    local officer = ns:IsOfficer()
     self.rEmpty:SetShown(not hasRaid)
-    self.rCreate:SetShown(not hasRaid)
-    for _, el in ipairs({ self.rBar, self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rManager, self.rClose, self.rInfo, self.rScroll, self.rNone }) do
+    self.rCreate:SetShown(not hasRaid and officer)
+    for _, el in ipairs({ self.rBar, self.rInfo, self.rScroll, self.rNone }) do
         el:SetShown(hasRaid)
     end
+    for _, el in ipairs({ self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rManager, self.rClose }) do
+        el:SetShown(hasRaid and officer)
+    end
+    -- bez tlačidiel posunúť zoznam vyššie
+    local top = officer and 0 or 36
+    self.rInfo:ClearAllPoints()
+    self.rInfo:SetPoint("TOPLEFT", self.rPage, "TOPLEFT", 20, -176 + top)
+    self.rScroll:ClearAllPoints()
+    self.rScroll:SetPoint("TOPLEFT", self.rPage, "TOPLEFT", 16, -196 + top)
+    self.rScroll:SetPoint("BOTTOMRIGHT", self.rPage, "BOTTOMRIGHT", -12, 22)
     for _, l in pairs(self.rLegend) do l.sw:SetShown(hasRaid) l.lbl:SetShown(hasRaid) end
     if not raid then
         h.crumb:SetText("Raid")
-        h.sub:SetText("Officers only")
-        self.rEmpty:SetText("No raid selected. Plan one in the Officer tab, or pick one with the button at the top right.")
+        h.sub:SetText(officer and "Attendance and SRs" or "View only")
+        self.rEmpty:SetText(officer and "No raid selected. Plan one in the Officer tab, or pick one with the button at the top right."
+            or "No raid selected. Pick one with the button at the top right.")
         return
     end
     local section = (ns.LootData[raid.instance] and (ns.LootData[raid.instance].size or 0) >= 10) and "Raids" or "Dungeons"
     h.crumb:SetText(string.format("%s  >  %s  >  %s%s|r", section, ns.Loot:InstanceName(raid.instance), H.text, date("%a %d.%m. %H:%M", ns.RaidDate(raid))))
 
     for _, b in ipairs({ self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rClose }) do
-        b:SetShown(not closed)
+        b:SetShown(not closed and officer)
         b:SetEnabled(canManage)
     end
     -- raid (body) zatvára iba raid leader; zástupca raid len vedie
     if ns:Leader() and not ns:IsSource() then self.rClose:SetEnabled(false) end
-    self.rManager:SetShown(not closed)
+    self.rManager:SetShown(not closed and officer)
     self.rManager:SetText("Manager: " .. (raid.manager or "none"))
     local canTake = ns:Leader() and ns:IsOfficer() and not raid.manager
     self.rManager:SetEnabled((canManage and (raid.status == "locked" or raid.manager ~= nil or ns:Leader() ~= nil)) or canTake)
@@ -279,7 +294,8 @@ function UI:RefreshRaid()
         counts[k] = counts[k] + 1
         if #pl.items > 0 then srPlayers = srPlayers + 1 end
     end
-    h.sub:SetText(string.format("Officers only  ·  %d players  ·  %d with SR  ·  %d SR per player", #players, srPlayers, raid.srCount))
+    h.sub:SetText(string.format("%s  ·  %d players  ·  %d with SR  ·  %d SR per player", officer and "Raid roster" or "View only",
+        #players, srPlayers, raid.srCount))
 
     -- lišta dochádzky
     local total = math.max(1, #players)
@@ -301,10 +317,14 @@ function UI:RefreshRaid()
         x = x + w
     end
     for key, l in pairs(self.rLegend) do l.lbl:SetText(STATUS_TEXT[key] .. " " .. counts[key]) end
-    self.rNone:SetText(counts.none > 0 and not closed and (H.yellow .. counts.none .. " without status (= No-show on close)|r") or "")
+    self.rNone:SetText(counts.none > 0 and not closed and officer
+        and (H.yellow .. counts.none .. " without status (signed up = Bench, otherwise No-show on close)|r") or "")
 
     if closed then
         self.rInfo:SetText(string.format("Closed %s - points applied. Each item shows the change and (bonus before -> after).", date("%d.%m. %H:%M", raid.closedAt or 0)))
+    elseif not officer then
+        self.rInfo:SetText((raid.status == "locked" and "SRs are locked." or "SRs are open.")
+            .. (raid.manager and ("  Raid run by " .. raid.manager .. ".") or "") .. "  Attendance is set by the raid leader.")
     elseif raid.manager and not canManage then
         self.rInfo:SetText(H.yellow .. "Managed by " .. raid.manager .. " - view only.|r")
     else
