@@ -4,6 +4,7 @@
 - When the raid leader (or an officer) changes your SR, your My SR tab now shows the new SR right away and you get a message with the new items. Before, the tab kept showing your old choice until you reloaded.
 - Players without the addon get a whisper when an officer sets their SR.
 - No more red "stale" message when your old SR is not re-sent because an officer changed it.
+- Officer tab: the buttons in the Data section fit the window.
 
 ## v0.5.9
 - Substitute raid lead: when the raid leader cannot come, another officer can take over a raid (Raid tab -> Manager -> Take over this raid), press Sync SRs, lock the SRs, mark attendance, roll and hand out loot. Only the raid leader closes the raid (points) later.
