@@ -288,6 +288,19 @@ function UI:RefreshPug()
                 btn = { text = "Report", w = 64, fn = function() UI:PugReport(sess) end },
             })
         end
+        -- data owner: PUG-y ostatných členov guildy (prišli šepotom po ich skončení)
+        if ns:Leader() and ns:IsSource() then
+            for _, h in ipairs(ns.Pug:Reports()) do
+                local np = 0
+                for _ in pairs(h.sr or {}) do np = np + 1 end
+                local sess = h
+                table.insert(data, {
+                    cols = { string.format("%s  %s%s|r", ns.Loot:InstanceName(h.instance), H.muted, date("%d.%m. %H:%M", h.started or 0)),
+                        string.format("%s%s|r %s· %d awarded|r", H.text, ((h.from or h.leader or "?"):match("^(%S+)")), H.muted, #(h.awards or {})) },
+                    btn = { text = "Report", w = 64, fn = function() UI:PugReport(sess) end },
+                })
+            end
+        end
         if #data == 0 then table.insert(data, { wide = true, cols = { H.muted .. "No PUG sessions yet.|r" } }) end
         self.ugHist:SetData(data)
         return
@@ -369,7 +382,8 @@ end
 
 -- Výpis jednej PUG session do chatu (kto čo vyhral)
 function UI:PugReport(s)
-    ns:Chat(string.format("GuildSR PUG %s %s - %d awarded:", ns.Loot:InstanceName(s.instance), date("%d.%m. %H:%M", s.started or 0), #(s.awards or {})))
+    ns:Chat(string.format("GuildSR PUG %s %s%s - %d awarded:", ns.Loot:InstanceName(s.instance), date("%d.%m. %H:%M", s.started or 0),
+        (s.from or s.leader) and (" (led by " .. (s.from or s.leader) .. ")") or "", #(s.awards or {})))
     for _, a in ipairs(s.awards or {}) do
         ns:Chat(string.format("  %s -> %s (%s)", ns.ItemColored(a.item), a.winner or "?", a.how or ""))
     end

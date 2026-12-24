@@ -168,7 +168,8 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     -- (kým nie je načítaný roster, veľké správy z guild kanála iba odložíme a overíme neskôr)
     local early = channel == "GUILD" and not Comm:RosterReady()
     local trusted = (channel == "GUILD" or channel == "WHISPER") and (ns:IsOfficer(sender) or early)
-        or (channel == "GUILD" and ns:IsSource() and ns.roster[sender] ~= nil) -- raid leader: údaje o raide od člena
+        or (channel == "GUILD" and ns:IsSource() and ns.roster[sender] ~= nil) -- data owner: údaje o raide od člena
+        or (channel == "WHISPER" and ns:IsSource() and ns.roster[sender] ~= nil) -- data owner: PUG report od člena
     if n > 40 and not trusted then return end
     local key = sender .. ":" .. id
     local box = inbox[key]
@@ -200,7 +201,7 @@ function Comm:Deliver(payload, sender, channel, rawSender, startedAt, early)
         end
     end
     local trusted = (channel == "GUILD" or channel == "WHISPER") and ns:IsOfficer(sender)
-        or (channel == "GUILD" and ns:IsSource() and ns.roster[sender] ~= nil)
+        or ((channel == "GUILD" or channel == "WHISPER") and ns:IsSource() and ns.roster[sender] ~= nil)
     if payload:sub(1, 1) == "~" then
         -- komprimované dáta rozbaliť iba od officera (ochrana pred "komprimačnou bombou")
         if not LD or not trusted then return end
@@ -593,6 +594,10 @@ handlers.HELLO = function(d, sender, channel, rawSender)
             ns.Signups:ResendMine()
             Comm:ResendMySR()
         end)
+    end
+    -- prihlásil sa data owner: poslať mu reporty mojich skončených PUG-ov
+    if ns:Leader() and ns.SameName(sender, ns:Leader()) and ns.Pug then
+        C_Timer.After(5 + math.random() * 5, function() ns.Pug:SendReports(true) end)
     end
     if not tonumber(d.orev) then return end -- stará verzia addonu (nové dáta by aj tak nerozbalila)
     local h = tonumber(d.h)

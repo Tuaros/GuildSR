@@ -95,7 +95,86 @@ function Pug:End(silent)
     if ns.Roll.current and ns.Roll.current.pug then ns.Roll:Cancel(true) end
     if not silent then ns:Print("PUG session ended. It is kept in the PUG history.", "important") end
     ns:Fire("GSR_STATE_CHANGED")
+    C_Timer.After(2, function() Pug:SendReports() end)
 end
+
+---------------------------------------------------------------------------
+-- Report PUG-u pre data ownera guildy: po skončení PUG-u ho addon pošle šepotom priamo
+-- data ownerovi, keď sú obaja online (nič sa neposiela cez iných hráčov).
+---------------------------------------------------------------------------
+local function Compact(s)
+    return { id = s.id, instance = s.instance, srCount = s.srCount, multiSR = s.multiSR, started = s.started,
+        ended = s.ended, leader = s.leader, sr = s.sr, hr = s.hr, awards = s.awards }
+end
+
+-- ownerOnline: vieme, že data owner je práve online (napr. prišla od neho správa)
+function Pug:SendReports(ownerOnline)
+    if not IsInGuild() then return end
+    local owner = ns:Leader()
+    if not owner then return end
+    local me = ns.PlayerName()
+    for _, s in ipairs(DB().history) do
+        if s.ended and not s.reported and ns.SameName(s.leader or me, me) then
+            if ns.SameName(owner, me) then
+                s.reported = true -- som data owner, report mám sám
+            else
+                local r = ns.roster[owner]
+                if ownerOnline or (r and r.online and (not s.reportTry or ns.Now() - s.reportTry > 60)) then
+                    s.reportTry = ns.Now()
+                    local sess = s
+                    -- nedoručené (data owner sa medzitým odhlásil): skúsiť znova pri ďalšej príležitosti
+                    ns.Comm:Send("PUGREP", { s = Compact(s) }, "WHISPER", owner, nil, function() sess.reportTry = nil end)
+                end
+            end
+        end
+    end
+end
+
+-- data owner: uložené reporty PUG-ov od členov guildy
+function Pug:Reports()
+    GuildSRDB.pugReports = GuildSRDB.pugReports or {}
+    return GuildSRDB.pugReports
+end
+
+ns.Comm:Register("PUGREP", function(d, sender, channel, rawSender)
+    if channel ~= "WHISPER" or type(d) ~= "table" or type(d.s) ~= "table" then return end
+    if not ns:Leader() or not ns:IsSource() or not ns.roster[sender] then return end
+    local s = d.s
+    if type(s.id) ~= "string" or not ns.LootData[s.instance] then return end
+    s.from = sender
+    s.got = ns.Now()
+    s.awards = type(s.awards) == "table" and s.awards or {}
+    s.sr = type(s.sr) == "table" and s.sr or {}
+    local list = Pug:Reports()
+    local dup = false
+    for i, x in ipairs(list) do
+        if x.id == s.id and ns.SameName(x.from or "", sender) then list[i] = s dup = true end
+    end
+    if not dup then
+        table.insert(list, 1, s)
+        while #list > 50 do table.remove(list) end
+        ns:Print(string.format("PUG report from %s: %s %s - %d awarded. See the PUG tab.", sender,
+            ns.Loot:InstanceName(s.instance), date("%d.%m.", s.started or 0), #s.awards), "important")
+        ns:Fire("GSR_STATE_CHANGED")
+    end
+    ns.Comm:Send("PUGREPACK", { id = s.id }, "WHISPER", rawSender or sender)
+end)
+
+ns.Comm:Register("PUGREPACK", function(d, sender, channel)
+    if channel ~= "WHISPER" or type(d) ~= "table" or type(d.id) ~= "string" then return end
+    if not ns:Leader() or not ns.SameName(sender, ns:Leader()) then return end
+    for _, s in ipairs(DB().history) do
+        if s.id == d.id then s.reported = true end
+    end
+end)
+
+-- data owner prišiel online / prihlásil sa: poslať neodoslané reporty
+local lastRosterTry = 0
+ns:On("GSR_ROSTER", function()
+    if GetTime() - lastRosterTry < 30 then return end
+    lastRosterTry = GetTime()
+    Pug:SendReports()
+end)
 
 function Pug:SetLocked(locked)
     local s = self:Active()
