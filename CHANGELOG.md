@@ -5,6 +5,7 @@
 - Signups tab: tooltips for Copy for Discord, Create calendar event, Sync calendar, Add player and Apply to attendance.
 - Signups tab: players who can't come are now clickable like the others - click your own name to change your status (officers get the player menu). A little more space between the raid name and the date in the raid list.
 - New: Officer -> Reset - deletes the test data for the whole guild (raids, SRs, signups, attendance, loot history, points, log). The GM sets a reset password; only the data owner can reset, with the password, by typing DELETE and confirming. Settings, loot tables and the data owner stay. Everyone saves a backup first (kept in Backups until the next reset); players who were offline are reset when they log in, and their old data is not synced back.
+- Officer tab: the button Sync SRs was removed (it is the same as Sync SRs in the Raid tab), so the DATA buttons are wider. Fixed: a dialog that opens another dialog (e.g. password, then repeat password) closed the second one at once.
 
 ## v0.5.12
 **Highlights since v0.4.0:**

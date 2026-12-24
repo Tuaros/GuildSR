@@ -680,7 +680,8 @@ end
 StaticPopupDialogs["GUILDSR_CONFIRM"] = {
     text = "%s",
     button1 = YES, button2 = NO,
-    OnAccept = function(self, data) if data and data.fn then data.fn() end end,
+    -- fn až po zatvorení okna: ďalší dialóg otvorený z fn by hra hneď zavrela spolu s týmto
+    OnAccept = function(self, data) if data and data.fn then C_Timer.After(0, data.fn) end end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
@@ -697,13 +698,17 @@ StaticPopupDialogs["GUILDSR_INPUT"] = {
     end,
     OnAccept = function(self, data)
         local eb = self.GetEditBox and self:GetEditBox() or self.editBox
-        if data and data.fn and eb then data.fn(eb:GetText()) end
+        if data and data.fn and eb then
+            local txt = eb:GetText()
+            C_Timer.After(0, function() data.fn(txt) end)
+        end
     end,
     EditBoxOnEnterPressed = function(self)
         local parent = self:GetParent()
         local data = parent.data
-        if data and data.fn then data.fn(self:GetText()) end
+        local txt = self:GetText()
         parent:Hide()
+        if data and data.fn then C_Timer.After(0, function() data.fn(txt) end) end
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
