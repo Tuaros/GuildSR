@@ -39,7 +39,7 @@ Everything runs inside the game: reserving, attendance, rolling, awarding and ha
 - Attendance per raid: Present, Late, Bench, Excused, No-show.
 - Points are calculated when the raid is closed and are fully configurable (see the table below).
 - **Item leaderboard**: who is next in line for every item.
-- **Raid roster** (officers): a card per player with the bonus next to every reserved item, and the change after the raid, e.g. `-100 (+200 -> +100)`.
+- **Raid roster** (everyone, buttons only for officers): a card per player with the bonus next to every reserved item, their attendance, and the change after the raid, e.g. `-100 (+200 -> +100)`. **Item filter and search**: see who reserved a specific item and how many (type e.g. `deep` or shift-click an item).
 - Full change history and manual corrections for officers.
 
 **Rolls and loot master (Gargul-style)**

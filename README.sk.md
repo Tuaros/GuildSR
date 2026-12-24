@@ -20,7 +20,7 @@ Všetci v guilde by mali mať **rovnakú verziu**. Hráč so starou verziou dost
 ## Záložky
 - **My SR** – strom inštancií s **dátumami raidov** a bossmi, vyhľadávanie, filtre (Weapons, Armor, Jewelry, My class, Reserved), tlačidlá **+ Reserve** a **Submit SR**. Vpravo **Item detail**: tvoj bonus, progres, poradie hráčov a história lootu. Uzavreté raidy sa dajú skryť.
 - **Signups** – prihlásenie na raid ako Tank / Healer / Melee DPS / Ranged DPS so spekom, alebo Tentative, Bench OK, Can't come (s dôvodom). Číslo pri mene = poradie prihlásenia. **Copy for Discord**, **Apply signups**, kalendár v hre (experimentálne). Hráč bez addonu: šepot `!signup tank / heal / melee / ranged / tentative / bench / no <dôvod>`.
-- **Raid** (raid leader) – karta pre každého hráča s bonusom pri každom SR iteme, dochádzka, **Sync SRs**, Lock SR, Load present, Announce SR, **Manager** (zástupca), Close raid. Po uzavretí ukáže zmenu bodov, napr. `-100 (+200 -> +100)`.
+- **Raid** (vidia všetci, tlačidlá iba officeri) – **filter a hľadanie itemu** (koľko ľudí a kto má SR na konkrétny item, stačí napísať napr. `deep` alebo shift-klik na item), karta pre každého hráča s bonusom pri každom SR iteme, dochádzka, **Sync SRs**, Lock SR, Load present, Announce SR, **Manager** (zástupca), Close raid. Po uzavretí ukáže zmenu bodov, napr. `-100 (+200 -> +100)`.
 - **Loot** – všetky dropy raidu a ich stav, **Collector**, **čas na roll** (10–60 s), **Test roll**.
 - **Points** – rebríček: kto je na rade na každý item. Officeri môžu body upraviť.
 - **Officer** – plánovanie raidov (inštancia, dátum, čas, počet SR), **Raid leader** (nastavuje GM), pravidlá bodov, pridanie/odstránenie itemov z loot tabuľky, synchronizácia, zálohy, export.
