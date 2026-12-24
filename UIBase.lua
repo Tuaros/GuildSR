@@ -533,12 +533,13 @@ local function CreateRow(list, i)
         end
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row:SetScript("OnClick", function(self)
+    row.defaultClick = function(self)
         if self.itemID and IsModifiedClick("CHATLINK") then
             local _, link = ns.ItemInfo(self.itemID)
             if link then ns.InsertLink(link) end
         end
-    end)
+    end
+    row:SetScript("OnClick", row.defaultClick)
     return row
 end
 
@@ -582,6 +583,12 @@ local function ListSetData(list, data)
         end
         SetRowBtn(row.btn, d.btn)
         SetRowBtn(row.btn2, d.btn2)
+        -- klik na celý riadok (voliteľné)
+        if d.onClick then
+            row:SetScript("OnClick", function() d.onClick() end)
+        else
+            row:SetScript("OnClick", row.defaultClick)
+        end
         row:Show()
     end
     for i = #data + 1, #list.rows do list.rows[i]:Hide() end

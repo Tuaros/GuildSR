@@ -25,7 +25,7 @@ function UI:BuildSignupsPage(p)
     self.suh.sub:SetText("Sign up with your role and spec - the number shows who signed up first")
 
     -- vľavo: nadchádzajúce raidy
-    self.suList = W.CreateList(p, { { w = 200 } }, 12, 44)
+    self.suList = W.CreateList(p, { { w = LIST_W - 24 } }, 12, 44)
     self.suList.sf:SetPoint("TOPLEFT", p, "TOPLEFT", 16, -96)
     self.suList.sf:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 22)
     self.suList.sf:SetWidth(LIST_W)
@@ -241,7 +241,7 @@ function UI:RefreshSignups()
             header = r.id == (raid and raid.id),
             cols = { string.format("%s%s|r\n%s%s  ·  %d signed%s|r", H.white, ns.Loot:InstanceName(r.instance), H.muted,
                 date("%a %d.%m. %H:%M", ns.RaidDate(r)), n, mine and (mine.status == "absent" and "  ·  you: no" or "  ·  you: yes") or "") },
-            btn = { text = "Open", w = 44, fn = function() UI.suRaid = id UI:Refresh() end },
+            onClick = function() UI.suRaid = id UI:Refresh() end, -- klik na riadok vyberie raid
         })
     end
     if #data == 0 then table.insert(data, { wide = true, cols = { H.muted .. "No raids planned yet.|r" } }) end

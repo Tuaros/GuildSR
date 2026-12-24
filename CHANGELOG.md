@@ -5,6 +5,7 @@
 - Loot recording with a data owner: drops from loot windows and "X receives loot" messages are recorded by the data owner, or by the substitute who runs the raid (before, a substitute recorded nothing).
 - Raid tab: "Manager" is now called "Raid lead" (the officer who runs this raid). Officer tab: "Raid leader" is now called "Data owner" (the one officer who plans and closes raids and sends the guild's data).
 - Raid tab: "Load present" is now called "Group = Present" (everyone in your group gets Present).
+- Signups tab: click a raid in the list to open it (the "Open" button that covered the text is gone).
 - Raid tab: search box next to it - type part of an item name (e.g. "deep") or a player name, or shift-click an item link.
 
 ## v0.5.11
