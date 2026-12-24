@@ -162,19 +162,19 @@ function UI:BuildOfficerPage(p)
         x = x + w + 6
         return bt
     end
-    add("Send data", 92, function() ns.Comm:BroadcastFull(true) end)
-    add("Sync SRs", 80, function() ns.Comm:RequestSR() end)
-    self.oLeader = add("Raid leader: none", 170, function(btn) UI:LeaderMenu(btn) end)
+    add("Send data", 82, function() ns.Comm:BroadcastFull(true) end)
+    add("Sync SRs", 74, function() ns.Comm:RequestSR() end)
+    self.oLeader = add("Leader: none", 140, function(btn) UI:LeaderMenu(btn) end)
     self.oLeader:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_TOP")
-        GameTooltip:SetText("Raid leader")
+        GameTooltip:SetText("Raid leader: " .. (ns:Leader() or "none"))
         GameTooltip:AddLine("Set by the GM. When a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others. Players send their SRs and signups to the raid leader (Sync SRs before the raid). Without a raid leader, all officers can change data.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     self.oLeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    add("Versions", 72, function() ns.Comm:PrintVersions() end)
-    add("Export", 60, function() UI:ShowExport() end)
-    add("Backups", 72, function(btn) UI:BackupMenu(btn) end)
+    add("Versions", 66, function() ns.Comm:PrintVersions() end)
+    add("Export", 56, function() UI:ShowExport() end)
+    add("Backups", 66, function(btn) UI:BackupMenu(btn) end)
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
@@ -251,7 +251,9 @@ function UI:RefreshOfficer()
     if ns:IsGM() then rankBox:Enable() rankBox:SetAlpha(1) else rankBox:Disable() rankBox:SetAlpha(0.5) end
     self.oItemHint:SetText("Instance: " .. ns.Loot:InstanceName(self.newInst) .. " (pick it under Plan a raid). Items from boss loot are added automatically.")
     if self.oLeader then
-        self.oLeader:SetText("Raid leader: " .. (ns:Leader() or "none"))
+        -- iba krstné meno, aby sa text zmestil do tlačidla (celé meno v tooltipe)
+        local l = ns:Leader()
+        self.oLeader:SetText("Leader: " .. (l and l:match("^(%S+)") or "none"))
         self.oLeader:SetEnabled(ns:IsGM())
     end
     self.oRev:SetText(string.format("Data rev %d  ·  last change by %s  ·  GuildSR %s", st.orev or 0, st.updatedBy or "-", ns.VERSION))
