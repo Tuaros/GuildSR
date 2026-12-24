@@ -324,6 +324,25 @@ function UI:ItemFromText(text, inst)
     return nil
 end
 
+-- Tooltip pre ľubovoľný prvok (tlačidlo, pole); pre text bez myši sa vytvorí neviditeľná plocha
+function W.Tip(frame, title, text)
+    if not frame then return end
+    if not frame.HookScript then
+        local hit = CreateFrame("Frame", nil, frame:GetParent())
+        hit:SetAllPoints(frame)
+        hit:EnableMouse(true)
+        frame = hit
+    end
+    frame:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(title)
+        if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    frame:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    return frame
+end
+
 function W.EditBox(parent, w, placeholder)
     local e = CreateFrame("EditBox", nil, parent)
     e:SetSize(w or 60, 24)
@@ -545,6 +564,18 @@ end
 
 local function SetRowBtn(b, spec)
     if not spec then b:Hide() return end
+    b.tipTitle, b.tipText = spec.tipTitle or spec.text, spec.tip
+    if not b.tipHooked then
+        b.tipHooked = true
+        b:HookScript("OnEnter", function(self)
+            if not self.tipText then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(self.tipTitle or "")
+            GameTooltip:AddLine(self.tipText, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
     b:SetText(spec.text)
     b:SetWidth(spec.w or 90)
     b.style = spec.style

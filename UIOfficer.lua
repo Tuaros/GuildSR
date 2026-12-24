@@ -6,15 +6,15 @@ local C = W.C
 local H = W.HEX
 
 local CONFIG_FIELDS = {
-    { "srPerRaid", "SR per raid" },
-    { "bonusPerRaid", "Bonus per raid" },
-    { "benchBonus", "Bench bonus" },
-    { "latePenalty", "Late penalty" },
-    { "noShowPenalty", "No-show penalty" },
-    { "resetAfterMisses", "Reset after X absences" },
-    { "rollTime", "Default roll time (s)" },
-    { "minQuality", "Min. quality in loot window" },
-    { "officerMaxRank", "Officer rank (0=GM) - GM only" },
+    { "srPerRaid", "SR per raid", "Default number of items each player can soft-reserve in a new raid. You can change it for one raid under Plan a raid (SR per player)." },
+    { "bonusPerRaid", "Bonus per raid", "Points a player gains on each reserved item for every raid they attend (Present) with the same SR. The points are added to their /roll for that item." },
+    { "benchBonus", "Bench bonus", "Points for a player on the bench (online and on time) who has an SR. Players who signed up but have no status when the raid is closed also get Bench." },
+    { "latePenalty", "Late penalty", "Subtracted from the raid bonus when a player comes late (default +100 - 50 = +50)." },
+    { "noShowPenalty", "No-show penalty", "Subtracted from the points of each reserved item when a player had an SR, did not sign up and did not come. It also counts as an absence." },
+    { "resetAfterMisses", "Reset after X absences", "After this many absences in a row (No-show) all of the player's points in that instance are reset to 0. Excused does not count." },
+    { "rollTime", "Default roll time (s)", "How many seconds players have to /roll. The raid lead can change it for one raid in the Loot tab." },
+    { "minQuality", "Min. quality in loot window", "Lowest item quality shown in the loot panel and recorded as a drop: 2 = green, 3 = blue, 4 = epic, 5 = legendary." },
+    { "officerMaxRank", "Officer rank (0=GM) - GM only", "Which guild ranks count as officers in GuildSR, by rank number in the guild (0 = GM, 1 = the rank below, ...). Every rank up to this number is an officer: 0 = only the GM, 1 = GM and rank 1, 2 = GM, rank 1 and rank 2. Officers can plan raids and use the officer tools (with a data owner set, only the data owner changes data). Only the GM can change this." },
 }
 
 local function Section(parent, title, x, y, w, h)
@@ -89,6 +89,12 @@ function UI:BuildOfficerPage(p)
     for _, e in ipairs({ self.oDay, self.oTime }) do
         e:HookScript("OnTextChanged", function() UI:UpdateRaidPreview() end)
     end
+    W.Tip(self.oInst, "Instance", "The instance of the raid you plan. It also picks the loot table for Add / Remove item.")
+    W.Tip(self.oDay, "Date", "Day of the raid as dd.mm., e.g. 24.12. Empty = today.")
+    W.Tip(self.oTime, "Time", "Start time as hh:mm, e.g. 20:00. Empty = 20:00.")
+    W.Tip(self.oSR, "SR per player", "How many items each player can soft-reserve in this raid (1-10). Empty = 'SR per raid' from the point rules.")
+    for _, qb in pairs(self.oQuick) do W.Tip(qb, "Quick date", "Puts this day into Date (and 20:00 into Time if it is empty).") end
+    W.Tip(self.oCreate, "Create raid", "Creates the raid for the whole guild. Players can then sign up (Signups tab) and set their SRs (My SR tab).")
 
     -- Naplánované raidy
     local s2 = Section(b, "PLANNED RAIDS", 556, -96, 0, 250)
@@ -109,9 +115,12 @@ function UI:BuildOfficerPage(p)
         local e = W.EditBox(s3, 56)
         e:SetPoint("LEFT", lab, "RIGHT", 6, 0)
         self.oFields[f[1]] = e
+        W.Tip(e, f[2], f[3])
+        W.Tip(lab, f[2], f[3])
     end
     self.oSave = W.Btn(s3, "Save rules", 120, function() UI:SaveConfig() end, "primary", 28)
     self.oSave:SetPoint("BOTTOMRIGHT", s3, "BOTTOMRIGHT", -16, 12)
+    W.Tip(self.oSave, "Save rules", "Saves the point rules for the whole guild. They apply to raids closed from now on.")
 
     -- Pridať item + dáta
     local s4 = Section(b, "LOOT TABLE - ADD / REMOVE ITEM", 556, -360, 0, 120)
@@ -148,6 +157,10 @@ function UI:BuildOfficerPage(p)
         end)
     end, "danger", 26)
     self.oDelItem:SetPoint("LEFT", self.oAddItem, "RIGHT", 6, 0)
+    W.Tip(self.oItem, "Item", "An ItemID, a part of the item name, or shift-click an item to paste its link.")
+    W.Tip(self.oBoss, "Boss (optional)", "Which boss drops the item - only used to group the items in the lists.")
+    W.Tip(self.oAddItem, "Add item", "Adds the item to the loot table of the instance picked under Plan a raid, for the whole guild. Items from boss loot windows are added automatically.")
+    W.Tip(self.oDelItem, "Remove item", "Removes the item from that loot table for the whole guild (e.g. Forever changed the loot). Points stay. If it drops again, it is added back automatically.")
     self.oItemHint = W.Label(s4, "", "GameFontHighlightSmall", C.muted)
     self.oItemHint:SetPoint("TOPLEFT", self.oItem, "BOTTOMLEFT", 0, -10)
     self.oItemHint:SetPoint("RIGHT", s4, "RIGHT", -16, 0)
@@ -180,8 +193,10 @@ function UI:BuildOfficerPage(p)
     end
     s5:SetScript("OnSizeChanged", layoutData)
     self.oLayoutData = layoutData
-    add("Send data", 82, function() ns.Comm:BroadcastFull(true) end)
-    add("Sync SRs", 74, function() ns.Comm:RequestSR() end)
+    W.Tip(add("Send data", 82, function() ns.Comm:BroadcastFull(true) end), "Send data",
+        "Sends all guild data to everyone online and replaces theirs. Only the data owner can do it (the GM when no data owner is set). Use it after restoring a backup.")
+    W.Tip(add("Sync SRs", 74, function() ns.Comm:RequestSR() end), "Sync SRs",
+        "Collects the SRs and signups of all online players - also the ones they set while you were offline. Do it a few minutes before the raid, then lock the SRs.")
     self.oLeader = add("Data owner: none", 150, function(btn) UI:LeaderMenu(btn) end)
     self.oLeader:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_TOP")
@@ -190,9 +205,12 @@ function UI:BuildOfficerPage(p)
         GameTooltip:Show()
     end)
     self.oLeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    add("Versions", 66, function() ns.Comm:PrintVersions() end)
-    add("Export", 56, function() UI:ShowExport() end)
-    add("Backups", 66, function(btn) UI:BackupMenu(btn) end)
+    W.Tip(add("Versions", 66, function() ns.Comm:PrintVersions() end), "Versions",
+        "Shows in the Log which GuildSR version the online guild members use.")
+    W.Tip(add("Export", 56, function() UI:ShowExport() end), "Export",
+        "All data as JSON text to copy (for a spreadsheet or a future Discord bot).")
+    W.Tip(add("Backups", 66, function(btn) UI:BackupMenu(btn) end), "Backups",
+        "The last 5 automatic backups, made before data from another officer is synced. Pick one to restore it on your side.")
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
@@ -249,13 +267,15 @@ function UI:RefreshOfficer()
                 cols = { string.format("%s%s|r  %s", id == self.selectedRaid and H.white or H.text, ns.Loot:InstanceName(r.instance),
                     H.muted .. date("%a %d.%m. %H:%M", ns.RaidDate(r)) .. "|r"),
                     (r.status == "open" and H.green .. "open" or H.yellow .. "locked") .. "|r " .. H.muted .. nSR .. " SR|r" },
-                btn = { text = "Delete", w = 60, style = "danger", enabled = ns:CanManage(r), fn = function()
+                btn = { text = "Delete", w = 60, style = "danger", enabled = ns:CanManage(r),
+                    tip = "Deletes this raid for the whole guild, with its SRs and signups.", fn = function()
                     W.Confirm("Really delete raid " .. ns:RaidLabel(r) .. "?\nSRs and attendance will be lost (points stay).", function()
                         ns:DoOp({ op = "delete", id = id })
                         if UI.selectedRaid == id then UI.selectedRaid = nil GuildSRDB.ui.selectedRaid = nil end
                     end)
                 end },
-                btn2 = { text = "Open", w = 54, fn = function() UI:SelectRaid(id) UI.page = "sr" UI:Refresh() end },
+                btn2 = { text = "Open", w = 54, tip = "Opens this raid in the My SR tab (its loot table and your SR).",
+                    fn = function() UI:SelectRaid(id) UI.page = "sr" UI:Refresh() end },
             })
         end
     end
