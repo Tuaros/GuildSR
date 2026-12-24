@@ -317,6 +317,21 @@ handlers.OP = function(op, sender, channel, rawSender)
     elseif not ok and GuildSRDB.ui.debugComm then
         ns:Print("|cff888888   rejected: " .. tostring(err) .. "|r")
     end
+    -- raid leader / officer mi zmenil SR: dať vedieť a zobraziť nové SR
+    if ok and op.op == "sr" and op.name and ns.SameName(op.name, ns.PlayerName()) and not ns.SameName(sender, ns.PlayerName()) then
+        local r = ns:GetRaid(op.id)
+        local names = {}
+        for _, id in ipairs(type(op.items) == "table" and op.items or {}) do table.insert(names, ns.ItemColored(id)) end
+        if ns.UI and ns.UI.DropSel then ns.UI:DropSel(op.id, ns.PlayerName()) end
+        local chr = ns:CharDB()
+        chr.pendingSR[op.id] = nil
+        if chr.pendingSRAt then chr.pendingSRAt[op.id] = nil end
+        Comm.awaitAck[op.id] = nil
+        local msg = string.format("%s changed your SR (%s): %s", sender, r and ns.Loot:InstanceName(r.instance) or "?",
+            #names > 0 and table.concat(names, ", ") or "cleared")
+        ns:Print(msg, "important")
+        ns:Chat(msg)
+    end
     if ok and op.op == "sr" and ns:IsOfficer() and GuildSRDB.ui.notifySR ~= false then
         local r = ns:GetRaid(op.id)
         local names = {}

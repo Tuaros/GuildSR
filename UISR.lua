@@ -66,12 +66,36 @@ function UI:SelKey(raid)
     return raid.id .. ":" .. self:SRTarget()
 end
 
+local function SameList(a, b)
+    a, b = a or {}, b or {}
+    if #a ~= #b then return false end
+    for i = 1, #a do if a[i] ~= b[i] then return false end end
+    return true
+end
+
+-- Rozpracovaný výber SR. Kým hráč nič nezmenil, ukazuje sa vždy aktuálne uložené SR
+-- (napr. keď ho medzitým zmenil raid leader).
 function UI:GetSel(raid)
     local key = self:SelKey(raid)
-    if not self.sel[key] then
-        self.sel[key] = ns.DeepCopy(raid.sr[self:SRTarget()] or {})
+    self.selBase = self.selBase or {}
+    local cur = raid.sr[self:SRTarget()] or {}
+    local sel = self.sel[key]
+    if not sel or (SameList(sel, self.selBase[key]) and not SameList(cur, self.selBase[key])) then
+        self.sel[key] = ns.DeepCopy(cur)
+        self.selBase[key] = ns.DeepCopy(cur)
     end
     return self.sel[key]
+end
+
+-- officer zmenil SR hráča: zahodiť rozpracovaný výber pre tento raid a hráča
+function UI:DropSel(raidId, name)
+    for key in pairs(self.sel) do
+        local id, n = key:match("^(.-):(.*)$")
+        if id == raidId and n and ns.SameName(n, name) then
+            self.sel[key] = nil
+            if self.selBase then self.selBase[key] = nil end
+        end
+    end
 end
 
 function UI:ToggleSel(raid, id)
@@ -170,6 +194,16 @@ function UI:SubmitSR()
             end
         else
             ns:Print("SR for " .. target .. " saved (" .. #items .. ").", "important")
+            -- hráč bez addonu sa o zmene dozvie šepotom (s addonom to uvidí sám)
+            if not ns.Comm.versions[target] and ns.SendWhisper then
+                local names = {}
+                for _, id in ipairs(items) do
+                    local nm = ns.Loot:ItemName(id)
+                    table.insert(names, nm or ("item " .. id))
+                end
+                ns.SendWhisper("[GuildSR] " .. ns.PlayerName() .. " set your SR for " .. ns.Loot:InstanceName(raid.instance) .. ": "
+                    .. (#names > 0 and table.concat(names, ", ") or "none"), target)
+            end
         end
         self.sel[self:SelKey(raid)] = nil
     end

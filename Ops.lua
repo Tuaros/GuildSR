@@ -168,7 +168,8 @@ function ns:DoOp(op)
         end
         send()
     else
-        self:Print("|cffff4040" .. tostring(err or "error") .. "|r", "important")
+        -- "stale" = moja stará verzia, officer ju medzitým zmenil (nie je to chyba)
+        if err ~= "stale" then self:Print("|cffff4040" .. tostring(err or "error") .. "|r", "important") end
     end
     return ok, err
 end
