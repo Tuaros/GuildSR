@@ -30,7 +30,7 @@ local function TimeTooltip(btn)
     btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Roll time")
-        GameTooltip:AddLine("How many seconds players have to /roll after the raid manager starts a roll. Everyone with GuildSR gets the roll window with a countdown.", 1, 1, 1, true)
+        GameTooltip:AddLine("How many seconds players have to /roll after the raid lead starts a roll. Everyone with GuildSR gets the roll window with a countdown.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -212,7 +212,7 @@ function UI:RefreshLoot()
     end
     self.lh.crumb:SetText("Loot  >  " .. ns.Loot:InstanceName(raid.instance) .. "  >  " .. H.text .. date("%a %d.%m. %H:%M", ns.RaidDate(raid)) .. "|r")
     self.lh.sub:SetText(string.format("Collector: %s  ·  Roll time: %d s%s", raid.collector or "none", self:RollTimeOf(raid),
-        raid.manager and ("  ·  Manager: " .. raid.manager) or ""))
+        raid.manager and ("  ·  Raid lead: " .. raid.manager) or ""))
     self.lCollector:SetText("Collector: " .. (raid.collector or "none"))
     self.lCollector:SetEnabled(raid.status ~= "closed")
     self.lTime:SetText("Roll time: " .. self:RollTimeOf(raid) .. " s")
@@ -250,7 +250,7 @@ function UI:RefreshLoot()
         })
     end
     if #data == 0 then
-        table.insert(data, { wide = true, cols = { H.muted .. (raid.status == "closed" and "No drops were recorded in this raid. Pick another raid at the top right." or "Nothing looted yet. Drops appear here when the raid manager opens a boss loot window, or Alt+clicks an item.") .. "|r" } })
+        table.insert(data, { wide = true, cols = { H.muted .. (raid.status == "closed" and "No drops were recorded in this raid. Pick another raid at the top right." or "Nothing looted yet. Drops appear here when the raid lead opens a boss loot window, or Alt+clicks an item.") .. "|r" } })
     end
     self.lList:SetData(data)
     self.lStats.drops.val:SetText(#drops)

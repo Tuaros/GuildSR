@@ -87,11 +87,11 @@ function UI:BuildRaidPage(p)
         GameTooltip:Show()
     end)
     self.rApplySU:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    self.rManager = add("Manager: none", 160, function(btn) UI:ManagerMenu(btn) end)
+    self.rManager = add("Raid lead: none", 160, function(btn) UI:ManagerMenu(btn) end)
     self.rManager:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_BOTTOM")
-        GameTooltip:SetText("Raid manager")
-        GameTooltip:AddLine("After the SRs are locked, pick one officer who runs this raid. While a manager is set, only the manager (or the GM) can change attendance, roll, award loot and close the raid.", 1, 1, 1, true)
+        GameTooltip:SetText("Raid lead (this raid)")
+        GameTooltip:AddLine("The officer who runs this raid in the addon: attendance, lock, rolls and awarding loot. Normally the raid leader; if they cannot come, another officer takes over. This is not the person who picks up the loot - that is the Collector (Loot tab).", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     self.rManager:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -139,7 +139,7 @@ function UI:ManagerMenu(anchor)
         return
     end
     if raid.status ~= "locked" and not raid.manager and not ns:Leader() then
-        ns:Print("Lock the SRs first, then pick a raid manager.", "important")
+        ns:Print("Lock the SRs first, then pick the raid lead.", "important")
         return
     end
     local names, me = {}, ns.PlayerName()
@@ -271,7 +271,7 @@ function UI:RefreshRaid()
     -- raid (body) zatvára iba raid leader; zástupca raid len vedie
     if ns:Leader() and not ns:IsSource() then self.rClose:SetEnabled(false) end
     self.rManager:SetShown(not closed and officer)
-    self.rManager:SetText("Manager: " .. (raid.manager or "none"))
+    self.rManager:SetText("Raid lead: " .. (raid.manager and raid.manager:match("^(%S+)") or "none"))
     local canTake = ns:Leader() and ns:IsOfficer() and not raid.manager
     self.rManager:SetEnabled((canManage and (raid.status == "locked" or raid.manager ~= nil or ns:Leader() ~= nil)) or canTake)
     self.rLock:SetText(raid.status == "locked" and "Unlock SR" or "Lock SR")
