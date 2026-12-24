@@ -216,7 +216,7 @@ function UI:BuildOfficerPage(p)
     W.Tip(add("Backups", 66, function(btn) UI:BackupMenu(btn) end), "Backups",
         "The last 5 automatic backups, made before data from another officer is synced. Pick one to restore it on your side.")
     W.Tip(add("Reset", 56, function(btn) UI:ResetMenu(btn) end), "Reset guild data",
-        "Deletes the test data for the whole guild: all raids, SRs, signups, attendance, loot history, everyone's points and the log. Settings (rules, loot tables, officer rank) and the data owner stay.\n\nOnly the data owner can do it, with the reset password the GM sets here, by typing DELETE and confirming. Everyone (also players who are offline now, when they log in) saves a backup first, which can be restored in Backups and sent with Send data.")
+        "Deletes the data of the whole guild: all raids, SRs, signups, attendance, loot history, everyone's points and the log. Settings (rules, loot tables, officer rank) and the data owner stay.\n\nOnly the data owner can do it, with the reset password the GM sets here, by typing DELETE and confirming. Everyone (also players who are offline now, when they log in) saves a backup first, which can be restored in Backups and sent with Send data.")
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
