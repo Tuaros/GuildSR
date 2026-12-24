@@ -1,0 +1,19 @@
+# CurseForge automatic packager: packages the repository root as the folder "GuildSR".
+# Untagged commits become Alpha files, tags vX.Y.Z become Release files.
+package-as: GuildSR
+
+ignore:
+  - .github
+  - .gitattributes
+  - .gitignore
+  - .pkgmeta
+  - README.md
+  - README.sk.md
+  - Media/banner.png
+  - Media/banner.svg
+  - Media/emblem.svg
+  - Media/logo.png
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
