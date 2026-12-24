@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Soft reserve with a stacking roll bonus, raid attendance, loot master tools and a PUG mode — inside the game.</b><br>
+  <b>Soft reserve with a stacking roll bonus, raid signups, attendance, loot master tools and a PUG mode — inside the game.</b><br>
   For <b>World of Warcraft: Forever</b> (patch 1.60.1, interface 16001).
   &nbsp;·&nbsp; <a href="README.sk.md">Slovenská verzia</a>
 </p>
@@ -27,6 +27,13 @@ Everything runs inside the game: reserving, attendance, rolling, awarding and ha
 - Officers plan raids with a date and time, set the number of SRs, lock reserves and can reserve for other players. Several raids can be open at once.
 - **SR by whisper** for players without the addon: `!sr Felstriker`, `!sr remove ...`, `!sr list`.
 - One click posts the whisper instructions to `/rw`. Closed raids can be hidden from the list.
+
+**Raid signups**
+- **Signups** tab: sign up for a planned raid as Tank, Healer, Melee DPS or Ranged DPS with your spec, or Tentative, Bench OK, Can't come (with a reason).
+- The number next to each name shows the signup order (#1 = first). Changing role or spec keeps your place.
+- Whisper signups for players without the addon: `!signup tank / heal / melee / ranged / tentative / bench / no <reason>`.
+- **Copy for Discord**: a ready-to-paste signup list. **Apply signups**: Can't come becomes Excused, Bench OK becomes Bench.
+- In-game calendar (experimental): create a guild sign-up event and sync replies.
 
 **Points (stacking roll bonus)**
 - Attendance per raid: Present, Late, Bench, Excused, No-show.
@@ -54,10 +61,12 @@ For groups from the world. Local only: nothing is sent to your guild and guild p
 - Players with GuildSR see the PUG in their **My SR** tab and get the roll window. Only the PUG leader can change the session.
 - Rolls are announced in raid warning with a **5-4-3-2-1 countdown**. The last 10 sessions are kept with who won what.
 
-**Guild sync and safety**
-- Data syncs between all guild members through hidden addon messages.
-- Only officers (guild rank you choose) can change raids, attendance and points; every client verifies this. A raid manager can be chosen per raid.
-- Only the GM or the raid manager can overwrite the guild's data. **Automatic backups** (last 5) before another officer overwrites yours, with `/gsr restore`.
+**Raid leader and guild sync**
+- The GM can set one **raid leader** (Officer tab). While a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others. Without a raid leader all officers can change data.
+- Players set their SRs and signups any time. Their addon keeps them until the raid leader confirms them. A few minutes before the raid the raid leader presses **Sync SRs** to collect them from everyone online, then **Lock SR**.
+- **Substitute**: when the raid leader cannot come, another officer takes over the raid (Raid tab -> Manager -> Take over this raid), syncs, runs attendance, rolls and loot. The raid leader closes the raid (points) later and gets the raid's data from any player online.
+- When the raid leader changes a player's SR, the player sees it right away (players without the addon get a whisper).
+- Data from different officers is merged, nothing is lost: raids, SRs and signups per player by time, points per player and instance. Large messages are compressed; every client verifies who sent a change. **Automatic backups** (last 5) with `/gsr restore`.
 - Confirmation when an officer receives your SR, a warning when someone runs an outdated version, and a message log instead of chat spam.
 - Themes, window size, minimap button (round and square minimaps), JSON export.
 
@@ -70,8 +79,10 @@ For groups from the world. Local only: nothing is sent to your guild and guild p
 | Bench (online, on time) with SR | +100 |
 | Bench without SR | nothing gained, nothing lost |
 | Reserved a **different** item | bonus for the old item is lost |
-| Excused absence | no change |
-| Reserved but did not show up | −100 and one absence |
+| Excused absence (also Can't come / Tentative signup) | no change |
+| Signed up, but has no status when the raid is closed | treated as Bench |
+| Reserved, not signed up and did not show up | −100 and one absence |
+| No SR and no signup for this raid | no change (no absence) |
 | 2 absences in a row | all bonus points for that raid are reset |
 | Won the item | bonus for that item is reset |
 
@@ -88,16 +99,20 @@ Everybody in the guild should run **the same version**.
 
 ## Quick start
 
-**Officers**
+**GM (once)**
+- **Officer** tab -> **Raid leader** -> pick the officer who runs the raids.
+
+**Raid leader**
 1. `/gsr` -> **Officer** tab -> **Plan a raid** (instance, date, time, number of SRs).
-2. **Raid** tab -> **Announce SR** so everybody knows how to reserve.
-3. Before the pull: **Lock SR**, **Load present**, set Bench / Late / Excused, and pick a **raid manager**.
+2. **Raid** tab -> **Announce SR** so everybody knows how to reserve. Players sign up in the **Signups** tab.
+3. A few minutes before the raid, when everyone is online: **Sync SRs**, then **Lock SR**, **Load present**, **Apply signups**, set Late / No-show.
 4. **Loot** tab: choose a **Collector** (or none for need/greed) and the **roll time**. Try **Test roll** first.
 5. Roll items from the loot panel or with Alt+click, then **Award**. Items go out by master loot or trade.
 6. After the raid: **Close raid** - points are calculated.
 
 **Raiders**
-- `/gsr` -> **My SR** -> pick the raid date -> **+ Reserve** -> **Submit SR**. You get a confirmation when an officer receives it.
+- `/gsr` -> **Signups** -> pick your spec -> **Sign up** (or Tentative / Bench OK / Can't come).
+- `/gsr` -> **My SR** -> pick the raid date -> **+ Reserve** -> **Submit SR**. You get a confirmation when the raid leader receives it (also later, if they are offline now).
 - No addon? Whisper an officer: `!sr <item name or link>`.
 - When a roll starts, the roll window pops up: **Main spec (100)** or **Off spec (99)**.
 
@@ -113,9 +128,9 @@ Everybody in the guild should run **the same version**.
 | `/gsr roll [item]` | start a roll (officers, PUG leader) |
 | `/gsr testroll [item]` | test roll - nothing is posted, awarded or changed |
 | `/gsr announce` | post SR instructions to the raid (officers) |
-| `/gsr requestsr` | ask all online members to re-send their SRs (officers) |
+| `/gsr requestsr` | Sync SRs: collect SRs and signups from all online members (raid leader) |
 | `/gsr versions` | show the GuildSR version of online members |
-| `/gsr sync` | send all data to the guild (officers; overwrite only GM / raid manager) |
+| `/gsr sync` | send all data to the guild (raid leader; GM if no raid leader is set) |
 | `/gsr backups` · `/gsr restore <n>` | list / restore automatic backups |
 | `/gsr pug` | show the current PUG session (debug) |
 | `/gsr export` | JSON export |
@@ -125,7 +140,8 @@ Everybody in the guild should run **the same version**.
 
 ## Notes and limitations
 
-- WoW: Forever applies the Midnight addon restrictions ("secret values"). GuildSR therefore does not sync during combat and some chat information may be hidden during boss encounters.
+- WoW: Forever applies the Midnight addon restrictions ("secret values"). GuildSR therefore sends large data only outside combat, retries messages that fail during boss encounters, and some chat information may be hidden during encounters.
+- Addons have no internet access. A future Discord bot would work through a small helper app reading the addon's saved data.
 - Giving items from the corpse needs the loot method **Master Looter** with you as the master looter. Otherwise use a collector and trade.
 - Linking items to chat is limited by the game inside battlegrounds.
 - Loot tables come from public Forever loot databases (conquestcapped.com, wowtbc.gg). Missing items are learned automatically when an officer opens a boss loot window.
