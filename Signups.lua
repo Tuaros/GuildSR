@@ -576,7 +576,19 @@ end)
 local function CalTime(ct)
     if type(ct) ~= "table" then return nil end
     local ok, v = pcall(time, { year = ct.year, month = ct.month, day = ct.monthDay or ct.day, hour = ct.hour or 0, min = ct.minute or 0, sec = 0 })
-    return ok and v or nil
+    if not ok or not v then return nil end
+    -- kalendár je v čase realmu, time() ho berie ako miestny čas PC: posunúť na skutočný čas (ns.Now)
+    local cur = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
+    local okC, c = false, nil
+    if type(cur) == "table" then
+        okC, c = pcall(time, { year = cur.year, month = cur.month, day = cur.monthDay or cur.day, hour = cur.hour or 0, min = cur.minute or 0, sec = 0 })
+    end
+    if okC and c then
+        local off = c - ns.Now()
+        off = math.floor(off / 900 + 0.5) * 900 -- časové pásma sú po štvrťhodinách
+        v = v - off
+    end
+    return v
 end
 
 ns:On("CALENDAR_OPEN_EVENT", function()
@@ -595,7 +607,8 @@ ns:On("CALENDAR_OPEN_EVENT", function()
     if not okN then ns:Print("Could not read the calendar invites.", "important") return end
     local okEdit, editRes = Try(C.EventCanEdit)
     local canEdit = okEdit and editRes == true
-    local seen, imported, updated = {}, 0, 0
+    local seen, imported, updated, remove = {}, 0, 0, {}
+    local me = ns.PlayerName()
     for i = 1, n or 0 do
         local ok, inv = Try(C.EventGetInvite, i)
         if ok and type(inv) == "table" and inv.name and not ns.IsSecret(inv.name) and ns.Short(inv.name) then
@@ -607,7 +620,10 @@ ns:On("CALENDAR_OPEN_EVENT", function()
             local respT = okT and CalTime(ct) or nil
             -- signup, ktorý niekto zmazal, sa z kalendára znova nepridá (iba ak hráč v kalendári odpovedal neskôr)
             local deleted = raid.suDel and raid.suDel[name] and (respT or 0) <= raid.suDel[name]
-            if not su and calStatus and not deleted then
+            if deleted and not su and canEdit and C.EventRemoveInvite and not ns.SameName(name, me) then
+                -- v addone ho odstránili: odstrániť ho aj z udalosti v kalendári
+                table.insert(remove, i)
+            elseif not su and calStatus and not deleted then
                 -- odpoveď z kalendára (hráč bez addonu)
                 local cls = inv.classFilename
                 ns:DoOp({ op = "signup", id = raid.id, name = name, status = calStatus,
@@ -619,6 +635,10 @@ ns:On("CALENDAR_OPEN_EVENT", function()
                 if Try(C.EventSetInviteStatus, i, TO_CAL[su.status]) then updated = updated + 1 end
             end
         end
+    end
+    local removed = 0
+    for k = #remove, 1, -1 do -- od konca, aby sa poradie ostatných nezmenilo
+        if Try(C.EventRemoveInvite, remove[k]) then removed = removed + 1 end
     end
     -- prihlásení cez addon, ktorí v udalosti ešte nie sú: pozvať (stav sa nastaví pri ďalšej synchronizácii).
     -- Každého pozveme najviac raz za raid (aj automaticky), aby hráčom nechodili opakované pozvánky.
@@ -647,8 +667,10 @@ ns:On("CALENDAR_OPEN_EVENT", function()
             imported == 1 and "" or "s", ns.Loot:InstanceName(raid.instance))) end
         if invited > 0 then ns:Print(string.format("Calendar: %d addon signup%s added to the calendar event.", invited,
             invited == 1 and "" or "s")) end
+        if removed > 0 then ns:Print(string.format("Calendar: %d removed signup%s taken out of the calendar event.", removed,
+            removed == 1 and "" or "s")) end
         return
     end
-    ns:Print(string.format("Calendar synced: %d replies imported, %d statuses written to the calendar, %d players invited%s.",
-        imported, updated, invited, canEdit and "" or " (you can't edit this event, so nothing was written to it)"), "important")
+    ns:Print(string.format("Calendar synced: %d replies imported, %d statuses written to the calendar, %d players invited, %d removed%s.",
+        imported, updated, invited, removed, canEdit and "" or " (you can't edit this event, so nothing was written to it)"), "important")
 end)
