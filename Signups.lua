@@ -607,8 +607,18 @@ ns:On("CALENDAR_OPEN_EVENT", function()
     if not okN then ns:Print("Could not read the calendar invites.", "important") return end
     local okEdit, editRes = Try(C.EventCanEdit)
     local canEdit = okEdit and editRes == true
-    local seen, imported, updated, remove = {}, 0, 0, {}
+    local seen, imported, updated, remove, stuck = {}, 0, 0, {}, {}
     local me = ns.PlayerName()
+    -- čo už addon v tejto udalosti skúsil zmeniť: každú zmenu skúsi iba raz. Ak ju hra neuloží
+    -- (niektoré typy udalostí to addonom nedovolia), neopakuje ju pri každej synchronizácii.
+    local cdb = ns:CharDB()
+    cdb.calInv = cdb.calInv or {}
+    for id in pairs(cdb.calInv) do
+        local r = ns:GetRaid(id)
+        if not r or r.status == "closed" then cdb.calInv[id] = nil end
+    end
+    local done = cdb.calInv[raid.id] or {}
+    cdb.calInv[raid.id] = done
     for i = 1, n or 0 do
         local ok, inv = Try(C.EventGetInvite, i)
         if ok and type(inv) == "table" and inv.name and not ns.IsSecret(inv.name) and ns.Short(inv.name) then
@@ -622,7 +632,8 @@ ns:On("CALENDAR_OPEN_EVENT", function()
             local deleted = raid.suDel and raid.suDel[name] and (respT or 0) <= raid.suDel[name]
             if deleted and not su and canEdit and C.EventRemoveInvite and not ns.SameName(name, me) then
                 -- v addone ho odstránili: odstrániť ho aj z udalosti v kalendári
-                table.insert(remove, i)
+                local k = "rm:" .. name:lower()
+                if done[k] then table.insert(stuck, name) else done[k] = true table.insert(remove, i) end
             elseif not su and calStatus and not deleted then
                 -- odpoveď z kalendára (hráč bez addonu)
                 local cls = inv.classFilename
@@ -632,7 +643,11 @@ ns:On("CALENDAR_OPEN_EVENT", function()
                 imported = imported + 1
             elseif su and canEdit and TO_CAL[su.status] and inv.inviteStatus ~= TO_CAL[su.status] then
                 -- signup z addonu -> stav v kalendári
-                if Try(C.EventSetInviteStatus, i, TO_CAL[su.status]) then updated = updated + 1 end
+                local k = "st:" .. name:lower() .. ":" .. su.status
+                if not done[k] then
+                    done[k] = true
+                    if Try(C.EventSetInviteStatus, i, TO_CAL[su.status]) then updated = updated + 1 end
+                end
             end
         end
     end
@@ -644,14 +659,6 @@ ns:On("CALENDAR_OPEN_EVENT", function()
     -- Každého pozveme najviac raz za raid (aj automaticky), aby hráčom nechodili opakované pozvánky.
     local invited = 0
     if canEdit then
-        local cdb = ns:CharDB()
-        cdb.calInv = cdb.calInv or {}
-        for id in pairs(cdb.calInv) do
-            local r = ns:GetRaid(id)
-            if not r or r.status == "closed" then cdb.calInv[id] = nil end
-        end
-        local done = cdb.calInv[raid.id] or {}
-        cdb.calInv[raid.id] = done
         for name, su in pairs(raid.signups or {}) do
             local key = name:lower()
             if not seen[key] and invited < 20 and TO_CAL[su.status] and su.status ~= "absent"
@@ -672,6 +679,10 @@ ns:On("CALENDAR_OPEN_EVENT", function()
         if removed > 0 then ns:Print(string.format("Calendar: %d removed signup%s taken out of the calendar event.", removed,
             removed == 1 and "" or "s")) end
         return
+    end
+    if #stuck > 0 then
+        ns:Print("The game did not let GuildSR remove " .. table.concat(stuck, ", ") ..
+            " from the calendar event. Remove them by hand in the event (right-click the name). They will not be added back to the signups.", "important")
     end
     ns:Print(string.format("Calendar synced: %d replies imported, %d statuses written to the calendar, %d players invited, %d removed%s.",
         imported, updated, invited, removed, canEdit and "" or " (you can't edit this event, so nothing was written to it)"), "important")
