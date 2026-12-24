@@ -644,11 +644,13 @@ function Comm:RequestBackup()
     if r and r.online == false then ns:Print(owner .. " is offline - you can request the data only when both of you are online.", "important") return end
     Comm.backupAsked = GetTime()
     Comm:Send("BACKREQ", {})
-    ns:Print("Asked " .. owner .. " for a copy of the data...", "important")
-    C_Timer.After(60, function()
-        if Comm.backupAsked then
+    ns:Print("Asked " .. owner .. " for a copy of the data. A big guild's data can take a few minutes to arrive.", "important")
+    -- veľké dáta môžu prichádzať niekoľko minút (posielajú sa pomaly, počas boja čakajú)
+    local asked = Comm.backupAsked
+    C_Timer.After(600, function()
+        if Comm.backupAsked == asked then
             Comm.backupAsked = nil
-            ns:Print("No answer from " .. owner .. " - they may be offline or busy. Try again later.", "important")
+            ns:Print("No copy came from " .. owner .. " - they may have gone offline. Try again later.", "important")
         end
     end)
 end
@@ -665,7 +667,7 @@ handlers.BACKUP = function(d, sender, channel)
     if channel ~= "WHISPER" or type(d) ~= "table" or type(d.state) ~= "table" then return end
     local owner = ns:Leader()
     if not owner or not ns.SameName(sender, owner) then return end
-    if not Comm.backupAsked or GetTime() - Comm.backupAsked > 180 then return end
+    if not Comm.backupAsked or GetTime() - Comm.backupAsked > 900 then return end
     local st = d.state
     if type(st.raids) ~= "table" or type(st.players) ~= "table" then return end
     Comm.backupAsked = nil
@@ -801,11 +803,19 @@ function Comm:StartHandover(newName)
         ns:Print("The data owner can be changed only when both " .. cur .. " and " .. newName .. " are online.", "important")
         return
     end
+    -- staršia verzia addonu odovzdanie nepozná
+    for _, n in ipairs({ cur, newName }) do
+        local v = not ns.SameName(n, ns.PlayerName()) and Comm.versions[ns.Short(n)]
+        if v and ns.VersionLess(v, "0.5.13") then
+            ns:Print(n .. " uses GuildSR v" .. v .. " - the data owner can be handed over only when both have v0.5.13 or newer.", "important")
+            return
+        end
+    end
     local token = {}
     Comm.handover = { to = newName, from = cur, token = token }
-    ns:Print("Handing the data over from " .. cur .. " to " .. newName .. "...", "important")
+    ns:Print("Handing the data over from " .. cur .. " to " .. newName .. ". This can take a few minutes - both must stay online.", "important")
     if ns.SameName(cur, ns.PlayerName()) then Comm:HandoverSend(newName) else Comm:Send("LEADREQ", { to = newName }) end
-    C_Timer.After(120, function()
+    C_Timer.After(900, function()
         if Comm.handover and Comm.handover.token == token then
             Comm.handover = nil
             ns:Print("Handover to " .. newName .. " did not finish (offline, or the data changed meanwhile). " .. cur .. " stays the data owner - try again.", "important")
@@ -838,12 +848,12 @@ end
 
 handlers.LEADOK = function(d, sender)
     local ho = Comm.handoverTo
-    if type(d) ~= "table" or not ho or not ns.SameName(ho.name, sender) or GetTime() - ho.t > 150 then return end
+    if type(d) ~= "table" or not ho or not ns.SameName(ho.name, sender) or GetTime() - ho.t > 900 then return end
     if not ns:IsSource() then return end
     if tonumber(d.h) ~= ns:StateHash() then
         -- dáta sa medzitým zmenili: pošli ešte raz
         ho.tries = (ho.tries or 0) + 1
-        if ho.tries <= 2 then Comm:BroadcastFull(false, sender, nil, true) end
+        if ho.tries <= 2 then ho.t = GetTime() Comm:BroadcastFull(false, sender, nil, true) end
         return
     end
     Comm.handoverTo = nil

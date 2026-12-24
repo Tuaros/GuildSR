@@ -8,7 +8,9 @@
 - Officer tab: the button Sync SRs was removed (it is the same as Sync SRs in the Raid tab), so the DATA buttons are wider. Fixed: a dialog that opens another dialog (e.g. password, then repeat password) closed the second one at once.
 - Backups: only the data owner makes and restores them (one a day by itself, before a reset or a restore, or by hand). Officers and the GM can request a copy of the data owner's data in Backups when both are online; only whoever is the data owner can restore it. (Before, an officer restoring an old backup could bring deleted data back for everyone.)
 - Changing the data owner: the current and the new data owner must both be online. The data is handed over first; the role changes only when the new data owner has all of it, otherwise the current one stays. "No data owner" asks for confirmation.
-- Raids can't be planned in the past. An empty Time field means the current time.
+- Raids can't be planned in the past (checked when planning). An empty Time field means the current time.
+- Fixed: a raid deleted while a player was offline could come back for that player after the next sync (the deletion record was ignored when the player had none yet).
+- A restored backup now counts as the newest data, so a sync from an officer before Send data does not remove it again.
 - Fixed: with a reset password set (or after a reset), the data owner and officers on an older GuildSR sent each other the whole data again and again. The sync now also stops asking the same player again for 10 minutes when their data can't match.
 
 ## v0.5.12

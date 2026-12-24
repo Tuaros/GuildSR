@@ -213,6 +213,7 @@ function ns:NewState()
         config = ns.DeepCopy(ns.DEFAULT_CONFIG),
         players = {},       -- [meno] = { bonus = { [inst] = { [itemID] = body } }, miss = { [inst] = n } }
         raids = {},         -- [raidId] = raid
+        raidDel = {},       -- [raidId] = čas zmazania (aby ich spájanie dát nevrátilo)
         raidOrder = {},     -- poradie raidov
         customItems = {},   -- [inst] = { [itemID] = "boss" }
         log = {},           -- história zmien bodov
@@ -337,7 +338,8 @@ function ns:MergeStates(mine, new)
     local out = new
     -- zmazané raidy
     local del = {}
-    for _, src in ipairs({ mine.raidDel, new.raidDel }) do
+    -- (pozor: ipairs by sa pri nil zastavil - prázdna tabuľka namiesto nil)
+    for _, src in ipairs({ mine.raidDel or {}, new.raidDel or {} }) do
         if type(src) == "table" then
             for id, t in pairs(src) do if tonumber(t) then del[id] = math.max(del[id] or 0, tonumber(t)) end end
         end
@@ -415,7 +417,7 @@ function ns:MergeStates(mine, new)
     end
     -- videné zmeny (spojiť, posledných 400)
     local seen, orderS = {}, {}
-    for _, src in ipairs({ mine.seenOrder, new.seenOrder }) do
+    for _, src in ipairs({ mine.seenOrder or {}, new.seenOrder or {} }) do
         for _, u in ipairs(type(src) == "table" and src or {}) do
             if not seen[u] then seen[u] = true orderS[#orderS + 1] = u end
         end
@@ -577,6 +579,20 @@ function ns:RestoreBackup(i)
     -- záloha spred resetu guildy sa obnoví do súčasného obdobia (inak by ju ostatní ignorovali)
     state.epoch = math.max(tonumber(cur.epoch) or 0, tonumber(state.epoch) or 0)
     if type(cur.resetPw) == "table" then state.resetPw = cur.resetPw end
+    -- obnovené raidy a body sú teraz najnovšie: záznamy o zmazaní (aj po resete) ich už nezmažú,
+    -- ani keď kým data owner pošle dáta (Send data), príde synchronizácia od officera
+    local now = ns.Now()
+    for _, r in pairs(type(state.raids) == "table" and state.raids or {}) do
+        if type(r) == "table" then r.mt = math.max(tonumber(r.mt) or 0, now) end
+    end
+    for _, p in pairs(type(state.players) == "table" and state.players or {}) do
+        if type(p) == "table" then
+            p.mt = type(p.mt) == "table" and p.mt or {}
+            for _, k in ipairs({ "bonus", "miss", "mt" }) do
+                for inst in pairs(type(p[k]) == "table" and p[k] or {}) do p.mt[inst] = now end
+            end
+        end
+    end
     self:ReplaceState(state)
     self:Fire("GSR_STATE_CHANGED")
     return true
