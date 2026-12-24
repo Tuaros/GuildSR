@@ -2,6 +2,7 @@
 
 ## v0.5.12
 - Raid tab: item filter (top right of the roster). Pick an item to see only the players who reserved it and how many they are; the list shows every reserved item with its count, most reserved first.
+- Raid tab: search box next to it - type part of an item name (e.g. "deep") or a player name, or shift-click an item link.
 
 ## v0.5.11
 - Raid tab for everyone: players can see the raid roster (who reserved which items, their bonus, and the attendance status the raid leader set). Players see it read-only, without buttons.

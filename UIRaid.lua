@@ -99,7 +99,16 @@ function UI:BuildRaidPage(p)
 
     self.rPage = p
     -- filter: iba hráči, ktorí majú SR na vybraný item (koľko ľudí SR-lo konkrétny item)
-    self.rFilter = W.Btn(p, "Item: all", 220, function(btn) UI:RaidFilterMenu(btn) end, nil, 22)
+    self.rFilter = W.Btn(p, "Item: all", 200, function(btn) UI:RaidFilterMenu(btn) end, nil, 22)
+    -- textové hľadanie: časť mena itemu (alebo hráča), aj shift-klik link
+    self.rSearch = W.EditBox(p, 200, "Search item or player")
+    self.rSearch:SetHeight(22)
+    self.rSearch:HookScript("OnTextChanged", function(eb, user)
+        if user == false then return end
+        UI.rFilterItem = nil -- text a výber zo zoznamu sa nemiešajú
+        UI:Refresh()
+    end)
+    UI:RegisterLinkTarget(self.rSearch)
     self.rInfo = W.Label(p, "", "GameFontHighlightSmall", C.muted)
     self.rInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -176)
 
@@ -238,6 +247,9 @@ function UI:RefreshRaid()
     self.rFilter:ClearAllPoints()
     self.rFilter:SetPoint("TOPRIGHT", self.rPage, "TOPRIGHT", -20, -171 + top)
     self.rFilter:SetShown(hasRaid)
+    self.rSearch:ClearAllPoints()
+    self.rSearch:SetPoint("RIGHT", self.rFilter, "LEFT", -6, 0)
+    self.rSearch:SetShown(hasRaid)
     self.rScroll:ClearAllPoints()
     self.rScroll:SetPoint("TOPLEFT", self.rPage, "TOPLEFT", 16, -196 + top)
     self.rScroll:SetPoint("BOTTOMRIGHT", self.rPage, "BOTTOMRIGHT", -12, 22)
@@ -284,12 +296,26 @@ function UI:RefreshRaid()
     -- filter podľa itemu (pre tento raid)
     local fItem = self.rFilterItem and self.rFilterItem.raid == raid.id and self.rFilterItem.id or nil
     local fCount = 0
+    -- textové hľadanie: link -> presný item, inak časť mena itemu alebo hráča
+    local q = strtrim(self.rSearch:GetText() or "")
+    local qLink = q:match("item:(%d+)")
+    if qLink and not fItem then fItem = tonumber(qLink) q = "" end
+    q = q:lower()
+    local function textMatch(n, items)
+        if q == "" then return true end
+        if n:lower():find(q, 1, true) then return true end
+        for _, id in ipairs(items) do
+            local nm = ns.Loot:ItemName(id)
+            if nm and nm:lower():find(q, 1, true) then return true end
+        end
+        return false
+    end
     for n in pairs(names) do
         local status = raid.attendance[n]
         if closed and raid.result then status = raid.result[n] or status end
         local items = raid.sr[n] or {}
-        local keep = true
-        if fItem then
+        local keep = textMatch(n, items)
+        if keep and fItem then
             keep = false
             for _, id in ipairs(items) do if id == fItem then keep = true end end
             if keep then fCount = fCount + 1 end
@@ -317,6 +343,9 @@ function UI:RefreshRaid()
     if fItem then
         h.sub:SetText(string.format("%s  ·  %s  reserved by %d player%s", officer and "Raid roster" or "View only",
             ns.ItemColored(fItem), fCount, fCount == 1 and "" or "s"))
+    elseif q ~= "" then
+        h.sub:SetText(string.format("%s  ·  \"%s\": %d player%s", officer and "Raid roster" or "View only",
+            q, #players, #players == 1 and "" or "s"))
     else
         h.sub:SetText(string.format("%s  ·  %d players  ·  %d with SR  ·  %d SR per player", officer and "Raid roster" or "View only",
             #players, srPlayers, raid.srCount))
@@ -557,14 +586,22 @@ function UI:RaidFilterMenu(anchor)
     end)
     local cur = self.rFilterItem and self.rFilterItem.raid == raid.id and self.rFilterItem.id or nil
     local entries = {
-        { text = "All items (everyone)", checked = cur == nil, fn = function() UI.rFilterItem = nil UI:Refresh() end },
+        { text = "All items (everyone)", checked = cur == nil, fn = function()
+            UI.rFilterItem = nil
+            UI.rSearch:SetText("")
+            UI:Refresh()
+        end },
     }
     for i, e in ipairs(list) do
         if i > 30 then break end -- menu sa musí zmestiť na obrazovku
         table.insert(entries, {
             text = string.format("%s  %s(%d)|r", ns.ItemColored(e.id), H.muted, e.n),
             checked = cur == e.id,
-            fn = function() UI.rFilterItem = { raid = raid.id, id = e.id } UI:Refresh() end,
+            fn = function()
+                UI.rFilterItem = { raid = raid.id, id = e.id }
+                UI.rSearch:SetText("")
+                UI:Refresh()
+            end,
         })
     end
     if #list == 0 then
