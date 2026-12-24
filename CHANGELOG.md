@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.5.12
-**Highlights since v0.4.0** (details of every step below):
+**Highlights since v0.4.0** (the versions in between were test builds only):
 - **Raid signups**: Signups tab (Tank / Healer / Melee / Ranged with spec, Tentative, Bench OK, Can't come), signup order, whisper `!signup`, Copy for Discord, Apply signups, in-game calendar (experimental).
 - **Data owner** (set by the GM): one officer owns the guild's data - plans and closes raids and sends data to everyone. **Sync SRs** collects SRs and signups before the raid. Another officer can **take over a raid** (Raid lead) when the data owner cannot come.
 - **Raid tab for everyone** (read-only for players) with an **item filter and search** - who reserved which item and how many.
@@ -10,6 +10,7 @@
 - **PUG**: sessions end automatically after 12 hours, reports of finished PUGs go to the data owner.
 - SR per player up to 20, tooltips for all officer tools.
 
+**Changes in v0.5.12:**
 - Raid tab: item filter (top right of the roster). Pick an item to see only the players who reserved it and how many they are; the list shows every reserved item with its count, most reserved first.
 - Loot recording with a data owner: drops from loot windows and "X receives loot" messages are recorded by the data owner, or by the substitute who runs the raid (before, a substitute recorded nothing).
 - Raid tab: "Manager" is now called "Raid lead" (the officer who runs this raid). Officer tab: "Raid leader" is now called "Data owner" (the one officer who plans and closes raids and sends the guild's data).
