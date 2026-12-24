@@ -690,7 +690,10 @@ StaticPopupDialogs["GUILDSR_INPUT"] = {
     hasEditBox = true,
     OnShow = function(self, data)
         local eb = self.GetEditBox and self:GetEditBox() or self.editBox
-        if eb and data then eb:SetText(data.default or "") eb:HighlightText() end
+        if eb and data then
+            if eb.SetPassword then eb:SetPassword(data.secret and true or false) end
+            eb:SetText(data.default or "") eb:HighlightText()
+        end
     end,
     OnAccept = function(self, data)
         local eb = self.GetEditBox and self:GetEditBox() or self.editBox
@@ -709,8 +712,8 @@ function W.Confirm(text, fn)
     StaticPopup_Show("GUILDSR_CONFIRM", text, nil, { fn = fn })
 end
 
-function W.Ask(text, default, fn)
-    StaticPopup_Show("GUILDSR_INPUT", text, nil, { default = default, fn = fn })
+function W.Ask(text, default, fn, secret)
+    StaticPopup_Show("GUILDSR_INPUT", text, nil, { default = default, fn = fn, secret = secret })
 end
 
 ---------------------------------------------------------------------------

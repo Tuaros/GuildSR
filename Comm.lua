@@ -662,15 +662,25 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     if not tonumber(new.orev) or type(new.raids) ~= "table" or type(new.raidOrder) ~= "table"
         or type(new.players) ~= "table" then return end
     local mine = ns:S()
-    local force = d.force and channel == "GUILD" and ns:CanForceSync(sender)
+    -- reset guildy: dáta spred resetu sa ignorujú; po resete (ktorý mi ušiel) prevezmem nové celé
+    local myE, theirE = tonumber(mine.epoch) or 0, tonumber(new.epoch) or 0
+    if theirE < myE then return end
+    local reset = theirE > myE
+    if reset then
+        ns:Backup("before guild reset", true, mine)
+        mine = ns.DeepCopy(mine)
+        ns.WipeGuild(mine, theirE)
+        ns:Print("The guild data was reset by the data owner while you were offline. A backup was saved (Officer -> Backups).", "important")
+    end
+    local force = (d.force and channel == "GUILD" and ns:CanForceSync(sender)) or reset
     local theirHash = ns:StateHash(new)
     if not force and theirHash == ns:StateHash(mine) then return end -- rovnaké dáta
     local officerRaids = ns.DeepCopy(new.raids) -- čo má officer (pred spojením s mojimi dátami)
-    if not ns.SameName(sender, ns.PlayerName()) then
+    if not ns.SameName(sender, ns.PlayerName()) and not reset then
         ns:Backup("data from " .. sender)
     end
     local oldRank, oldRankSet = mine.config.officerMaxRank, mine.rankSet
-    new.log = MergeLog(mine.log, new.log)
+    new.log = reset and (type(new.log) == "table" and new.log or {}) or MergeLog(mine.log, new.log)
     new.opLog = nil
     new.config = type(new.config) == "table" and new.config or {}
     local merged

@@ -405,6 +405,10 @@ function ns:MergeStates(mine, new)
         out.config, out.customItems, out.hiddenItems = mine.config, mine.customItems, mine.hiddenItems
         out.cfgT, out.rankSet = mine.cfgT, mine.rankSet
     end
+    -- heslo na reset guildy: novšie nastavenie
+    local mp, np = type(mine.resetPw) == "table" and mine.resetPw or nil, type(new.resetPw) == "table" and new.resetPw or nil
+    if mp and (not np or (tonumber(mp.t) or 0) > (tonumber(np.t) or 0)) then out.resetPw = mp end
+    out.epoch = math.max(tonumber(mine.epoch) or 0, tonumber(new.epoch) or 0)
     -- raid leader: novšie nastavenie
     if (tonumber(mine.leaderT) or 0) > (tonumber(new.leaderT) or 0) then
         out.leader, out.leaderT = mine.leader, mine.leaderT
@@ -427,7 +431,11 @@ end
 function ns:StateHash(st)
     st = st or self:S()
     if hashCache.st == st and hashCache.rev == st.rev then return hashCache.h end
-    local s = canon({ st.raids, st.players, st.config, st.customItems, st.hiddenItems or {}, st.raidOrder })
+    local parts = { st.raids, st.players, st.config, st.customItems, st.hiddenItems or {}, st.raidOrder }
+    -- reset guildy a heslo na reset (iba keď sú nastavené - inak rovnaký hash ako staršie verzie)
+    if (tonumber(st.epoch) or 0) > 0 then parts[#parts + 1] = "epoch" .. st.epoch end
+    if type(st.resetPw) == "table" then parts[#parts + 1] = "pw" .. tostring(st.resetPw.t) end
+    local s = canon(parts)
     local h
     local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
     if LD and LD.Adler32 then
@@ -475,14 +483,44 @@ end
 
 -- Zálohy dát pred prepísaním iným officerom (posledných 5 pre každú guildu)
 local MAX_BACKUPS = 5
-function ns:Backup(reason)
+function ns:Backup(reason, keep, st)
     GuildSRDB.backups = GuildSRDB.backups or {}
     local key = self:GuildKey()
     local list = GuildSRDB.backups[key] or {}
     GuildSRDB.backups[key] = list
-    local st = self:S()
-    table.insert(list, 1, { t = ns.Now(), rev = st.orev, reason = reason, state = ns.DeepCopy(st) })
-    while #list > MAX_BACKUPS do table.remove(list) end
+    st = st or self:S()
+    if keep then -- záloha pred resetom guildy: drží sa (iba posledná), nevytlačia ju bežné zálohy
+        for i = #list, 1, -1 do if list[i].keep then table.remove(list, i) end end
+    end
+    table.insert(list, 1, { t = ns.Now(), rev = st.orev, reason = reason, keep = keep or nil, state = ns.DeepCopy(st) })
+    local n = 0
+    for i = 1, #list do if not list[i].keep then n = n + 1 end end
+    for i = #list, 1, -1 do
+        if n <= MAX_BACKUPS then break end
+        if not list[i].keep then table.remove(list, i) n = n - 1 end
+    end
+end
+
+-- Heslo na reset guildy (nastavuje GM). Uchováva sa iba odtlačok so soľou, nie heslo.
+function ns.PwHash(salt, pw)
+    local s = tostring(salt) .. "|" .. tostring(pw)
+    local a, b = 5381, 0
+    for _ = 1, 200 do
+        for i = 1, #s do
+            local c = s:byte(i)
+            a = (a * 33 + c) % 4294967296
+            b = (b * 31 + c + a) % 2147483647
+        end
+    end
+    return string.format("%08x%08x", a, b)
+end
+
+-- Reset guildy: zmaže raidy, body, históriu a loot zo všetkých raidov. Ostanú nastavenia
+-- (pravidlá, loot tabuľky, officer rank), data owner a heslo na reset.
+function ns.WipeGuild(st, epoch)
+    st.raids, st.raidOrder, st.raidDel = {}, {}, {}
+    st.players, st.log, st.opLog = {}, {}, nil
+    st.epoch = epoch
 end
 
 function ns:Backups()
@@ -500,6 +538,9 @@ function ns:RestoreBackup(i)
     state.rev = math.max(cur.rev, state.rev or 0) + 1
     state.orev = cur.orev or 0
     state.lastOpT = math.max(0, (cur.lastOpT or 0) - 1)
+    -- záloha spred resetu guildy sa obnoví do súčasného obdobia (inak by ju ostatní ignorovali)
+    state.epoch = math.max(tonumber(cur.epoch) or 0, tonumber(state.epoch) or 0)
+    if type(cur.resetPw) == "table" then state.resetPw = cur.resetPw end
     self:ReplaceState(state)
     self:Fire("GSR_STATE_CHANGED")
     return true

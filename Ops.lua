@@ -11,6 +11,7 @@ local OFFICER_ONLY = {
     close = true, award = true, config = true, additem = true, adjust = true,
     drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
     delitem = true, unaward = true, closesync = true, leader = true, raidsync = true,
+    reset = true, resetpw = true,
 }
 
 -- Kým má raid správcu, tieto operácie smie robiť iba správca (alebo GM)
@@ -88,7 +89,7 @@ function ns:ApplyOp(op, sender)
     -- Raid zatvára (body) iba raid leader.
     local leader = self:Leader()
     if leader and OFFICER_ONLY[op.op] and op.op ~= "leader" and not ns.SameName(sender, leader)
-        and not (op.op == "config" and self:IsGM(sender)) then
+        and not ((op.op == "config" or op.op == "resetpw") and self:IsGM(sender)) then
         local rr = type(op.id) == "string" and self:S().raids[op.id] or nil
         local open = rr and rr.status ~= "closed"
         local takeName = ns.Short(op.name)
@@ -103,6 +104,9 @@ function ns:ApplyOp(op, sender)
     -- tá istá zmena druhýkrát (opakované odoslanie, prehranie po synchronizácii) -> ignorovať
     st.seenOps = type(st.seenOps) == "table" and st.seenOps or {}
     if op.uid and st.seenOps[op.uid] then return false, "duplicate" end
+    -- zmeny spred resetu guildy (staršie dáta, opakované odosielanie) -> ignorovať
+    local ut0 = op.uid and tonumber(op.uid:match(":(%d+):%d+$"))
+    if (tonumber(st.epoch) or 0) > 0 and op.op ~= "reset" and (not ut0 or ut0 < st.epoch) then return false, "stale" end
     local r = type(op.id) == "string" and st.raids[op.id] or nil
     if r and r.manager then
         local editsOther = op.op == "sr" and ns.Short(op.name) and not ns.SameName(ns.Short(op.name), sender)
@@ -534,6 +538,28 @@ function Ops.leader(st, op, sender)
     if name and not ns:IsOfficer(name) then return false, name .. " is not an officer" end
     st.leader = name
     st.leaderT = ns.OpNow()
+    return true
+end
+
+-- Reset guildy (iba data owner; heslo overí jeho addon pred odoslaním). Každý si pred tým uloží zálohu.
+function Ops.reset(st, op, sender)
+    local leader = ns:Leader()
+    if not leader or not ns.SameName(sender, leader) then return false, "only the data owner can reset the guild data" end
+    local epoch = ns.OpNow()
+    if epoch <= (tonumber(st.epoch) or 0) then return false, "stale" end
+    ns:Backup("before guild reset", true, st)
+    ns.WipeGuild(st, epoch)
+    ns:Print("Guild data was reset by " .. sender .. ". A backup was saved (Officer -> Backups).", "important")
+    return true
+end
+
+-- Heslo na reset guildy (iba GM): odtlačok so soľou; prázdne = bez hesla (reset nie je možný)
+function Ops.resetpw(st, op, sender)
+    if not ns:IsGM(sender) then return false, "only the GM can set the reset password" end
+    if op.h ~= nil and (type(op.h) ~= "string" or #op.h > 40 or type(op.s) ~= "string" or #op.s > 20) then return false, "bad message" end
+    local t = ns.OpNow()
+    if type(st.resetPw) == "table" and (tonumber(st.resetPw.t) or 0) > t then return false, "stale" end
+    st.resetPw = op.h and { h = op.h, s = op.s, t = t } or { t = t }
     return true
 end
 

@@ -217,6 +217,8 @@ function UI:BuildOfficerPage(p)
         "All data as JSON text to copy (for a spreadsheet or a future Discord bot).")
     W.Tip(add("Backups", 66, function(btn) UI:BackupMenu(btn) end), "Backups",
         "The last 5 automatic backups, made before data from another officer is synced. Pick one to restore it on your side.")
+    W.Tip(add("Reset", 56, function(btn) UI:ResetMenu(btn) end), "Reset guild data",
+        "Deletes the test data for the whole guild: all raids, SRs, signups, attendance, loot history, everyone's points and the log. Settings (rules, loot tables, officer rank) and the data owner stay.\n\nOnly the data owner can do it, with the reset password the GM sets here, by typing DELETE and confirming. Everyone (also players who are offline now, when they log in) saves a backup first, which can be restored in Backups and sent with Send data.")
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
@@ -334,6 +336,59 @@ function UI:BackupMenu(anchor)
         table.insert(entries, { text = H.muted .. "No backups yet - one is made whenever another officer overwrites your data.|r" })
     end
     self:ShowMenu(anchor, entries)
+end
+
+-- Reset guildy: heslo nastavuje GM, reset robí data owner (heslo + DELETE + potvrdenie)
+function UI:ResetMenu(anchor)
+    local st = ns:S()
+    local pw = type(st.resetPw) == "table" and st.resetPw.h and st.resetPw or nil
+    local entries = { { text = H.muted .. "Reset password: " .. (pw and "set" or "not set") .. "|r" } }
+    if ns:IsGM() then
+        table.insert(entries, { text = pw and "Change reset password..." or "Set reset password...", fn = function()
+            W.Ask("New reset password (the data owner needs it to reset the guild data):", "", function(p1)
+                p1 = strtrim(p1 or "")
+                if p1 == "" then ns:Print("No password entered.", "important") return end
+                W.Ask("Enter the same password again:", "", function(p2)
+                    if strtrim(p2 or "") ~= p1 then ns:Print("The passwords do not match - nothing changed.", "important") return end
+                    local salt = tostring(math.random(100000, 999999))
+                    if ns:DoOp({ op = "resetpw", h = ns.PwHash(salt, p1), s = salt }) then
+                        ns:Print("Reset password set. Tell it to the data owner.", "important")
+                    end
+                end, true)
+            end, true)
+        end })
+        if pw then
+            table.insert(entries, { text = "Remove reset password", fn = function()
+                W.Confirm("Remove the reset password? Then nobody can reset the guild data until a new one is set.", function()
+                    ns:DoOp({ op = "resetpw" })
+                end)
+            end })
+        end
+    end
+    local leader = ns:Leader()
+    if leader and ns.SameName(leader, ns.PlayerName()) then
+        table.insert(entries, { text = pw and (H.red .. "Reset guild data...|r") or (H.muted .. "Reset guild data (the GM has to set a password first)|r"),
+            fn = pw and function() UI:ResetGuild() end or nil })
+    elseif not ns:IsGM() then
+        table.insert(entries, { text = H.muted .. "Only the data owner can reset the guild data.|r" })
+    end
+    self:ShowMenu(anchor, entries)
+end
+
+function UI:ResetGuild()
+    W.Ask("Reset guild data - enter the reset password:", "", function(p)
+        local st = ns:S()
+        local pw = type(st.resetPw) == "table" and st.resetPw or nil
+        if not pw or not pw.h or ns.PwHash(pw.s, strtrim(p or "")) ~= pw.h then
+            ns:Print("Wrong reset password - nothing was deleted.", "important") return
+        end
+        W.Ask("Type DELETE to delete all raids, points, SRs, signups and loot history:", "", function(txt)
+            if strtrim(txt or "") ~= "DELETE" then ns:Print("Not confirmed - nothing was deleted.", "important") return end
+            W.Confirm("Reset the guild data for EVERYONE now?\nEveryone saves a backup first (Officer -> Backups). Settings, loot tables and the data owner stay.", function()
+                ns:DoOp({ op = "reset" })
+            end)
+        end)
+    end, true)
 end
 
 -- Výber raid leadera (iba GM): officeri z guildy
