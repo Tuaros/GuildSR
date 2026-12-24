@@ -155,26 +155,44 @@ function UI:BuildOfficerPage(p)
 
     local s5 = Section(b, "DATA", 556, -494, 0, 76)
     s5:SetPoint("RIGHT", p, "RIGHT", -20, 0)
-    local x = 16
+    -- tlačidlá sa prispôsobia šírke rámčeka (inak by pri menšom okne pretekali)
+    local dataBtns = {}
     local function add(text, w, fn)
         local bt = W.Btn(s5, text, w, fn, nil, 26)
-        bt:SetPoint("TOPLEFT", s5, "TOPLEFT", x, -34)
-        x = x + w + 6
+        table.insert(dataBtns, { b = bt, w = w })
         return bt
     end
-    add("Send data", 92, function() ns.Comm:BroadcastFull(true) end)
-    add("Sync SRs", 80, function() ns.Comm:RequestSR() end)
-    self.oLeader = add("Raid leader: none", 170, function(btn) UI:LeaderMenu(btn) end)
+    local function layoutData()
+        local total, gap = 0, 6
+        for _, e in ipairs(dataBtns) do total = total + e.w end
+        local avail = (s5:GetWidth() or 0) - 32 - gap * (#dataBtns - 1)
+        local k = (avail > 0 and total > avail) and (avail / total) or 1
+        local x = 16
+        for _, e in ipairs(dataBtns) do
+            local w = math.floor(e.w * k)
+            e.b:SetWidth(w)
+            local fs = e.b:GetFontString()
+            if fs then fs:SetWidth(w - 6) fs:SetWordWrap(false) end
+            e.b:ClearAllPoints()
+            e.b:SetPoint("TOPLEFT", s5, "TOPLEFT", x, -34)
+            x = x + w + gap
+        end
+    end
+    s5:SetScript("OnSizeChanged", layoutData)
+    self.oLayoutData = layoutData
+    add("Send data", 82, function() ns.Comm:BroadcastFull(true) end)
+    add("Sync SRs", 74, function() ns.Comm:RequestSR() end)
+    self.oLeader = add("Leader: none", 140, function(btn) UI:LeaderMenu(btn) end)
     self.oLeader:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_TOP")
-        GameTooltip:SetText("Raid leader")
+        GameTooltip:SetText("Raid leader: " .. (ns:Leader() or "none"))
         GameTooltip:AddLine("Set by the GM. When a raid leader is set, only they change the guild's data (plan raids, attendance, loot, points) and only they send data to others. Players send their SRs and signups to the raid leader (Sync SRs before the raid). Without a raid leader, all officers can change data.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     self.oLeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    add("Versions", 72, function() ns.Comm:PrintVersions() end)
-    add("Export", 60, function() UI:ShowExport() end)
-    add("Backups", 72, function(btn) UI:BackupMenu(btn) end)
+    add("Versions", 66, function() ns.Comm:PrintVersions() end)
+    add("Export", 56, function() UI:ShowExport() end)
+    add("Backups", 66, function(btn) UI:BackupMenu(btn) end)
     self.oRev = W.Label(b, "", "GameFontHighlightSmall", C.muted)
     self.oRev:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 20, 12)
 
@@ -250,8 +268,11 @@ function UI:RefreshOfficer()
     local rankBox = self.oFields.officerMaxRank
     if ns:IsGM() then rankBox:Enable() rankBox:SetAlpha(1) else rankBox:Disable() rankBox:SetAlpha(0.5) end
     self.oItemHint:SetText("Instance: " .. ns.Loot:InstanceName(self.newInst) .. " (pick it under Plan a raid). Items from boss loot are added automatically.")
+    if self.oLayoutData then self.oLayoutData() end
     if self.oLeader then
-        self.oLeader:SetText("Raid leader: " .. (ns:Leader() or "none"))
+        -- iba krstné meno, aby sa text zmestil do tlačidla (celé meno v tooltipe)
+        local l = ns:Leader()
+        self.oLeader:SetText("Leader: " .. (l and l:match("^(%S+)") or "none"))
         self.oLeader:SetEnabled(ns:IsGM())
     end
     self.oRev:SetText(string.format("Data rev %d  ·  last change by %s  ·  GuildSR %s", st.orev or 0, st.updatedBy or "-", ns.VERSION))

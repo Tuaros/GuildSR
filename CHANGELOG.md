@@ -1,9 +1,18 @@
 # Changelog
 
+## v0.5.12
+- Raid tab: item filter (top right of the roster). Pick an item to see only the players who reserved it and how many they are; the list shows every reserved item with its count, most reserved first.
+- Loot recording with a raid leader: drops from loot windows and "X receives loot" messages are recorded by the raid leader, or by the substitute who runs the raid (before, a substitute recorded nothing).
+- Raid tab: search box next to it - type part of an item name (e.g. "deep") or a player name, or shift-click an item link.
+
+## v0.5.11
+- Raid tab for everyone: players can see the raid roster (who reserved which items, their bonus, and the attendance status the raid leader set). Players see it read-only, without buttons.
+
 ## v0.5.10
 - When the raid leader (or an officer) changes your SR, your My SR tab now shows the new SR right away and you get a message with the new items. Before, the tab kept showing your old choice until you reloaded.
 - Players without the addon get a whisper when an officer sets their SR.
 - No more red "stale" message when your old SR is not re-sent because an officer changed it.
+- Officer tab: the buttons in the Data section fit the window.
 
 ## v0.5.9
 - Substitute raid lead: when the raid leader cannot come, another officer can take over a raid (Raid tab -> Manager -> Take over this raid), press Sync SRs, lock the SRs, mark attendance, roll and hand out loot. Only the raid leader closes the raid (points) later.

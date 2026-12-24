@@ -10,7 +10,7 @@ local FRAME_W, FRAME_H, RAIL_W = 1120, 700, 64
 UI.PAGES = {
     { key = "sr",      label = "My SR",   icon = "Interface\\Icons\\INV_Misc_Note_01" },
     { key = "signups", label = "Signups", icon = "Interface\\Icons\\INV_Letter_15" },
-    { key = "raid",    label = "Raid",    icon = "Interface\\Icons\\INV_Misc_GroupLooking", officer = true },
+    { key = "raid",    label = "Raid",    icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
     { key = "loot",    label = "Loot",    icon = "Interface\\Icons\\INV_Misc_Bag_10" },
     { key = "points",  label = "Points",  icon = "Interface\\Icons\\INV_Misc_Coin_02" },
     { key = "officer", label = "Officer", icon = "Interface\\Icons\\INV_Misc_Gear_01", officer = true },
