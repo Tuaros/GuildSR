@@ -180,7 +180,7 @@ function Ops.create(st, op, sender)
     if type(op.id) ~= "string" or st.raids[op.id] then return false, "raid already exists" end
     if not ns.LootData[op.inst] then return false, "unknown instance" end
     local count = math.floor(tonumber(op.srCount) or st.config.srPerRaid)
-    if count < 1 or count > 10 then return false, "SR per player must be 1-10" end
+    if count < 1 or count > 20 then return false, "SR per player must be 1-20 (maximum 20)" end
     st.raids[op.id] = {
         id = op.id, instance = op.inst, srCount = count,
         status = "open", created = tonumber(op.created) or ns.OpNow(), createdBy = sender,
@@ -451,7 +451,7 @@ function Ops.collector(st, op)
 end
 
 local CONFIG_KEYS = {
-    srPerRaid = { 1, 10 }, bonusPerRaid = { 0, 1000 }, benchBonus = { 0, 1000 },
+    srPerRaid = { 1, 20 }, bonusPerRaid = { 0, 1000 }, benchBonus = { 0, 1000 },
     latePenalty = { 0, 1000 }, noShowPenalty = { 0, 1000 }, resetAfterMisses = { 1, 20 },
     officerMaxRank = { 0, 9 }, rollTime = { 5, 120 }, minQuality = { 0, 5 },
 }

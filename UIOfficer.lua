@@ -6,7 +6,7 @@ local C = W.C
 local H = W.HEX
 
 local CONFIG_FIELDS = {
-    { "srPerRaid", "SR per raid", "Default number of items each player can soft-reserve in a new raid. You can change it for one raid under Plan a raid (SR per player)." },
+    { "srPerRaid", "SR per raid", "Default number of items each player can soft-reserve in a new raid (1 to 20). You can change it for one raid under Plan a raid (SR per player)." },
     { "bonusPerRaid", "Bonus per raid", "Points a player gains on each reserved item for every raid they attend (Present) with the same SR. The points are added to their /roll for that item." },
     { "benchBonus", "Bench bonus", "Points for a player on the bench (online and on time) who has an SR. Players who signed up but have no status when the raid is closed also get Bench." },
     { "latePenalty", "Late penalty", "Subtracted from the raid bonus when a player comes late (default +100 - 50 = +50)." },
@@ -82,7 +82,13 @@ function UI:BuildOfficerPage(p)
             when = UI:ParseRaidDate(day, tm ~= "" and tm or "20:00")
             if not when then ns:Print("Date must be dd.mm. and time hh:mm, e.g. 24.12. and 20:00.", "important") return end
         end
-        UI:CreateRaid(UI.newInst, tonumber(UI.oSR:GetText()), when)
+        local srTxt = strtrim(UI.oSR:GetText() or "")
+        local sr = tonumber(srTxt)
+        if srTxt ~= "" and (not sr or sr < 1 or sr > 20 or sr % 1 ~= 0) then
+            ns:Print("SR per player must be a number from 1 to 20 (maximum 20).", "important")
+            return
+        end
+        UI:CreateRaid(UI.newInst, sr, when)
         UI.oDay:SetText("") UI.oTime:SetText("")
     end, "primary", 32)
     self.oCreate:SetPoint("BOTTOMRIGHT", s1, "BOTTOMRIGHT", -16, 14)
@@ -92,7 +98,7 @@ function UI:BuildOfficerPage(p)
     W.Tip(self.oInst, "Instance", "The instance of the raid you plan. It also picks the loot table for Add / Remove item.")
     W.Tip(self.oDay, "Date", "Day of the raid as dd.mm., e.g. 24.12. Empty = today.")
     W.Tip(self.oTime, "Time", "Start time as hh:mm, e.g. 20:00. Empty = 20:00.")
-    W.Tip(self.oSR, "SR per player", "How many items each player can soft-reserve in this raid (1-10). Empty = 'SR per raid' from the point rules.")
+    W.Tip(self.oSR, "SR per player", "How many items each player can soft-reserve in this raid, 1 to 20. Empty = the value of 'SR per raid' in the point rules (default 2).")
     for _, qb in pairs(self.oQuick) do W.Tip(qb, "Quick date", "Puts this day into Date (and 20:00 into Time if it is empty).") end
     W.Tip(self.oCreate, "Create raid", "Creates the raid for the whole guild. Players can then sign up (Signups tab) and set their SRs (My SR tab).")
 
