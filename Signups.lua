@@ -614,18 +614,30 @@ ns:On("CALENDAR_OPEN_EVENT", function()
                     role = calStatus ~= "absent" and S:DefaultRole(cls) or nil, class = cls,
                     t = respT or ns.Now(), u = ns.Now(), note = calStatus == "absent" and "calendar" or nil })
                 imported = imported + 1
-            elseif not quiet and su and canEdit and TO_CAL[su.status] and inv.inviteStatus ~= TO_CAL[su.status] then
+            elseif su and canEdit and TO_CAL[su.status] and inv.inviteStatus ~= TO_CAL[su.status] then
                 -- signup z addonu -> stav v kalendári
                 if Try(C.EventSetInviteStatus, i, TO_CAL[su.status]) then updated = updated + 1 end
             end
         end
     end
-    -- prihlásení cez addon, ktorí v udalosti ešte nie sú: pozvať (stav sa nastaví pri ďalšej synchronizácii)
+    -- prihlásení cez addon, ktorí v udalosti ešte nie sú: pozvať (stav sa nastaví pri ďalšej synchronizácii).
+    -- Každého pozveme najviac raz za raid (aj automaticky), aby hráčom nechodili opakované pozvánky.
     local invited = 0
-    if canEdit and not quiet then -- automaticky nikoho nepozývame (hráčom by chodili pozvánky)
-        for name in pairs(raid.signups or {}) do
-            if not seen[name:lower()] and invited < 20 then
+    if canEdit then
+        local cdb = ns:CharDB()
+        cdb.calInv = cdb.calInv or {}
+        for id in pairs(cdb.calInv) do
+            local r = ns:GetRaid(id)
+            if not r or r.status == "closed" then cdb.calInv[id] = nil end
+        end
+        local done = cdb.calInv[raid.id] or {}
+        cdb.calInv[raid.id] = done
+        for name, su in pairs(raid.signups or {}) do
+            local key = name:lower()
+            if not seen[key] and invited < 20 and TO_CAL[su.status] and su.status ~= "absent"
+                and (not quiet or not done[key]) then
                 if Try(C.EventInvite, name) then invited = invited + 1 end
+                done[key] = true
             end
         end
     end
@@ -633,6 +645,8 @@ ns:On("CALENDAR_OPEN_EVENT", function()
         -- automatická synchronizácia: hlásiť iba nových hráčov z kalendára
         if imported > 0 then ns:Print(string.format("Calendar: %d new signup%s from the in-game calendar (%s).", imported,
             imported == 1 and "" or "s", ns.Loot:InstanceName(raid.instance))) end
+        if invited > 0 then ns:Print(string.format("Calendar: %d addon signup%s added to the calendar event.", invited,
+            invited == 1 and "" or "s")) end
         return
     end
     ns:Print(string.format("Calendar synced: %d replies imported, %d statuses written to the calendar, %d players invited%s.",
