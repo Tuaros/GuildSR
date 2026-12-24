@@ -114,19 +114,25 @@ function UI:BuildSignupsPage(p)
         tx = tx + w + 6
         return b
     end
-    tool("Copy for Discord", 130, function() UI:SignupDiscord() end)
-    tool("Create calendar event", 160, function()
+    W.Tip(tool("Copy for Discord", 130, function() UI:SignupDiscord() end), "Copy for Discord",
+        "Opens the signup list of this raid as text, ready to copy (Ctrl+C) and paste into Discord.")
+    local calBtn = tool("Create calendar event", 160, function()
         local r = UI:SignupRaid()
         if r then W.Confirm("Create an in-game calendar event for " .. ns.Loot:InstanceName(r.instance) .. " " .. date("%d.%m. %H:%M", ns.RaidDate(r)) .. " and invite the whole guild?", function() S:CreateCalendarEvent(r) end) end
     end)
-    tool("Sync calendar", 110, function() local r = UI:SignupRaid() if r then S:SyncCalendar(r) end end)
-    tool("Add player", 96, function()
+    W.Tip(calBtn, "Create calendar event",
+        "Creates a guild sign-up event for this raid in the in-game calendar. The whole guild sees it, and players without GuildSR can sign up there. Their replies come into this list with Sync calendar.")
+    W.Tip(tool("Sync calendar", 110, function() local r = UI:SignupRaid() if r then S:SyncCalendar(r) end end), "Sync calendar",
+        "Reads the replies from the in-game calendar event of this raid and adds players who signed up there (Signed up / Confirmed = Sign up, Tentative, Standby = Bench OK, Declined = Can't come). Nothing is deleted.\n\nIt also runs by itself when the data owner presses Sync SRs (for the next raid).")
+    local addBtn = tool("Add player", 96, function()
         W.Ask("Player name:", "", function(txt)
             local n = ns.Short(strtrim(txt or ""))
             if n and n ~= "" then UI.suEditName = n UI:SignupPlayerMenu(d.tools, n) end
         end)
     end)
-    tool("Apply to attendance", 150, function() S:ApplyToAttendance(UI:SignupRaid()) end)
+    W.Tip(addBtn, "Add player", "Sign up a player for them (for example someone who told you in Discord). Type the name, then pick the role or status.")
+    W.Tip(tool("Apply to attendance", 150, function() S:ApplyToAttendance(UI:SignupRaid()) end), "Apply to attendance",
+        "The same as Apply signups in the Raid tab: players with NO status yet get Excused (Can't come) or Bench (Bench OK) in the raid attendance. Sign up and Tentative stay without status. Players who already have a status are not changed.")
 end
 
 function UI:SignupRaid()

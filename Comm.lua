@@ -396,6 +396,9 @@ function Comm:RequestSR()
     end
     self:Send("REQSR", { t = ns.Now() })
     self:RequestRaids()
+    -- spolu s tým aj odpovede z herného kalendára pre najbližší raid (ak udalosť existuje)
+    local nextRaid = ns.Signups and ns.Signups:Next()
+    if nextRaid and ns:IsSource() then ns.Signups:SyncCalendar(nextRaid, true) end
     ns:Print("Asked all online members with GuildSR to re-send their SRs.", "important")
 end
 

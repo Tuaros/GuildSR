@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.13
+- Sync SRs also reads the in-game calendar replies for the next raid (if the calendar event exists), so players who signed up in the calendar appear in the Signups tab.
+- Signups tab: tooltips for Copy for Discord, Create calendar event, Sync calendar, Add player and Apply to attendance.
+
 ## v0.5.12
 **Highlights since v0.4.0:**
 - **Raid signups**: Signups tab (Tank / Healer / Melee / Ranged with spec, Tentative, Bench OK, Can't come), signup order, whisper `!signup`, Copy for Discord, Apply signups, in-game calendar (experimental).

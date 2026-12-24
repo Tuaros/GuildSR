@@ -202,7 +202,7 @@ function UI:BuildOfficerPage(p)
     W.Tip(add("Send data", 82, function() ns.Comm:BroadcastFull(true) end), "Send data",
         "Sends YOUR data to everyone online and REPLACES theirs completely: raids (also closed), SRs, signups, attendance, awards, everyone's points, loot table changes and point rules (officer rank only from the GM). Your data also counts as the newest, so an officer with older data cannot overwrite it later.\n\nNot changed: personal settings, PUG sessions and PUG history, backups (everyone saves one before), the log (only added to). Unconfirmed SRs of players are re-sent, so they are not lost.\n\nNot needed normally - sync runs by itself. Use it after restoring a backup (/gsr restore) or to fix wrong data for everyone at once. Only the data owner can do it (the GM when no data owner is set).")
     W.Tip(add("Sync SRs", 74, function() ns.Comm:RequestSR() end), "Sync SRs",
-        "Only COLLECTS, nothing is overwritten: asks all online players to send their SRs and signups again (also the ones they set while you were offline) and gets the data of raids run by a substitute.\n\nThe same button is in the Raid tab. Use it a few minutes before the raid, then Lock SR.")
+        "Only COLLECTS, nothing is overwritten: asks all online players to send their SRs and signups again (also the ones they set while you were offline) gets the data of raids run by a substitute, and reads the in-game calendar replies for the next raid.\n\nThe same button is in the Raid tab. Use it a few minutes before the raid, then Lock SR.")
     self.oLeader = add("Data owner: none", 150, function(btn) UI:LeaderMenu(btn) end)
     self.oLeader:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_TOP")

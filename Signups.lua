@@ -517,10 +517,11 @@ ns:On("ADDON_ACTION_FORBIDDEN", function(addon, func)
 end)
 
 -- Nájde udalosť raidu v kalendári a otvorí ju; výsledok príde v CALENDAR_OPEN_EVENT
-function S:SyncCalendar(raid)
+-- quiet: volané automaticky (Sync SRs) - bez hlásenia, keď udalosť v kalendári nie je
+function S:SyncCalendar(raid, quiet)
     local C = C_Calendar
     if not C or not C.OpenEvent or not C.GetNumDayEvents then
-        ns:Print("The in-game calendar is not available for addons in this client.", "important")
+        if not quiet then ns:Print("The in-game calendar is not available for addons in this client.", "important") end
         return
     end
     local t = date("*t", ns.RaidDate(raid))
@@ -539,6 +540,7 @@ function S:SyncCalendar(raid)
                 return
             end
         end
+        if quiet then return end
         ns:Print("No calendar event for " .. ns.Loot:InstanceName(raid.instance) .. " on " .. date("%d.%m.", ns.RaidDate(raid)) .. ". Create it first (or name it with the raid's instance).", "important")
     end)
 end
