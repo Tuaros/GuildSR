@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.5.13
-- Sync SRs also reads the in-game calendar replies for the next raid (if the calendar event exists), so players who signed up in the calendar appear in the Signups tab.
+- Calendar sync runs automatically for the data owner: the replies from the in-game calendar event of the next raid are read after login, every 15 minutes, when the Signups tab is opened and with Sync SRs, so players who signed up in the calendar appear in the Signups tab. (Not in combat and not while the calendar window is open; the button Sync calendar still does a full sync.)
 - Signups tab: tooltips for Copy for Discord, Create calendar event, Sync calendar, Add player and Apply to attendance.
 
 ## v0.5.12

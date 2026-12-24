@@ -536,7 +536,15 @@ function S:SyncCalendar(raid, quiet)
             local title = ok and type(ev) == "table" and ev.title or ""
             if not ns.IsSecret(title) and title:lower():find(inst, 1, true) then
                 S.pendingCal = raid.id
+                S.pendingQuiet = quiet
+                S.pendingTitle = title
+                local token = {}
+                S.pendingToken = token
                 Try(C.OpenEvent, 0, t.day, i)
+                -- ak hra udalosť neotvorí, zabudnúť na ňu (inak by sa načítala iná udalosť, ktorú hráč otvorí sám)
+                C_Timer.After(5, function()
+                    if S.pendingToken == token then S.pendingCal, S.pendingQuiet, S.pendingTitle, S.pendingToken = nil, nil, nil, nil end
+                end)
                 return
             end
         end
@@ -544,6 +552,26 @@ function S:SyncCalendar(raid, quiet)
         ns:Print("No calendar event for " .. ns.Loot:InstanceName(raid.instance) .. " on " .. date("%d.%m.", ns.RaidDate(raid)) .. ". Create it first (or name it with the raid's instance).", "important")
     end)
 end
+
+-- Automatická synchronizácia kalendára (iba data owner, prípadne officeri bez data ownera):
+-- po prihlásení, každých 15 minút a pri otvorení záložky Signups (najviac raz za 2 minúty).
+-- Nespúšťa sa v boji ani keď má hráč otvorený herný kalendár (nepreskočil by mu mesiac).
+local lastAuto = -1000
+function S:AutoCalendar()
+    -- iba data owner (bez neho by to robil každý officer naraz)
+    if not ns:Leader() or not ns:IsSource() or InCombatLockdown() then return end
+    if CalendarFrame and CalendarFrame:IsShown() then return end
+    if GetTime() - lastAuto < 120 then return end
+    local raid = self:Next()
+    if not raid or (ns.RaidDate(raid) or 0) < ns.Now() - 6 * 3600 then return end
+    lastAuto = GetTime()
+    self:SyncCalendar(raid, true)
+end
+
+ns:On("GSR_READY", function()
+    C_Timer.After(45, function() S:AutoCalendar() end)
+    C_Timer.NewTicker(15 * 60, function() S:AutoCalendar() end)
+end)
 
 local function CalTime(ct)
     if type(ct) ~= "table" then return nil end
@@ -553,9 +581,16 @@ end
 
 ns:On("CALENDAR_OPEN_EVENT", function()
     local raid = S.pendingCal and ns:GetRaid(S.pendingCal)
-    S.pendingCal = nil
+    local quiet, wantTitle = S.pendingQuiet, S.pendingTitle
+    S.pendingCal, S.pendingQuiet, S.pendingTitle, S.pendingToken = nil, nil, nil, nil
     if not raid or not ns:IsSource() then return end
     local C = C_Calendar
+    -- otvorená udalosť musí byť tá, ktorú addon hľadal (nie iná, ktorú hráč otvoril sám)
+    if C.GetEventInfo then
+        local okI, info = Try(C.GetEventInfo)
+        local title = okI and type(info) == "table" and info.title
+        if type(title) == "string" and not ns.IsSecret(title) and wantTitle and title ~= wantTitle then return end
+    end
     local okN, n = Try(C.GetNumInvites)
     if not okN then ns:Print("Could not read the calendar invites.", "important") return end
     local okEdit, editRes = Try(C.EventCanEdit)
@@ -568,15 +603,18 @@ ns:On("CALENDAR_OPEN_EVENT", function()
             seen[name:lower()] = true
             local su = raid.signups and raid.signups[name]
             local calStatus = FROM_CAL[inv.inviteStatus]
-            if not su and calStatus then
+            local okT, ct = Try(C.EventGetInviteResponseTime, i)
+            local respT = okT and CalTime(ct) or nil
+            -- signup, ktorý niekto zmazal, sa z kalendára znova nepridá (iba ak hráč v kalendári odpovedal neskôr)
+            local deleted = raid.suDel and raid.suDel[name] and (respT or 0) <= raid.suDel[name]
+            if not su and calStatus and not deleted then
                 -- odpoveď z kalendára (hráč bez addonu)
-                local okT, ct = Try(C.EventGetInviteResponseTime, i)
                 local cls = inv.classFilename
                 ns:DoOp({ op = "signup", id = raid.id, name = name, status = calStatus,
                     role = calStatus ~= "absent" and S:DefaultRole(cls) or nil, class = cls,
-                    t = (okT and CalTime(ct)) or ns.Now(), u = ns.Now(), note = calStatus == "absent" and "calendar" or nil })
+                    t = respT or ns.Now(), u = ns.Now(), note = calStatus == "absent" and "calendar" or nil })
                 imported = imported + 1
-            elseif su and canEdit and TO_CAL[su.status] and inv.inviteStatus ~= TO_CAL[su.status] then
+            elseif not quiet and su and canEdit and TO_CAL[su.status] and inv.inviteStatus ~= TO_CAL[su.status] then
                 -- signup z addonu -> stav v kalendári
                 if Try(C.EventSetInviteStatus, i, TO_CAL[su.status]) then updated = updated + 1 end
             end
@@ -584,12 +622,18 @@ ns:On("CALENDAR_OPEN_EVENT", function()
     end
     -- prihlásení cez addon, ktorí v udalosti ešte nie sú: pozvať (stav sa nastaví pri ďalšej synchronizácii)
     local invited = 0
-    if canEdit then
+    if canEdit and not quiet then -- automaticky nikoho nepozývame (hráčom by chodili pozvánky)
         for name in pairs(raid.signups or {}) do
             if not seen[name:lower()] and invited < 20 then
                 if Try(C.EventInvite, name) then invited = invited + 1 end
             end
         end
+    end
+    if quiet then
+        -- automatická synchronizácia: hlásiť iba nových hráčov z kalendára
+        if imported > 0 then ns:Print(string.format("Calendar: %d new signup%s from the in-game calendar (%s).", imported,
+            imported == 1 and "" or "s", ns.Loot:InstanceName(raid.instance))) end
+        return
     end
     ns:Print(string.format("Calendar synced: %d replies imported, %d statuses written to the calendar, %d players invited%s.",
         imported, updated, invited, canEdit and "" or " (you can't edit this event, so nothing was written to it)"), "important")

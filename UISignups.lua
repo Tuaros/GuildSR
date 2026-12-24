@@ -123,7 +123,7 @@ function UI:BuildSignupsPage(p)
     W.Tip(calBtn, "Create calendar event",
         "Creates a guild sign-up event for this raid in the in-game calendar. The whole guild sees it, and players without GuildSR can sign up there. Their replies come into this list with Sync calendar.")
     W.Tip(tool("Sync calendar", 110, function() local r = UI:SignupRaid() if r then S:SyncCalendar(r) end end), "Sync calendar",
-        "Reads the replies from the in-game calendar event of this raid and adds players who signed up there (Signed up / Confirmed = Sign up, Tentative, Standby = Bench OK, Declined = Can't come). Nothing is deleted.\n\nIt also runs by itself when the data owner presses Sync SRs (for the next raid).")
+        "Reads the replies from the in-game calendar event of this raid and adds players who signed up there (Signed up / Confirmed = Sign up, Tentative, Standby = Bench OK, Declined = Can't come), and writes GuildSR signups into the event where the game allows it. Nothing is deleted.\n\nFor the next raid it also runs by itself for the data owner: after login, every 15 minutes, when the Signups tab is opened and with Sync SRs (only reading the replies).")
     local addBtn = tool("Add player", 96, function()
         W.Ask("Player name:", "", function(txt)
             local n = ns.Short(strtrim(txt or ""))
@@ -231,6 +231,7 @@ end
 
 function UI:RefreshSignups()
     if not self.suD then return end
+    S:AutoCalendar() -- odpovede z herného kalendára (najviac raz za 2 minúty)
     local d = self.suD
     local officer = ns:IsOfficer()
     local upcoming = S:Upcoming()
