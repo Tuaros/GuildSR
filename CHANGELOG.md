@@ -2,6 +2,7 @@
 
 ## v0.5.12
 - Raid tab: item filter (top right of the roster). Pick an item to see only the players who reserved it and how many they are; the list shows every reserved item with its count, most reserved first.
+- Loot recording with a raid leader: drops from loot windows and "X receives loot" messages are recorded by the raid leader, or by the substitute who runs the raid (before, a substitute recorded nothing).
 - Raid tab: search box next to it - type part of an item name (e.g. "deep") or a player name, or shift-click an item link.
 
 ## v0.5.11

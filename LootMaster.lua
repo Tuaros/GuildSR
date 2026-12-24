@@ -78,6 +78,7 @@ end
 -- zberač, inak raid leader (ak je officer), inak prvý officer v skupine.
 function LM:InCharge(raid)
     local members = self:GroupMembers()
+    local leader = ns:Leader()
     -- správca / zberač iba ak je v skupine a online (inak by loot nespracoval nikto)
     local function here(name)
         if not name then return false end
@@ -85,6 +86,12 @@ function LM:InCharge(raid)
             if ns.SameName(m.name, name) then return UnitIsConnected(m.unit) end
         end
         return false
+    end
+    -- s raid leaderom zapisuje loot ten, kto smie meniť raid: raid leader, inak zástupca (manager)
+    if leader then
+        if here(leader) then return leader end
+        if raid.manager and here(raid.manager) then return raid.manager end
+        return nil
     end
     if raid.manager and here(raid.manager) then return raid.manager end
     if raid.collector and ns:IsOfficer(raid.collector) and here(raid.collector) then return raid.collector end
@@ -127,13 +134,13 @@ end
 
 ns:On("CHAT_MSG_LOOT", function(text)
     if type(text) ~= "string" or ns.IsSecret(text) then return end
-    if not IsInGroup() or not ns:IsSource() then return end
+    if not IsInGroup() or not ns:IsOfficer() then return end
     local id = tonumber(text:match("|Hitem:(%d+)"))
     if not id then return end
     local raid = LM:ActiveRaid()
     if not raid then return end
     if (Quality(id) or 0) < ns.Loot:MinQuality(raid.instance) then return end
-    if LM:InCharge(raid) ~= ns.PlayerName() then return end
+    if LM:InCharge(raid) ~= ns.PlayerName() or not ns:CanManage(raid) then return end
     local who = ParseLooter(text)
     if not who then return end
 
