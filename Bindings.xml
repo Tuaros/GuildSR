@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="GUILDSR_TOGGLE" header="GUILDSR" category="ADDONS">
+		GuildSR_ToggleBinding()
+	</Binding>
+</Bindings>

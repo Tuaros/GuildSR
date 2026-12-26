@@ -264,7 +264,56 @@ UI.SETTINGS = {
     { key = "altClickRoll", label = "Alt+click an item to roll it (officers)",   default = true },
     { key = "autoMasterLoot", label = "Master loot: give awarded items when I open loot", default = true },
     { key = "autoCloseRoll", label = "Close the roll window when the roll ends",  default = true },
+    { key = "itemTooltip",  label = "Show SR info in item tooltips",             default = true },
 }
+
+---------------------------------------------------------------------------
+-- Klávesová skratka na otvorenie GuildSR (je aj v Esc -> Key Bindings -> AddOns)
+---------------------------------------------------------------------------
+BINDING_HEADER_GUILDSR = "GuildSR"
+BINDING_NAME_GUILDSR_TOGGLE = "Open / close GuildSR"
+function GuildSR_ToggleBinding() if ns.UI then ns.UI:Toggle() end end
+
+local BIND = "GUILDSR_TOGGLE"
+function UI:BindingText()
+    local k = GetBindingKey and GetBindingKey(BIND)
+    return k and (GetBindingText and GetBindingText(k) or k) or "not set"
+end
+
+local MODS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, UNKNOWN = true }
+function UI:CaptureBinding()
+    local f = self.settingsFrame
+    if not f then return end
+    if InCombatLockdown() then ns:Print("Key bindings can't be changed in combat.", "important") return end
+    f.bindBtn:SetText("Press a key...  (Esc = cancel)")
+    f:EnableKeyboard(true)
+    f:SetPropagateKeyboardInput(false)
+    f:SetScript("OnKeyDown", function(self, key)
+        if MODS[key] then return end
+        self:EnableKeyboard(false)
+        self:SetScript("OnKeyDown", nil)
+        if key ~= "ESCAPE" then
+            local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+            local old = GetBindingAction(combo)
+            for _, k in ipairs({ GetBindingKey(BIND) }) do SetBinding(k) end
+            if SetBinding(combo, BIND) then
+                SaveBindings(GetCurrentBindingSet())
+                ns:Print("GuildSR opens with " .. (GetBindingText and GetBindingText(combo) or combo) .. "." ..
+                    ((old and old ~= "" and old ~= BIND) and (" (It was used for " .. (_G["BINDING_NAME_" .. old] or old) .. " before.)") or ""), "important")
+            else
+                ns:Print("That key can't be used.", "important")
+            end
+        end
+        UI:RefreshSettings()
+    end)
+end
+
+function UI:ClearBinding()
+    if InCombatLockdown() then ns:Print("Key bindings can't be changed in combat.", "important") return end
+    for _, k in ipairs({ GetBindingKey(BIND) }) do SetBinding(k) end
+    SaveBindings(GetCurrentBindingSet())
+    self:RefreshSettings()
+end
 
 local function SettingValue(def)
     if def.get then return def.get() end
@@ -281,7 +330,7 @@ function UI:ToggleSettings()
 end
 
 function UI:CreateSettings()
-    local f = W.Window("GuildSRSettingsFrame", 420, 150 + #self.SETTINGS * 30, "SETTINGS")
+    local f = W.Window("GuildSRSettingsFrame", 420, 186 + #self.SETTINGS * 30, "SETTINGS")
     f:SetPoint("BOTTOMLEFT", self.frame or UIParent, "BOTTOMLEFT", 70, 10)
     f:HookScript("OnHide", function() UI:Refresh() end)
 
@@ -303,10 +352,19 @@ function UI:CreateSettings()
     f.scaleReset = W.Btn(f, "Reset", 60, function() GuildSRDB.ui.scale = 1 UI:ApplyScale() UI:RefreshSettings() end)
     f.scaleReset:SetPoint("LEFT", f.scalePlus, "RIGHT", 8, 0)
 
+    local lk = W.Label(f, "Open GuildSR key", "GameFontHighlight")
+    lk:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -118)
+    f.bindBtn = W.Btn(f, "", 168, function() UI:CaptureBinding() end)
+    f.bindBtn:SetPoint("LEFT", lk, "LEFT", 150, 0)
+    W.Tip(f.bindBtn, "Key to open GuildSR", "Click, then press the key (with Shift / Ctrl / Alt if you like). Also in Esc -> Key Bindings -> AddOns -> GuildSR.")
+    f.bindClear = W.Btn(f, "Clear", 60, function() UI:ClearBinding() end)
+    f.bindClear:SetPoint("LEFT", f.bindBtn, "RIGHT", 8, 0)
+    f:HookScript("OnHide", function(self) self:EnableKeyboard(false) self:SetScript("OnKeyDown", nil) end)
+
     f.checks = {}
     for i, def in ipairs(self.SETTINGS) do
         local cb = W.Btn(f, "", 22, nil, nil, 22)
-        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -120 - (i - 1) * 30)
+        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -156 - (i - 1) * 30)
         local lbl = W.Label(f, def.label, "GameFontHighlight")
         lbl:SetPoint("LEFT", cb, "RIGHT", 10, 0)
         cb:SetScript("OnClick", function()
@@ -328,6 +386,7 @@ function UI:RefreshSettings()
     if not f then return end
     f.theme:SetText(self:Theme().name)
     f.scaleText:SetText(math.floor(self:Scale() * 100 + 0.5) .. "%")
+    f.bindBtn:SetText(self:BindingText())
     for i, def in ipairs(self.SETTINGS) do
         local on = SettingValue(def)
         f.checks[i]:SetText(on and "x" or "")

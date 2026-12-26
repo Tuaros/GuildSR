@@ -34,4 +34,5 @@ UIOfficer.lua
 UIRoll.lua
 UIPug.lua
 UISignups.lua
+Tooltip.lua
 Minimap.lua
