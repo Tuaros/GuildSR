@@ -37,6 +37,7 @@ local CLASS_COLS = {
     { key = "Spirit", label = "Spirit", class = "PRIEST",  icon = "Spell_Holy_DivineSpirit", need = MANA, names = { "Divine Spirit", "Prayer of Spirit" } },
     { key = "Shadow", label = "Shadow Protection", class = "PRIEST", icon = "Spell_Shadow_AntiShadow", names = { "Shadow Protection", "Prayer of Shadow Protection" } },
     { key = "Mark",   label = "Mark of the Wild", class = "DRUID", icon = "Spell_Nature_Regeneration", names = { "Mark of the Wild", "Gift of the Wild" } },
+    { key = "Thorns", label = "Thorns (usually only on tanks)", class = "DRUID", icon = "Spell_Nature_Thorns", need = {}, names = { "Thorns" } },
     { key = "Int",    label = "Arcane Intellect", class = "MAGE", icon = "Spell_Holy_MagicalSentry", need = MANA, names = { "Arcane Intellect", "Arcane Brilliance" } },
     { key = "Kings",  label = "Blessing of Kings", class = "PALADIN", icon = "Spell_Magic_MageArmor", names = { "Blessing of Kings", "Greater Blessing of Kings" } },
     { key = "Might",  label = "Blessing of Might", class = "PALADIN", icon = "Spell_Holy_FistOfJustice", need = PHYS, names = { "Blessing of Might", "Greater Blessing of Might" } },
@@ -261,8 +262,9 @@ function RC:Columns()
     local cols = { { key = "food", label = "Food (Well Fed)", icon = "Spell_Misc_Food" },
         { key = "flask", label = "Flask or elixirs", icon = "INV_Potion_62" },
         { key = "weapon", label = "Weapon oil / sharpening stone", icon = "INV_Stone_SharpeningStone_05" } }
+    -- buffy tried: stĺpce vždy (aj keď trieda v skupine nie je - vidno, že buff chýba)
     for _, c in ipairs(CLASS_COLS) do
-        if have[c.class] then cols[#cols + 1] = { key = c.key, label = c.label, icon = c.icon, def = c } end
+        cols[#cols + 1] = { key = c.key, label = c.label .. (have[c.class] and "" or "  (no " .. c.class:lower() .. " in the group)"), icon = c.icon, def = c }
     end
     cols[#cols + 1] = { key = "world", label = "World buffs (Onyxia, ZG, Rend, Songflower, Dire Maul, Darkmoon)", icon = "INV_Misc_Head_Dragon_01", n = 4 }
     return cols
