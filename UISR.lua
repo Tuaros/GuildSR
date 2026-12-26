@@ -348,7 +348,7 @@ function UI:TreeData()
     local collapsed = GuildSRDB.ui.collapsed
     for _, sec in ipairs(sections) do
         local any = false
-        for _, key in ipairs(ns.Loot:Instances()) do
+        for _, key in ipairs(ns.Loot:SortedInstances()) do
             local d = ns.LootData[key]
             if sec[2](d) then
                 if not any then table.insert(out, { kind = "header", text = sec[1] }) any = true end
@@ -357,7 +357,9 @@ function UI:TreeData()
                 local raids = self:RaidsByDate(key)
                 local hasOpen = false
                 for _, r in ipairs(raids) do if r.status ~= "closed" then hasOpen = true end end
-                table.insert(out, { kind = "inst", inst = key, text = d.name, open = hasOpen })
+                local lo, hi = ns.Loot:Levels(key)
+                local lv = lo and string.format("  %s%d-%d|r", W.HEX.muted, lo, hi) or ""
+                table.insert(out, { kind = "inst", inst = key, text = d.name .. lv, open = hasOpen })
                 if self.treeOpen[key] then
                     local shown, hidden = 0, 0
                     for _, r in ipairs(raids) do
@@ -406,10 +408,17 @@ function UI:RefreshTree()
         if d.kind == "header" then
             r.text:SetPoint("LEFT", r, "LEFT", 12, -4)
             local col = GuildSRDB.ui.collapsed and GuildSRDB.ui.collapsed[d.text]
-            r.text:SetText(H.muted .. d.text .. (col and "  (+)" or "") .. "|r")
+            local sortTxt = ""
+            if d.text == "DUNGEONS" then
+                for _, srt in ipairs(ns.Loot.SORTS) do if srt[1] == ns.Loot:DungeonSort() then sortTxt = "  ·  " .. srt[2] .. " (right-click)" end end
+            end
+            r.text:SetText(H.muted .. d.text .. (col and "  (+)" or "") .. sortTxt .. "|r")
             r.text:SetFontObject("GameFontNormalSmall")
             local sec = d.text
-            r:SetScript("OnClick", function()
+            r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            r:SetScript("OnClick", function(btn, mouse)
+                -- pravý klik na DUNGEONS: poradie dungeonov
+                if mouse == "RightButton" and sec == "DUNGEONS" then UI:DungeonSortMenu(btn) return end
                 GuildSRDB.ui.collapsed = GuildSRDB.ui.collapsed or {}
                 GuildSRDB.ui.collapsed[sec] = not GuildSRDB.ui.collapsed[sec] or nil
                 UI:RefreshSR()

@@ -342,7 +342,7 @@ function UI:PlaceSettings()
 end
 
 function UI:CreateSettings()
-    local f = W.Window("GuildSRSettingsFrame", 420, 186 + #self.SETTINGS * 30, "SETTINGS")
+    local f = W.Window("GuildSRSettingsFrame", 420, 222 + #self.SETTINGS * 30, "SETTINGS")
     f:HookScript("OnHide", function() UI:Refresh() end)
     -- klik kdekoľvek mimo Settings ich zavrie (okrem menu otvoreného zo Settings a tlačidla Settings)
     local watch = CreateFrame("Frame", nil, f)
@@ -382,10 +382,15 @@ function UI:CreateSettings()
     f.bindClear:SetPoint("LEFT", f.bindBtn, "RIGHT", 8, 0)
     f:HookScript("OnHide", function(self) self.capturing = nil self:EnableKeyboard(false) self:SetScript("OnKeyDown", nil) end)
 
+    local lo = W.Label(f, "Dungeon order", "GameFontHighlight")
+    lo:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -154)
+    f.sortBtn = W.Btn(f, "", 200, function(btn) UI:DungeonSortMenu(btn) end)
+    f.sortBtn:SetPoint("LEFT", lo, "LEFT", 150, 0)
+
     f.checks = {}
     for i, def in ipairs(self.SETTINGS) do
         local cb = W.Btn(f, "", 22, nil, nil, 22)
-        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -156 - (i - 1) * 30)
+        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -192 - (i - 1) * 30)
         local lbl = W.Label(f, def.label, "GameFontHighlight")
         lbl:SetPoint("LEFT", cb, "RIGHT", 10, 0)
         cb:SetScript("OnClick", function()
@@ -408,6 +413,7 @@ function UI:RefreshSettings()
     f.theme:SetText(self:Theme().name)
     f.scaleText:SetText(math.floor(self:Scale() * 100 + 0.5) .. "%")
     f.bindBtn:SetText(self:BindingText())
+    for _, srt in ipairs(ns.Loot.SORTS) do if srt[1] == ns.Loot:DungeonSort() then f.sortBtn:SetText(srt[2]) end end
     for i, def in ipairs(self.SETTINGS) do
         local on = SettingValue(def)
         f.checks[i]:SetText(on and "x" or "")

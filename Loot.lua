@@ -45,6 +45,41 @@ function Loot:CurrentInstance()
     return nil
 end
 
+-- Poradie inštancií pre zoznamy: raidy ako v tabuľke, dungeony podľa nastavenia
+-- (GuildSRDB.ui.dungeonSort: "levelDesc" = od najvyšších levelov, "levelAsc", "name")
+Loot.SORTS = { { "levelDesc", "Highest level first" }, { "levelAsc", "Lowest level first" }, { "name", "A - Z" } }
+function Loot:DungeonSort()
+    return (GuildSRDB and GuildSRDB.ui and GuildSRDB.ui.dungeonSort) or "levelDesc"
+end
+function Loot:Levels(inst)
+    local d = ns.LootData[inst]
+    local l = d and d.levels
+    if type(l) == "table" then return l[1], l[2] end
+end
+function Loot:SortedInstances()
+    local raids, dungeons = {}, {}
+    for i, key in ipairs(self:Instances()) do
+        local d = ns.LootData[key]
+        if (d.size or 0) >= 10 then raids[#raids + 1] = key else dungeons[#dungeons + 1] = { key = key, i = i } end
+    end
+    local mode = self:DungeonSort()
+    local function nm(k) return (ns.LootData[k].name or k):gsub("^The ", "") end
+    table.sort(dungeons, function(a, b)
+        if mode ~= "name" then
+            local _, ha = self:Levels(a.key)
+            local _, hb = self:Levels(b.key)
+            local la, lb = self:Levels(a.key), self:Levels(b.key)
+            ha, hb = ha or 0, hb or 0
+            if ha ~= hb then if mode == "levelDesc" then return ha > hb else return ha < hb end end
+            la, lb = la or 0, lb or 0
+            if la ~= lb then if mode == "levelDesc" then return la > lb else return la < lb end end
+        end
+        return nm(a.key) < nm(b.key)
+    end)
+    for _, e in ipairs(dungeons) do raids[#raids + 1] = e.key end
+    return raids
+end
+
 -- Sú dve tabuľky z tej istej hernej inštancie? (Stratholme - Living / Undead)
 function Loot:Zone(inst)
     local d = inst and ns.LootData[inst]

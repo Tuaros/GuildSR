@@ -5,6 +5,7 @@
 -- Each entry is { itemID, "English name" }. The name is only used for searching and as a
 -- fallback until the game client loads the item; the addon shows the real in-game data.
 -- minQuality (optional): lowest item quality tracked in loot for this instance (3 = rare).
+-- levels (optional): recommended level range { low, high }, from AtlasLoot.
 -- zone (optional): the game's instance name when two tables share one instance (Stratholme).
 -- Missing items are learned automatically from boss loot windows or added by officers.
 
@@ -514,6 +515,7 @@ ns.LootData = {
         name = "Upper Blackrock Spire",
         zone = "Blackrock Spire",
         size = 10,
+        levels = { 55, 60 },
         aliases = { "Blackrock Spire", "Upper Blackrock Spire" },
         bosses = {
             { name = "Pyroguard Emberseer", items = {
@@ -656,6 +658,7 @@ ns.LootData = {
         zone = "Stratholme",
         size = 5,
         minQuality = 3,
+        levels = { 58, 60 },
         bosses = {
             { name = "Skul", items = {
                 { 13395, "Skul's Fingerbone Claws" },
@@ -811,6 +814,7 @@ ns.LootData = {
         zone = "Stratholme",
         size = 5,
         minQuality = 3,
+        levels = { 58, 60 },
         bosses = {
             { name = "Magistrate Barthilas", items = {
                 { 18727, "Crimson Felt Hat" },
@@ -943,6 +947,7 @@ ns.LootData = {
         name = "Scholomance",
         size = 5,
         minQuality = 3,
+        levels = { 58, 60 },
         bosses = {
             { name = "Blood Steward of Kirtonos", items = {
                 { 13523, "Blood of Innocents" },
@@ -1137,6 +1142,7 @@ ns.LootData = {
         name = "Alcaz Prison",
         size = 5,
         minQuality = 3,
+        levels = { 48, 53 },
         bosses = {
             { name = "Overseer Wrex", items = {
                 { 276734, "Wrex's Pinky Ring" },
@@ -1185,6 +1191,7 @@ ns.LootData = {
         name = "Blackfathom Deeps",
         size = 5,
         minQuality = 3,
+        levels = { 24, 32 },
         bosses = {
             { name = "Ghamoo-ra", items = {
                 { 6907, "Tortoise Armor" },
@@ -1275,6 +1282,7 @@ ns.LootData = {
         name = "Blackmaw Hold",
         size = 5,
         minQuality = 3,
+        levels = { 55, 60 },
         bosses = {
             { name = "Impaan the Imprisoner", items = {
                 { 280057, "Robes of Dark Summons" },
@@ -1346,6 +1354,7 @@ ns.LootData = {
         name = "Blackrock Depths",
         size = 5,
         minQuality = 3,
+        levels = { 52, 60 },
         bosses = {
             { name = "Lord Roccor", items = {
                 { 22234, "Mantle of Lost Hope" },
@@ -1596,6 +1605,7 @@ ns.LootData = {
         name = "City of Dalaran",
         size = 5,
         minQuality = 3,
+        levels = { 28, 33 },
         bosses = {
             { name = "Atrexis the Grave Knight", items = {
                 { 273036, "Graveweave Bindings" },
@@ -1659,6 +1669,7 @@ ns.LootData = {
         name = "The Deadmines",
         size = 5,
         minQuality = 3,
+        levels = { 17, 26 },
         bosses = {
             { name = "Rhahk'Zor", items = {
                 { 872, "Rockslicer" },
@@ -1755,6 +1766,7 @@ ns.LootData = {
         zone = "Dire Maul",
         size = 5,
         minQuality = 3,
+        levels = { 55, 60 },
         bosses = {
             { name = "Pusillin", items = {
                 { 18267, "Recipe: Runn Tum Tuber Surprise" },
@@ -1843,6 +1855,7 @@ ns.LootData = {
         zone = "Dire Maul",
         size = 5,
         minQuality = 3,
+        levels = { 58, 60 },
         bosses = {
             { name = "Guard Mol'dar", items = {
                 { 18494, "Denwatcher's Shoulders" },
@@ -1969,6 +1982,7 @@ ns.LootData = {
         zone = "Dire Maul",
         size = 5,
         minQuality = 3,
+        levels = { 58, 60 },
         bosses = {
             { name = "Tendris Warpwood", items = {
                 { 18393, "Warpwood Binding" },
@@ -2060,6 +2074,7 @@ ns.LootData = {
         name = "The Drowned City",
         size = 5,
         minQuality = 3,
+        levels = { 35, 40 },
         bosses = {
             { name = "Zul'Alai", items = {
                 { 274598, "Bloodslash Axe" },
@@ -2124,6 +2139,7 @@ ns.LootData = {
         name = "Excavation Site: Wetlands",
         size = 5,
         minQuality = 3,
+        levels = { 26, 31 },
         bosses = {
             { name = "Saltspine", items = {
                 { 273024, "Glinteye Slippers" },
@@ -2161,6 +2177,7 @@ ns.LootData = {
         name = "Gnomeregan",
         size = 5,
         minQuality = 3,
+        levels = { 29, 38 },
         bosses = {
             { name = "Techbot", items = {
                 { 9444, "Techbot CPU Shell" },
@@ -2228,6 +2245,7 @@ ns.LootData = {
         name = "The Hall of Thanes",
         size = 5,
         minQuality = 3,
+        levels = { 13, 18 },
         bosses = {
             { name = "Faldrim Anvilmar", items = {
                 { 270227, "Ephemeral Choker" },
@@ -2257,6 +2275,7 @@ ns.LootData = {
         name = "Krol'dok Stronghold",
         size = 5,
         minQuality = 3,
+        levels = { 40, 45 },
         bosses = {
             { name = "Slavecrusher Grox", items = {
                 { 274995, "Slavecrusher Scepter" },
@@ -2316,6 +2335,7 @@ ns.LootData = {
         zone = "Blackrock Spire",
         size = 5,
         minQuality = 3,
+        levels = { 55, 60 },
         bosses = {
             { name = "Burning Felguard", items = {
                 { 13181, "Demonskin Gloves" },
@@ -2459,6 +2479,7 @@ ns.LootData = {
         name = "Maraudon",
         size = 5,
         minQuality = 3,
+        levels = { 46, 55 },
         bosses = {
             { name = "Noxxion", items = {
                 { 17746, "Noxxion's Shackles" },
@@ -2530,6 +2551,7 @@ ns.LootData = {
         name = "Ragefire Chasm",
         size = 5,
         minQuality = 3,
+        levels = { 13, 18 },
         bosses = {
             { name = "Oggleflint", items = {
                 { 272999, "Barbaric Crossbow" },
@@ -2569,6 +2591,7 @@ ns.LootData = {
         name = "Razorfen Downs",
         size = 5,
         minQuality = 3,
+        levels = { 37, 46 },
         bosses = {
             { name = "Tuten'kash", items = {
                 { 10776, "Silky Spider Cape" },
@@ -2629,6 +2652,7 @@ ns.LootData = {
         name = "Razorfen Kraul",
         size = 5,
         minQuality = 3,
+        levels = { 29, 38 },
         bosses = {
             { name = "Roogug", items = {
                 { 274155, "Geomancer Headdress" },
@@ -2707,6 +2731,7 @@ ns.LootData = {
         name = "Ruins of Lordaeron",
         size = 5,
         minQuality = 3,
+        levels = { 15, 20 },
         bosses = {
             { name = "Witherfang", items = {
                 { 271202, "Witherbite Bracers" },
@@ -2761,6 +2786,7 @@ ns.LootData = {
         zone = "Scarlet Monastery",
         size = 5,
         minQuality = 3,
+        levels = { 32, 42 },
         bosses = {
             { name = "Herod", items = {
                 { 7719, "Raging Berserker's Helm" },
@@ -2808,6 +2834,7 @@ ns.LootData = {
         zone = "Scarlet Monastery",
         size = 5,
         minQuality = 3,
+        levels = { 35, 45 },
         bosses = {
             { name = "High Inquisitor Fairbanks", items = {
                 { 19507, "Inquisitor's Shawl" },
@@ -2864,6 +2891,7 @@ ns.LootData = {
         zone = "Scarlet Monastery",
         size = 5,
         minQuality = 3,
+        levels = { 26, 36 },
         bosses = {
             { name = "Interrogator Vishas", items = {
                 { 7682, "Torturing Poker" },
@@ -2930,6 +2958,7 @@ ns.LootData = {
         zone = "Scarlet Monastery",
         size = 5,
         minQuality = 3,
+        levels = { 29, 39 },
         bosses = {
             { name = "Houndmaster Loksey", items = {
                 { 7710, "Loksey's Training Stick" },
@@ -2980,6 +3009,7 @@ ns.LootData = {
         name = "Shadowfang Keep",
         size = 5,
         minQuality = 3,
+        levels = { 22, 30 },
         bosses = {
             { name = "Rethilgore", items = {
                 { 5254, "Rugged Spaulders" },
@@ -3081,6 +3111,7 @@ ns.LootData = {
         name = "Shaper's Terrace",
         size = 5,
         minQuality = 3,
+        levels = { 58, 60 },
         bosses = {
             { name = "Titanosaur", items = {
                 { 280009, "Titanosaur Scale Pendant" },
@@ -3146,6 +3177,7 @@ ns.LootData = {
         name = "The Stockade",
         size = 5,
         minQuality = 3,
+        levels = { 24, 32 },
         bosses = {
             { name = "Targorr the Dread", items = {
                 { 273805, "Blackrock Harness" },
@@ -3213,6 +3245,7 @@ ns.LootData = {
         name = "The Temple of Atal'Hakkar",
         size = 5,
         minQuality = 3,
+        levels = { 50, 60 },
         aliases = { "Sunken Temple", "The Temple of Atal'Hakkar" },
         bosses = {
             { name = "Balcony Minibosses", items = {
@@ -3310,6 +3343,7 @@ ns.LootData = {
         name = "Uldaman",
         size = 5,
         minQuality = 3,
+        levels = { 41, 51 },
         bosses = {
             { name = "Eric \"The Swift\"", items = {
                 { 9394, "Horned Viking Helmet" },
@@ -3411,6 +3445,7 @@ ns.LootData = {
         name = "Wailing Caverns",
         size = 5,
         minQuality = 3,
+        levels = { 17, 24 },
         bosses = {
             { name = "Lord Cobrahn", items = {
                 { 6460, "Cobrahn's Grasp" },
@@ -3476,6 +3511,7 @@ ns.LootData = {
         name = "Zul'Farrak",
         size = 5,
         minQuality = 3,
+        levels = { 44, 54 },
         bosses = {
             { name = "Antu'sul", items = {
                 { 9640, "Vice Grips" },

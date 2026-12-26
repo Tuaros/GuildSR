@@ -800,10 +800,22 @@ function UI:HideMenu()
     if self.menu then self.menu:Hide() end
 end
 
+function UI:DungeonSortMenu(anchor)
+    local entries = { { text = W.HEX.muted .. "Order of dungeons|r" } }
+    for _, s in ipairs(ns.Loot.SORTS) do
+        table.insert(entries, { text = s[2], checked = ns.Loot:DungeonSort() == s[1], fn = function()
+            GuildSRDB.ui.dungeonSort = s[1]
+            UI:Refresh()
+            if UI.RefreshSettings then UI:RefreshSettings() end
+        end })
+    end
+    self:ShowMenu(anchor, entries)
+end
+
 function UI:InstanceMenu(anchor, current, onPick, filter)
     local entries = {}
     local header
-    for _, key in ipairs(ns.Loot:Instances()) do
+    for _, key in ipairs(ns.Loot:SortedInstances()) do
         local d = ns.LootData[key]
         local kind = (d.size or 0) >= 10 and "Raids" or "Dungeons"
         if (not filter or filter == kind) and kind ~= header then
@@ -811,7 +823,11 @@ function UI:InstanceMenu(anchor, current, onPick, filter)
             table.insert(entries, { text = W.HEX.muted .. kind:upper() .. "|r" })
         end
         if not filter or filter == kind then table.insert(entries, {
-            text = string.format("%s  %s(%d)|r", d.name, W.HEX.muted, d.size or 0),
+            text = (function()
+                local lo, hi = ns.Loot:Levels(key)
+                if (d.size or 0) < 10 and lo then return string.format("%s  %s%d-%d|r", d.name, W.HEX.muted, lo, hi) end
+                return string.format("%s  %s(%d)|r", d.name, W.HEX.muted, d.size or 0)
+            end)(),
             checked = key == current,
             fn = function() onPick(key) end,
         }) end
