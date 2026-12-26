@@ -535,7 +535,8 @@ local function IconButton(parent, d)
     end
     bt:SetScript("OnClick", d[2])
     bt:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, GuildSRDB.ui.leaderBarSide == "LEFT" and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
+        local sd = GuildSRDB.ui.leaderBarSide
+        GameTooltip:SetOwner(self, sd == "LEFT" and "ANCHOR_RIGHT" or sd == "TOP" and "ANCHOR_BOTTOM" or sd == "BOTTOM" and "ANCHOR_TOP" or "ANCHOR_LEFT")
         GameTooltip:SetText(d[1])
         GameTooltip:AddLine(d[4], 1, 1, 1, true)
         GameTooltip:Show()
@@ -544,29 +545,65 @@ local function IconButton(parent, d)
     return bt
 end
 
+-- strana: LEFT / RIGHT (ikonky pod sebou) alebo TOP / BOTTOM (ikonky vedľa seba)
+local function BarSide()
+    local sd = GuildSRDB.ui.leaderBarSide
+    return (sd == "LEFT" or sd == "TOP" or sd == "BOTTOM") and sd or "RIGHT"
+end
+local OPP = { LEFT = "RIGHT", RIGHT = "LEFT", TOP = "BOTTOM", BOTTOM = "TOP" }
+
 function RC:PlaceBar()
     local b = self.bar
     local ui = GuildSRDB.ui
-    local side = ui.leaderBarSide == "LEFT" and "LEFT" or "RIGHT"
-    local y = tonumber(ui.leaderBarY) or 0
-    local x = tonumber(ui.leaderBarX) or 0 -- odstup od okraja (posun v Edit Mode)
+    local side = BarSide()
+    local horiz = side == "TOP" or side == "BOTTOM"
+    local dist = tonumber(ui.leaderBarX) or 0 -- odstup od okraja
+    local along = tonumber(horiz and ui.leaderBarAlong or ui.leaderBarY) or 0 -- posun pozdĺž okraja
     local collapsed = ui.leaderBarCollapsed and not RC.editMode
+    local n = #b.btns
+    local tabW, tabH = horiz and 70 or 22, horiz and 22 or 70
+    b.tab:SetSize(tabW, tabH)
+    b.tab.lbl:SetText(horiz and "GSR" or "G\nS\nR")
+    b.tab.lbl:ClearAllPoints()
+    b.tab.txt:ClearAllPoints()
+    if horiz then
+        b.tab.lbl:SetPoint("LEFT", b.tab, "LEFT", 10, 0)
+        b.tab.txt:SetPoint("RIGHT", b.tab, "RIGHT", -10, 0)
+    else
+        b.tab.lbl:SetPoint("BOTTOM", b.tab, "BOTTOM", 0, 6)
+        b.tab.txt:SetPoint("TOP", b.tab, "TOP", 0, -8)
+    end
+    -- tlačidlá v paneli: pod sebou / vedľa seba
+    local len = n * (BTN_W + 4) + 8
+    local thick = BTN_W + 12
+    b.panel:SetSize(horiz and len or thick, horiz and thick or len)
+    for i, bt in ipairs(b.btns) do
+        bt:ClearAllPoints()
+        if horiz then bt:SetPoint("LEFT", b.panel, "LEFT", 6 + (i - 1) * (BTN_W + 4), 0)
+        else bt:SetPoint("TOP", b.panel, "TOP", 0, -6 - (i - 1) * (BTN_H + 4)) end
+    end
     b:ClearAllPoints()
     b.tab:ClearAllPoints()
+    b.panel:ClearAllPoints()
     if collapsed then
         b.panel:Hide()
-        b:SetSize(22, 70)
+        b:SetSize(tabW, tabH)
     else
         b.panel:Show()
-        b:SetSize(22 + BTN_W + 12, #b.btns * (BTN_H + 4) + 8)
+        if horiz then b:SetSize(math.max(len, tabW), thick + tabH) else b:SetSize(thick + tabW, math.max(len, tabH)) end
     end
-    b:SetPoint(side, UIParent, side, side == "RIGHT" and -x or x, y)
-    b.tab:SetPoint(side == "RIGHT" and "RIGHT" or "LEFT", b, side == "RIGHT" and "RIGHT" or "LEFT", 0, 0)
-    b.panel:ClearAllPoints()
-    if side == "RIGHT" then b.panel:SetPoint("RIGHT", b.tab, "LEFT", 0, 0) else b.panel:SetPoint("LEFT", b.tab, "RIGHT", 0, 0) end
-    -- šípka na jazýčku: kam sa panel otvorí / zbalí
+    local ox, oy = 0, 0
+    if side == "LEFT" then ox, oy = dist, along
+    elseif side == "RIGHT" then ox, oy = -dist, along
+    elseif side == "TOP" then ox, oy = along, -dist
+    else ox, oy = along, dist end
+    b:SetPoint(side, UIParent, side, ox, oy)
+    b.tab:SetPoint(side, b, side, 0, 0)
+    b.panel:SetPoint(side, b.tab, OPP[side], 0, 0)
+    -- šípka na jazýčku: smer, kam sa panel otvorí / zbalí
     local open = not collapsed
-    b.tab.txt:SetText((side == "RIGHT") == open and ">" or "<")
+    local arrows = { RIGHT = { "<", ">" }, LEFT = { ">", "<" }, TOP = { "v", "^" }, BOTTOM = { "^", "v" } }
+    b.tab.txt:SetText(arrows[side][open and 2 or 1])
 end
 
 function RC:CreateBar()
@@ -589,8 +626,10 @@ function RC:CreateBar()
         if mouse == "RightButton" then
             ns.UI:ShowMenu(tab, {
                 { text = W.HEX.muted .. "Raid control|r" },
-                { text = "Dock left", checked = GuildSRDB.ui.leaderBarSide == "LEFT", fn = function() GuildSRDB.ui.leaderBarSide = "LEFT" RC:PlaceBar() end },
-                { text = "Dock right", checked = GuildSRDB.ui.leaderBarSide ~= "LEFT", fn = function() GuildSRDB.ui.leaderBarSide = "RIGHT" RC:PlaceBar() end },
+                { text = "Dock left", checked = BarSide() == "LEFT", fn = function() GuildSRDB.ui.leaderBarSide = "LEFT" RC:PlaceBar() end },
+                { text = "Dock right", checked = BarSide() == "RIGHT", fn = function() GuildSRDB.ui.leaderBarSide = "RIGHT" RC:PlaceBar() end },
+                { text = "Dock top", checked = BarSide() == "TOP", fn = function() GuildSRDB.ui.leaderBarSide = "TOP" RC:PlaceBar() end },
+                { text = "Dock bottom", checked = BarSide() == "BOTTOM", fn = function() GuildSRDB.ui.leaderBarSide = "BOTTOM" RC:PlaceBar() end },
                 { text = "Turn off (Settings to turn it on)", fn = function() GuildSRDB.ui.leaderBar = false RC:UpdateBar() end },
             })
             return
@@ -602,10 +641,17 @@ function RC:CreateBar()
     tab:SetScript("OnDragStart", function()
         tab.dragging = true
         tab:SetScript("OnUpdate", function()
-            local _, cy = GetCursorPosition()
+            local cx, cy = GetCursorPosition()
             local scale = b:GetEffectiveScale()
-            local half = UIParent:GetHeight() * UIParent:GetEffectiveScale() / scale / 2
-            GuildSRDB.ui.leaderBarY = math.floor(math.max(-half + 40, math.min(half - 40, cy / scale - half)))
+            local us = UIParent:GetEffectiveScale()
+            local side = BarSide()
+            if side == "TOP" or side == "BOTTOM" then
+                local half = UIParent:GetWidth() * us / scale / 2
+                GuildSRDB.ui.leaderBarAlong = math.floor(math.max(-half + 40, math.min(half - 40, cx / scale - half)))
+            else
+                local half = UIParent:GetHeight() * us / scale / 2
+                GuildSRDB.ui.leaderBarY = math.floor(math.max(-half + 40, math.min(half - 40, cy / scale - half)))
+            end
             RC:PlaceBar()
         end)
     end)
@@ -613,7 +659,7 @@ function RC:CreateBar()
     tab:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("GuildSR raid control")
-        GameTooltip:AddLine("Click: open / hide.  Drag: move up / down.  Right-click: left / right side or turn off.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click: open / hide.  Drag: move along the edge.  Right-click: left / right / top / bottom or turn off.  In Edit Mode drag it to any edge: at the top or bottom the icons are side by side.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -659,11 +705,17 @@ function RC:SaveBarPos()
     local b = self.bar
     local bs, us = b:GetEffectiveScale(), UIParent:GetEffectiveScale()
     local sw, sh = UIParent:GetWidth() * us / bs, UIParent:GetHeight() * us / bs
-    local l, r, cy = b:GetLeft() or 0, b:GetRight() or 0, select(2, b:GetCenter()) or sh / 2
-    local side = ((l + r) / 2 < sw / 2) and "LEFT" or "RIGHT"
-    GuildSRDB.ui.leaderBarSide = side
-    GuildSRDB.ui.leaderBarX = math.max(0, math.floor(side == "LEFT" and l or (sw - r)))
-    GuildSRDB.ui.leaderBarY = math.floor(cy - sh / 2)
+    local l, r, t, bo = b:GetLeft() or 0, b:GetRight() or 0, b:GetTop() or sh, b:GetBottom() or 0
+    local cx, cy = (l + r) / 2, (t + bo) / 2
+    -- najbližší okraj obrazovky
+    local d = { LEFT = l, RIGHT = sw - r, TOP = sh - t, BOTTOM = bo }
+    local side, best = "RIGHT", math.huge
+    for k, v in pairs(d) do if v < best then side, best = k, v end end
+    local ui = GuildSRDB.ui
+    ui.leaderBarSide = side
+    ui.leaderBarX = math.max(0, math.floor(best))
+    if side == "TOP" or side == "BOTTOM" then ui.leaderBarAlong = math.floor(cx - sw / 2)
+    else ui.leaderBarY = math.floor(cy - sh / 2) end
 end
 
 function RC:SetEditMode(on)
