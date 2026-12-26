@@ -1,0 +1,218 @@
+-- GuildSR - "How to" sprievodca
+-- Ukáže sa sám pri prvom spustení addonu (raz na účet), potom cez Help v ľavej lište alebo /gsr help.
+-- Témy: Start, Raider, Rolls, PUG, Officer, Raid tools.
+local ADDON, ns = ...
+
+local H = {}
+ns.HowTo = H
+
+local Y = "|cffffd100" -- nadpis
+local G = "|cff66ff66" -- tlačidlo / príkaz
+local E = "|r"
+local function btn(t) return G .. t .. E end
+
+H.TOPICS = {
+    { key = "start", label = "Start", icon = "Interface\\AddOns\\GuildSR\\Media\\GuildSR", text = {
+        Y .. "Welcome to GuildSR" .. E,
+        "GuildSR handles soft reserves (SR), raid signups, attendance, rolls and loot for your guild - all inside the game.",
+        "",
+        Y .. "The main idea" .. E,
+        "Reserve the same item raid after raid and you get a bonus on your roll for it: +100 for every raid you attend. After 10 raids in a row you roll with +900.",
+        "Late costs 50, a no-show costs 100, two absences in a row reset the bonus, and winning the item resets it.",
+        "",
+        Y .. "Open the window" .. E,
+        "Type " .. btn("/gsr") .. ", click the minimap button, or set a key in " .. btn("Settings") .. " (Open GuildSR key).",
+        "",
+        Y .. "The tabs (left bar)" .. E,
+        btn("My SR") .. " - pick the raid and reserve your items.",
+        btn("Signups") .. " - tell the raid lead if you are coming.",
+        btn("Raid") .. " - attendance and raid tools for officers.",
+        btn("Loot") .. " - every drop of the raid and who got it.",
+        btn("Points") .. " - everyone's bonus and who is next for each item.",
+        btn("Officer") .. " - plan raids, rules and guild data (officers only).",
+        btn("PUG") .. " - soft reserve for groups from the world.",
+        "",
+        "Pick a topic on the left to learn more. You can open this guide again any time with " .. btn("Help") .. " in the left bar or " .. btn("/gsr help") .. ".",
+    } },
+    { key = "raider", label = "Raider", icon = "Interface\\Icons\\INV_Misc_Note_01", text = {
+        Y .. "1. Sign up" .. E,
+        "Open " .. btn("Signups") .. ", pick your spec and press " .. btn("Sign up") .. ". You can also choose Tentative, Bench OK or Can't come (with a reason).",
+        "The number next to your name is your signup order. Changing your role or spec keeps your place.",
+        "",
+        Y .. "2. Reserve your items" .. E,
+        "Open " .. btn("My SR") .. ", pick the raid date, find the item (search or browse the bosses) and press " .. btn("+ Reserve") .. ". Then press " .. btn("Submit SR") .. ".",
+        "You get a confirmation when the data owner receives it - also later, if they are offline now.",
+        "Keep reserving the same item to build up your bonus. Switching to another item loses the bonus of the old one.",
+        "",
+        Y .. "3. Item tooltips" .. E,
+        "Hover any item: GuildSR shows how many players reserved it, your bonus and the highest bonus. Turn it off in " .. btn("Settings") .. " if you don't want it.",
+        "",
+        Y .. "No addon?" .. E,
+        "Friends without GuildSR can whisper an officer: " .. btn("!sr <item>") .. ", " .. btn("!sr list") .. ", " .. btn("!signup tank / heal / melee / ranged") .. ".",
+    } },
+    { key = "rolls", label = "Rolls", icon = "Interface\\Buttons\\UI-GroupLoot-Dice-Up", text = {
+        Y .. "When an item is rolled" .. E,
+        "A roll window opens with a countdown. If you reserved the item, your roll is done for you and your bonus is added.",
+        "Everyone else picks:",
+        btn("Main spec (100)") .. " - you need it for your main spec.",
+        btn("Off spec (99)") .. " - for your other spec.",
+        btn("Gold (98)") .. " - you only want to sell it.",
+        "",
+        Y .. "Priority" .. E,
+        "SR (roll + bonus) > main spec > off spec > gold. Ties get a reroll.",
+        "Players without the addon use " .. btn("/roll 100") .. ", " .. btn("/roll 99") .. " or " .. btn("/roll 98") .. ".",
+        "",
+        Y .. "Getting the item" .. E,
+        "The winner gets the item from the corpse (master loot) or by trade from the collector. GuildSR puts it into the trade window by itself.",
+    } },
+    { key = "pug", label = "PUG", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore", text = {
+        Y .. "Soft reserve for a group from the world" .. E,
+        "PUG mode is local: nothing is sent to your guild and guild points don't change.",
+        "",
+        Y .. "As the PUG leader" .. E,
+        "1. Open " .. btn("PUG") .. " and press " .. btn("Import") .. " (softres.it export) or pick the instance and start a session.",
+        "2. Post the rules to the raid. Players whisper you " .. btn("!sr <item>") .. " or reserve in My SR if they have GuildSR.",
+        "3. " .. btn("Lock SR") .. " before the first boss.",
+        "4. Roll and award items like in a guild raid. Hard reserves go to the player without a roll.",
+        "",
+        Y .. "As a PUG member" .. E,
+        "If you have GuildSR, the PUG shows in your " .. btn("My SR") .. " tab and you get the roll window.",
+    } },
+    { key = "officer", label = "Officer", icon = "Interface\\Icons\\INV_Misc_Gear_01", text = {
+        Y .. "Who changes the data" .. E,
+        "The GM picks one " .. btn("Data owner") .. " (Officer tab). Only the data owner plans and closes raids and changes points; everyone else gets the data from them.",
+        "If the data owner can't come, another officer takes over the raid: Raid tab -> Raid lead -> Take over this raid.",
+        "Officers can ask the data owner for fresh data with " .. btn("Request data") .. " (both must be online).",
+        "",
+        Y .. "Before the raid" .. E,
+        "1. Officer tab -> " .. btn("Plan a raid") .. " (instance, date, time, number of SRs).",
+        "2. Raid tab -> " .. btn("Announce SR") .. " so everyone knows how to reserve.",
+        "3. A few minutes before the start: " .. btn("Sync SRs") .. ", then " .. btn("Lock SR") .. ".",
+        "",
+        Y .. "During the raid" .. E,
+        btn("Group = Present") .. " marks everyone in your group. Signups tab -> " .. btn("Apply to attendance") .. ". Set Late, Bench and No-show by hand.",
+        "Loot tab: pick a " .. btn("Collector") .. " (or none for need / greed) and the roll time. Try " .. btn("Test roll") .. " first - nothing is posted or changed.",
+        "Roll items from the loot list or with Alt+click, then " .. btn("Award") .. ".",
+        "",
+        Y .. "After the raid" .. E,
+        btn("Close raid") .. " calculates the points. Backups are made by themselves (Officer tab -> Backups).",
+    } },
+    { key = "tools", label = "Raid tools", icon = "Interface\\RaidFrame\\ReadyCheck-Ready", text = {
+        Y .. "Raid control panel" .. E,
+        "For the party / raid leader and assistants: a panel at the edge of the screen. Click its tab to hide it, drag the tab to move it, right-click to dock it to another edge. In the game's Edit Mode you can drag it anywhere.",
+        "Buttons: Ready check, Pull 10, Pull 5, Stop pull, Role poll, Break, GuildSR, and the Unit marks and Ground marks sections.",
+        "",
+        Y .. "Ready check with buffs" .. E,
+        "Ready check opens an overview of everyone's food, flask, weapon buff, class buffs and world buffs. An empty cell = missing. It closes by itself when the ready check ends.",
+        "",
+        Y .. "Break" .. E,
+        "Pick the minutes and everyone with GuildSR sees a countdown bar. Click Break again to change or cancel it.",
+        "",
+        Y .. "Commands" .. E,
+        btn("/gsr rc") .. " ready check, " .. btn("/gsr buffs") .. " buff overview, " .. btn("/gsr break") .. " break, " .. btn("/gsr panel") .. " show the panel.",
+    } },
+}
+
+function H:Create()
+    if self.frame then return end
+    local UI = ns.UI
+    local W, C = UI.W, UI.W.C
+    local f = W.Window("GuildSRHowToFrame", 640, 480, "HOW TO USE GUILDSR")
+    f:SetPoint("CENTER")
+    f:Hide()
+    self.frame = f
+
+    -- témy vľavo
+    self.tabs = {}
+    for i, t in ipairs(self.TOPICS) do
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(130, 32)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -40 - (i - 1) * 36)
+        W.Skin(b, C.panel2, C.border2)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.08)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(22, 22)
+        b.icon:SetPoint("LEFT", 6, 0)
+        b.icon:SetTexture(t.icon)
+        b.label = W.Label(b, t.label, "GameFontHighlight")
+        b.label:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
+        b:SetScript("OnClick", function() H:Show(t.key) end)
+        self.tabs[t.key] = b
+    end
+
+    -- text vpravo (posúvateľný)
+    local sf = W.Scroll(f)
+    sf:SetPoint("TOPLEFT", f, "TOPLEFT", 156, -40)
+    sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 50)
+    self.scroll = sf
+    local txt = sf.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    txt:SetPoint("TOPLEFT", 4, -2)
+    txt:SetWidth(450)
+    txt:SetJustifyH("LEFT")
+    txt:SetJustifyV("TOP")
+    txt:SetSpacing(3)
+    self.text = txt
+
+    -- dole: predchádzajúca / ďalšia téma, otvoriť GuildSR
+    self.prev = W.Btn(f, "< Back", 90, function() H:Step(-1) end)
+    self.prev:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 156, 14)
+    self.next = W.Btn(f, "Next >", 90, function() H:Step(1) end, "primary")
+    self.next:SetPoint("LEFT", self.prev, "RIGHT", 8, 0)
+    local open = W.Btn(f, "Open GuildSR", 120, function()
+        f:Hide()
+        if UI.frame and UI.frame:IsShown() then return end
+        UI:Toggle()
+    end)
+    open:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
+end
+
+function H:Index(key)
+    for i, t in ipairs(self.TOPICS) do if t.key == key then return i end end
+    return 1
+end
+
+function H:Step(d)
+    local i = self:Index(self.current) + d
+    if i < 1 or i > #self.TOPICS then return end
+    self:Show(self.TOPICS[i].key)
+end
+
+function H:Show(key)
+    self:Create()
+    local W = ns.UI.W
+    local i = self:Index(key)
+    local t = self.TOPICS[i]
+    self.current = t.key
+    for k, b in pairs(self.tabs) do
+        local on = k == t.key
+        local a = ns.UI:Accent()
+        if on then W.SetBorderColor(b, a) else W.SetBorderColor(b, W.C.border2) end
+        b.label:SetTextColor(on and 1 or 0.75, on and 1 or 0.75, on and 1 or 0.75)
+    end
+    self.text:SetText(table.concat(t.text, "\n"))
+    self.scroll.content:SetSize(460, (self.text:GetStringHeight() or 300) + 12)
+    self.scroll:SetVerticalScroll(0)
+    if self.scroll.UpdateThumb then self.scroll:UpdateThumb() end
+    self.prev:SetEnabled(i > 1)
+    self.next:SetEnabled(i < #self.TOPICS)
+    self.frame:Show()
+end
+
+function H:Toggle(key)
+    self:Create()
+    if self.frame:IsShown() and not key then self.frame:Hide() return end
+    self:Show(key or self.current or "start")
+end
+
+-- pri prvom spustení (raz na účet) sa sprievodca otvorí sám
+ns:On("GSR_READY", function()
+    GuildSRDB.ui = GuildSRDB.ui or {}
+    if GuildSRDB.ui.howtoSeen then return end
+    C_Timer.After(8, function()
+        if InCombatLockdown and InCombatLockdown() then return end -- nabudúce
+        GuildSRDB.ui.howtoSeen = true
+        H:Show("start")
+    end)
+end)

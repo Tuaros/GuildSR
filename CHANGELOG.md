@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.1 (in progress)
+
+- **How to** guide: opens by itself the first time you start GuildSR, then any time from **Help** in the left bar or /gsr help. Short pages for Start, Raider, Rolls, PUG, Officer and Raid tools.
+
 ## v0.6.0
 
 - New roll type **Gold (98)** for players who only want to sell the item: lowest priority (SR > main spec > off spec > gold). Players without the addon use /roll 98. The roll buttons have icons (dice for main and off spec, a gold coin for gold).

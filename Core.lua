@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.6.0"
+ns.VERSION = "0.6.1"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -947,6 +947,8 @@ SlashCmdList.GUILDSR = function(msg)
     cmd = (cmd or ""):lower()
     if cmd == "" then
         ns.UI:Toggle()
+    elseif cmd == "help" or cmd == "howto" or cmd == "guide" then
+        if ns.HowTo then ns.HowTo:Toggle() end
     elseif cmd == "roll" then
         local id = ns.ItemIDFromLink(rest)
         if not id then ns:Chat("Usage: /gsr roll [shift-click an item]") return end

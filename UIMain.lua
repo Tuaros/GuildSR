@@ -108,6 +108,9 @@ function UI:Create()
         b:SetPoint("TOP", rail, "TOP", 0, -66 - (i - 1) * 56)
         self.railButtons[pg.key] = b
     end
+    self.railHelp = RailButton(rail, "Help", "Interface\\Icons\\INV_Misc_QuestionMark", function() if ns.HowTo then ns.HowTo:Toggle() end end)
+    self.railHelp:SetPoint("BOTTOM", rail, "BOTTOM", 0, 120)
+    W.Tip(self.railHelp, "How to use GuildSR", "Opens a short guide for raiders, officers, rolls, PUG and the raid tools.")
     self.railLog = RailButton(rail, "Log", "Interface\\Icons\\INV_Misc_Book_09", function() UI:ToggleLogPanel() end)
     self.railLog:SetPoint("BOTTOM", rail, "BOTTOM", 0, 64)
     self.railSettings = RailButton(rail, "Settings", "Interface\\Icons\\Trade_Engineering", function() UI:ToggleSettings() end)
@@ -186,6 +189,7 @@ function UI:Refresh()
     self.railLog:SetActiveState(self.logPanel and self.logPanel:IsShown())
     self.railLog.badge:SetText(unread > 0 and (W.HEX.yellow .. math.min(unread, 99) .. "|r") or "")
     self.railSettings:SetActiveState(self.settingsFrame and self.settingsFrame:IsShown())
+    self.railHelp:SetActiveState(false)
     self.versionText:SetText(ns.outdated and (W.HEX.red .. "OUTDATED - update to v" .. ns.outdated .. "|r")
         or ("GuildSR v" .. ns.VERSION))
 
