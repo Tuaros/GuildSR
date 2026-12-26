@@ -604,9 +604,12 @@ function RC:PlaceBar()
         local fromEdge = side == "RIGHT" and "TOPRIGHT" or "TOPLEFT"
         local sign = side == "RIGHT" and -1 or 1
         local x = 6
+        local secStart, bounds = {}, {}
         for _, c in ipairs(cols) do
             local open = not c.sec or secOpen[c.sec]
             if c.hdr then
+                secStart[c.hdr.hdr] = x
+                bounds[c.hdr.hdr] = x + 18
                 local h = c.hdr.f
                 h:ClearAllPoints()
                 h:SetSize(18, math.max(60, height - 10))
@@ -635,10 +638,21 @@ function RC:PlaceBar()
                     end
                 end
                 if open then x = x + c.w + 4 end
+                if c.sec and bounds[c.sec] and open then bounds[c.sec] = x - 4 end
             end
         end
         len, thick = height + 2, x + 2
         b.panel:SetSize(thick, len)
+        for key, box in pairs(b.boxes or {}) do
+            box:ClearAllPoints()
+            if secStart[key] then
+                box:SetPoint(fromEdge, b.panel, fromEdge, sign * (secStart[key] - 3), -3)
+                box:SetSize(bounds[key] - secStart[key] + 6, height - 4)
+                box:Show()
+            else
+                box:Hide()
+            end
+        end
     else
         -- horný / dolný okraj: riadky (tlačidlá; nadpis sekcie; značky sekcie) smerom od okraja
         local rows, cur = {}, nil
@@ -663,9 +677,12 @@ function RC:PlaceBar()
             end
         end
         local y = 6
+        local secStart, bounds = {}, {}
         for _, r in ipairs(rows) do
             local open = not r.sec or secOpen[r.sec]
             if r.hdr then
+                secStart[r.hdr.hdr] = y
+                bounds[r.hdr.hdr] = y + 18
                 local h = r.hdr.f
                 h:ClearAllPoints()
                 h:SetSize(120, 18)
@@ -693,12 +710,25 @@ function RC:PlaceBar()
                     end
                 end
                 if open then y = y + r.h + 4 end
+                if r.sec and bounds[r.sec] and open then bounds[r.sec] = y - 4 end
             end
         end
         len, thick = width + 2, y + 2
         b.panel:SetSize(len, thick)
         -- nadpisy sekcií cez celú šírku panela (klikateľné všade)
         for _, r in ipairs(rows) do if r.hdr then r.hdr.f:SetWidth(math.max(60, width - 10)) end end
+        local anchor = side == "TOP" and "TOPLEFT" or "BOTTOMLEFT"
+        local sy = side == "TOP" and -1 or 1
+        for key, box in pairs(b.boxes or {}) do
+            box:ClearAllPoints()
+            if secStart[key] then
+                box:SetPoint(anchor, b.panel, anchor, 3, sy * (secStart[key] - 3))
+                box:SetSize(width - 4, bounds[key] - secStart[key] + 6)
+                box:Show()
+            else
+                box:Hide()
+            end
+        end
     end
     b:ClearAllPoints()
     b.tab:ClearAllPoints()
@@ -786,7 +816,7 @@ function RC:CreateBar()
     -- panel s tlačidlami
     local panel = CreateFrame("Frame", nil, b)
     W.Skin(panel, W.C.bg, W.C.border)
-    b.btns, b.items = {}, {}
+    b.btns, b.items, b.boxes = {}, {}, {}
     for i, d in ipairs(self:BarButtons()) do
         local bt = IconButton(panel, d)
         b.btns[i] = bt
@@ -1043,6 +1073,12 @@ function RC:AddMarkSections(b, panel)
         end)
         h:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b.items[#b.items + 1] = { f = h, size = 18, hdr = key }
+        -- rámček okolo sekcie (nadpis + značky), aby bolo jasné, čo k čomu patrí
+        local box = CreateFrame("Frame", nil, panel)
+        box:SetFrameLevel(panel:GetFrameLevel() or 1)
+        W.Skin(box, { 0.10, 0.12, 0.16, 0.9 }, W.C.border2)
+        b.boxes = b.boxes or {}
+        b.boxes[key] = box
     end
     local function tipped(bt, title, tip)
         bt:SetScript("OnEnter", function(self)
