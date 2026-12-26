@@ -23,7 +23,7 @@ local GUILD_ONLY = { OP = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR
 -- FULL príde buď celej guilde, alebo šepotom iba tomu, kto ho potrebuje
 local GUILD_OR_WHISPER = { FULL = true, ACK = true, SUACK = true, BACKUP = true }
 -- od hráča z iného realmu (cross-realm skupina) iba toto
-local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true, RCINFO = true }
+local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true, RCINFO = true, BREAK = true }
 local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
 local inbox = {}
 local msgCounter = 0
@@ -693,6 +693,10 @@ handlers.FRESHREQ = function(d, sender, channel, rawSender)
     end
     freshRunning = true
     FreshRun(0)
+end
+
+handlers.BREAK = function(d, sender)
+    if ns.RaidCheck then ns.RaidCheck:OnBreak(d, sender) end
 end
 
 handlers.RCINFO = function(d, sender)

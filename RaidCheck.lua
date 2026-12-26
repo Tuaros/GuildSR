@@ -509,6 +509,7 @@ function RC:BarButtons()
         { "Pull 5", function() RC:Pull(5) end, nil, "5 second pull timer." },
         { "Stop pull", function() RC:Pull(0) end, nil, "Cancels the pull timer." },
         { "Role poll", function() RC:RolePoll() end, nil, "Asks everyone in the group to pick their role (tank / healer / damage)." },
+        { "Break", function() RC:AskBreak() end, nil, "Starts a break: you pick how many minutes and everyone with GuildSR sees a countdown bar. Click again to change or cancel it." },
         { "GuildSR", function() if ns.UI then ns.UI:Toggle() end end, nil, "Opens the GuildSR window." },
     }
 end
@@ -646,6 +647,167 @@ function RC:SetEditMode(on)
         self:PlaceBar()
     end
     pcall(self.UpdateBar, self)
+    pcall(self.UpdateBreakBar, self)
+end
+
+---------------------------------------------------------------------------
+-- Prestávka: leader / asistent zadá minúty, všetci s GuildSR v skupine vidia odpočet.
+-- Lištu presunieš v Edit Mode (modrý rámček) alebo so Shift + ťahaním.
+---------------------------------------------------------------------------
+function RC:AskBreak()
+    if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
+    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+        ns:Print("Only the group leader or an assistant can start a break.", "important") return
+    end
+    local W = ns.UI.W
+    local running = self.breakEnd and self.breakEnd > GetTime()
+    W.Ask(running and "Break - new length in minutes (0 = cancel the break):" or "Break - how many minutes?", running and "0" or "5", function(txt)
+        local m = tonumber(txt)
+        if not m or m < 0 or m > 60 then ns:Print("Enter 0 - 60 minutes.", "important") return end
+        RC:SendBreak(math.floor(m * 60))
+    end)
+end
+
+function RC:SendBreak(sec)
+    local ch = ns.Comm:GroupChannel()
+    if ch then ns.Comm:Send("BREAK", { s = sec }, ch) end
+    self:StartBreak(sec, ns.PlayerName())
+    local chat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if ch and chat then
+        local msg = sec > 0 and string.format("[GuildSR] Break %d min - back at %s.", math.floor(sec / 60 + 0.5), date("%H:%M", time() + sec)) or "[GuildSR] Break cancelled."
+        pcall(chat, msg, ch == "RAID" and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) and "RAID_WARNING" or ch)
+    end
+end
+
+function RC:OnBreak(d, sender)
+    if type(d) ~= "table" or not tonumber(d.s) then return end
+    -- iba od leadra / asistenta skupiny
+    local unit
+    for _, e in ipairs(Units()) do
+        local u = e[1]
+        local raw = (e[2] and GetRaidRosterInfo(e[2])) or (GetUnitName and GetUnitName(u, true)) or UnitName(u)
+        if raw and ns.SameName(raw, sender) then unit = u break end
+    end
+    if not unit or not (UnitIsGroupLeader(unit) or UnitIsGroupAssistant(unit)) then return end
+    self:StartBreak(math.max(0, math.min(3600, math.floor(tonumber(d.s)))), sender)
+end
+
+function RC:CreateBreakBar()
+    local W = ns.UI.W
+    local f = CreateFrame("Frame", "GuildSRBreakBar", UIParent)
+    f:SetSize(260, 26)
+    W.Skin(f, W.C.bg, W.C.border)
+    f:SetFrameStrata("HIGH")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    local pos = GuildSRDB.ui.breakBarPos
+    if type(pos) == "table" and pos[1] then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else f:SetPoint("TOP", UIParent, "TOP", 0, -180) end
+    f.bar = CreateFrame("StatusBar", nil, f)
+    f.bar:SetPoint("TOPLEFT", 3, -3)
+    f.bar:SetPoint("BOTTOMRIGHT", -3, 3)
+    f.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    local a = ns.UI:Accent()
+    f.bar:SetStatusBarColor(a[1], a[2], a[3])
+    f.txt = f.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.txt:SetPoint("CENTER")
+    local function save()
+        f:StopMovingOrSizing()
+        local p, _, rp, x, y = f:GetPoint()
+        GuildSRDB.ui.breakBarPos = { p, rp, x, y }
+    end
+    -- Shift + ťahanie: presun aj mimo Edit Mode
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function() if IsShiftKeyDown() or RC.editMode then f:StartMoving() end end)
+    f:SetScript("OnDragStop", save)
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Break" .. (RC.breakBy and (" - " .. RC.breakBy) or ""))
+        GameTooltip:AddLine("Shift + drag to move (or the game's Edit Mode). The leader can change or cancel it with the Break button.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Edit Mode: modrý rámček
+    local ov = CreateFrame("Button", nil, f)
+    ov:SetAllPoints(f)
+    ov:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
+    ov.tex = ov:CreateTexture(nil, "OVERLAY")
+    ov.tex:SetAllPoints()
+    ov.tex:SetColorTexture(0.25, 0.55, 1, 0.35)
+    ov.lbl = ov:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ov.lbl:SetPoint("CENTER")
+    ov.lbl:SetText("GuildSR break timer")
+    ov:RegisterForDrag("LeftButton")
+    ov:SetScript("OnDragStart", function() f:StartMoving() end)
+    ov:SetScript("OnDragStop", save)
+    ov:Hide()
+    f.overlay = ov
+    f:SetScript("OnUpdate", function(self, el)
+        self.acc = (self.acc or 0) + el
+        if self.acc < 0.2 then return end
+        self.acc = 0
+        RC:UpdateBreakBar()
+    end)
+    f:SetScale(ns.UI:Scale())
+    f:Hide()
+    self.breakBar = f
+end
+
+function RC:StartBreak(sec, by)
+    if not self.breakBar then self:CreateBreakBar() end
+    if sec <= 0 then
+        self.breakEnd, self.breakLen, self.breakBy = nil, nil, nil
+        ns:Print("Break cancelled" .. (by and (" by " .. by) or "") .. ".")
+    else
+        self.breakEnd, self.breakLen, self.breakBy = GetTime() + sec, sec, by
+        ns:Print(string.format("Break %d min (%s).", math.floor(sec / 60 + 0.5), by or "?"))
+    end
+    self:UpdateBreakBar()
+end
+
+function RC:UpdateBreakBar()
+    local f = self.breakBar
+    if not f then
+        if self.editMode then self:CreateBreakBar() f = self.breakBar else return end
+    end
+    f.overlay:SetShown(self.editMode and true or false)
+    local left = self.breakEnd and (self.breakEnd - GetTime()) or 0
+    if left <= 0 and self.breakEnd then
+        self.breakEnd = nil
+        if PlaySound and SOUNDKIT and SOUNDKIT.READY_CHECK then pcall(PlaySound, SOUNDKIT.READY_CHECK) end
+        ns:Print("Break is over!", "important")
+    end
+    if self.breakEnd then
+        f.bar:SetMinMaxValues(0, self.breakLen or 1)
+        f.bar:SetValue(left)
+        f.txt:SetText(string.format("Break  %d:%02d", math.floor(left / 60), math.floor(left % 60)))
+        f:Show()
+    elseif self.editMode then
+        f.bar:SetMinMaxValues(0, 1) f.bar:SetValue(0.6)
+        f.txt:SetText("Break  5:00")
+        f:Show()
+    else
+        f:Hide()
+    end
+end
+
+---------------------------------------------------------------------------
+-- Náhrada Blizzard raid lišty (CompactRaidFrameManager vľavo): skryť ju, ak to hráč chce
+---------------------------------------------------------------------------
+local function HideBlizzRaidBar() return GuildSRDB and GuildSRDB.ui and GuildSRDB.ui.hideBlizzRaidBar == true end
+function RC:ApplyBlizzRaidBar()
+    local m = CompactRaidFrameManager
+    if type(m) ~= "table" or not m.Hide then return end
+    if not m.gsrHooked then
+        m.gsrHooked = true
+        m:HookScript("OnShow", function(self)
+            if HideBlizzRaidBar() and not InCombatLockdown() then self:Hide() end
+        end)
+    end
+    if InCombatLockdown() then return end
+    if HideBlizzRaidBar() then m:Hide()
+    elseif IsInGroup() and not m:IsShown() then m:Show() end
 end
 
 function RC:UpdateBar()
@@ -679,6 +841,7 @@ local function BarSoon()
     barPending = true
     C_Timer.After(0.5, function()
         barPending = false
+        pcall(RC.ApplyBlizzRaidBar, RC)
         local ok, err = pcall(RC.UpdateBar, RC)
         if not ok and not RC.barErr then RC.barErr = true ns:Print("Raid control panel error: " .. tostring(err), "important") end
     end)

@@ -269,6 +269,8 @@ UI.SETTINGS = {
     { key = "rcAutoOpen",   label = "Open the buff overview on a ready check (lead / assist)", default = true },
     { key = "leaderBar",    label = "Show the raid control panel (lead / assist)", default = true,
       set = function(v) GuildSRDB.ui.leaderBar = v if ns.RaidCheck then ns.RaidCheck:UpdateBar() end end },
+    { key = "hideBlizzRaidBar", label = "Hide the Blizzard raid manager (use GuildSR raid control)", default = false,
+      set = function(v) GuildSRDB.ui.hideBlizzRaidBar = v if ns.RaidCheck then ns.RaidCheck:ApplyBlizzRaidBar() end end },
 }
 
 ---------------------------------------------------------------------------
