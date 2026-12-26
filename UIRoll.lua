@@ -5,7 +5,7 @@ local W = UI.W
 local C = W.C
 local H = W.HEX
 
-local FW, FH = 380, 420
+local FW, FH = 420, 420
 local MAX_ROWS = 8
 
 function UI:CreateRollFrame()
@@ -71,14 +71,38 @@ function UI:CreateRollFrame()
     local function DoRoll(max)
         if RandomRoll then RandomRoll(1, max) else SlashCmdList.RANDOM("1 " .. max) end
     end
-    f.roll = W.Btn(f, "Main spec (100)", (FW - 38) / 2, function() DoRoll(100) end, "primary", 34)
+    -- ikonka vľavo od textu tlačidla (text aj ikonka ostanú spolu v strede)
+    local function Icon(b, tex)
+        b.icon = b:CreateTexture(nil, "OVERLAY")
+        b.icon:SetSize(16, 16)
+        b.icon:SetTexture(tex)
+        local fs = b:GetFontString()
+        fs:ClearAllPoints()
+        fs:SetPoint("CENTER", b, "CENTER", 10, 0)
+        b.icon:SetPoint("RIGHT", fs, "LEFT", -6, 0)
+    end
+    local DICE = "Interface\\Buttons\\UI-GroupLoot-Dice-Up"
+    local W3 = (FW - 44) / 3
+    f.roll = W.Btn(f, "Main spec (100)", W3, function() DoRoll(100) end, "primary", 34)
     f.roll:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 52)
-    f.rollOS = W.Btn(f, "Off spec (99)", (FW - 38) / 2, function() DoRoll(99) end, nil, 34)
+    Icon(f.roll, DICE)
+    f.rollOS = W.Btn(f, "Off spec (99)", W3, function() DoRoll(99) end, nil, 34)
     f.rollOS:SetPoint("LEFT", f.roll, "RIGHT", 6, 0)
+    Icon(f.rollOS, DICE)
+    f.rollGold = W.Btn(f, "Gold (98)", W3, function() DoRoll(98) end, nil, 34)
+    f.rollGold:SetPoint("LEFT", f.rollOS, "RIGHT", 6, 0)
+    Icon(f.rollGold, "Interface\\MoneyFrame\\UI-GoldIcon")
+    f.rollGold:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Gold (to sell)")
+        GameTooltip:AddLine("Roll for the item to sell it or vendor it. Lowest priority: you get it only if nobody rolled SR, main spec or off spec. Without the addon: /roll 98.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f.rollGold:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.roll:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Rolling order")
-        GameTooltip:AddLine("1. SR players: roll + bonus\n2. Main spec: /roll 100\n3. Off spec: /roll 99", 1, 1, 1, true)
+        GameTooltip:AddLine("1. SR players: roll + bonus\n2. Main spec: /roll 100\n3. Off spec: /roll 99\n4. Gold (to sell): /roll 98", 1, 1, 1, true)
         GameTooltip:AddLine("Only the highest group in which someone rolled can win.", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
@@ -220,7 +244,7 @@ function UI:RefreshRoll()
                     r:Show()
                     return
                 end
-                local tag = kind == "OS" and (H.blue .. "OS|r ") or (kind == "SR" and (H.green .. "SR|r ") or (H.muted .. "MS|r "))
+                local tag = kind == "OS" and (H.blue .. "OS|r ") or (kind == "Gold" and (H.yellow .. "Gold|r ") or (kind == "SR" and (H.green .. "SR|r ") or (H.muted .. "MS|r ")))
                 r.val:SetText(tag .. (eligible and (isWin and H.yellow or H.white) or H.muted) .. roll .. "|r")
             end
         end
@@ -242,12 +266,17 @@ function UI:RefreshRoll()
     f.roll:SetEnabled(canRoll)
     f.rollOS:SetEnabled(canRoll and not mySR)
     f.rollOS:SetShown(not mySR and not myRoll)
-    f.roll:SetWidth((mySR or myRoll) and (FW - 32) or ((FW - 38) / 2))
+    f.rollGold:SetEnabled(canRoll and not mySR)
+    f.rollGold:SetShown(not mySR and not myRoll)
+    f.roll:SetWidth((mySR or myRoll) and (FW - 32) or ((FW - 44) / 3))
+    -- po rolle / pri SR je tlačidlo cez celú šírku: ikonka podľa toho, čím hráč rollol
+    local myKind = c.kinds and c.kinds[me]
+    f.roll.icon:SetTexture(myKind == "Gold" and "Interface\\MoneyFrame\\UI-GoldIcon" or "Interface\\Buttons\\UI-GroupLoot-Dice-Up")
     if again and not c.finished then
         f.roll:SetText(string.format("Roll again (%d/%d)  best: %d", myCount + 1, myMax, myRoll))
     elseif myRoll then
         local k = c.kinds and c.kinds[me]
-        f.roll:SetText("You rolled " .. myRoll .. (mySR and (" + " .. mySR) or (k == "OS" and " (off spec)" or " (main spec)")))
+        f.roll:SetText("You rolled " .. myRoll .. (mySR and (" + " .. mySR) or (k == "OS" and " (off spec)" or (k == "Gold" and " (gold)" or " (main spec)"))))
     elseif mySR then
         f.roll:SetText(mySR > 0 and ("Roll SR (100)  +" .. mySR .. " bonus") or "Roll SR (100)")
     else

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.0 (in progress)
+
+- New roll type **Gold (98)** for players who only want to sell the item: lowest priority (SR > main spec > off spec > gold). Players without the addon use /roll 98. The roll buttons have icons (dice for main and off spec, a gold coin for gold).
+
 ## v0.5.13
 - Calendar sync runs automatically for the data owner: the replies from the in-game calendar event of the next raid are read after login, every 15 minutes, when the Signups tab is opened and with Sync SRs, so players who signed up in the calendar appear in the Signups tab. Players who signed up in GuildSR are added to the calendar event automatically (each one invited only once per raid, not players who can't come) and their status is written there. A player removed from the signups in GuildSR is not imported back from the calendar (GuildSR tries once to remove them from the event too; if the game doesn't allow it, it says so and they can be removed by hand). Each change to the calendar event is tried only once (fixed: the calendar reply time was read in realm time, so a removed player could come back).(Not in combat and not while the calendar window is open; the button Sync calendar still does a full sync.)
 - Signups tab: tooltips for Copy for Discord, Create calendar event, Sync calendar, Add player and Apply to attendance.

@@ -283,7 +283,7 @@ function Pug:PostRules()
     if not s then return end
     local me = ns.PlayerName()
     self:Say(string.format("SR run: %s - %d SR per player. Whisper %s: !sr [item]", ns.Loot:InstanceName(s.instance), s.srCount, me), true)
-    self:Say("[GuildSR] Loot: SR rolls first, then /roll 100 main spec, /roll 99 off spec. !sr list = your SR, !sr remove <item>.")
+    self:Say("[GuildSR] Loot: SR rolls first, then /roll 100 main spec, /roll 99 off spec, /roll 98 gold (to sell). !sr list = your SR, !sr remove <item>.")
     if s.multiSR then
         self:Say("[GuildSR] You may SR the same item more times: each SR = one more /roll, your highest roll counts.")
     end

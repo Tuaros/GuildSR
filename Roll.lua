@@ -126,7 +126,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
         if hasSR then
             Announce(string.format("[GuildSR] %s - SR: %s. Only SR rolls count. %ds", link, table.concat(names, ", "), rollTime))
         else
-            Announce(string.format("[GuildSR] %s - no SR. /roll 100 main spec, /roll 99 off spec. %ds", link, rollTime))
+            Announce(string.format("[GuildSR] %s - no SR. /roll 100 main spec, /roll 99 off spec, /roll 98 gold (to sell). %ds", link, rollTime))
         end
     elseif hasSR then
         local parts = {}
@@ -134,9 +134,9 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
         table.sort(parts, function(a, b) return a.b > b.b end)
         local txt = {}
         for _, e in ipairs(parts) do table.insert(txt, e.name .. "(+" .. e.b .. ")") end
-        Announce(string.format("[GuildSR] %s - SR: %s. Others: /roll 100 main spec, /roll 99 off spec. %ds", link, table.concat(txt, ", "), rollTime))
+        Announce(string.format("[GuildSR] %s - SR: %s. Others: /roll 100 main spec, /roll 99 off spec, /roll 98 gold (to sell). %ds", link, table.concat(txt, ", "), rollTime))
     else
-        Announce(string.format("[GuildSR] %s - no SR. /roll 100 main spec, /roll 99 off spec. %ds", link, rollTime))
+        Announce(string.format("[GuildSR] %s - no SR. /roll 100 main spec, /roll 99 off spec, /roll 98 gold (to sell). %ds", link, rollTime))
     end
 
     local ch = ns.Comm:GroupChannel()
@@ -173,9 +173,9 @@ function Roll:Cancel(silent)
 end
 
 -- Vyhodnotí výsledky; nevracia víťaza automaticky - officer potvrdí "Award"
--- Poradie skupín: SR (roll + bonus) > Main spec (/roll 100) > Off spec (/roll 99).
+-- Poradie skupín: SR (roll + bonus) > Main spec (/roll 100) > Off spec (/roll 99) > Gold - na predaj (/roll 98).
 -- Vyhrať môže iba najvyššia skupina, v ktorej niekto rollol.
-local TIER = { SR = 1, MS = 2, OS = 3 }
+local TIER = { SR = 1, MS = 2, OS = 3, Gold = 4 }
 function Roll:Evaluate()
     local c = self.current
     if not c then return nil end
@@ -189,7 +189,7 @@ function Roll:Evaluate()
         if tier < best then best = tier end
         table.insert(list, {
             name = name, roll = roll, bonus = bonus or 0, total = roll + (bonus or 0),
-            kind = kind, tier = tier, sr = bonus ~= nil, os = kind == "OS",
+            kind = kind, tier = tier, sr = bonus ~= nil, os = kind == "OS", gold = kind == "Gold",
         })
     end
     for _, e in ipairs(list) do e.eligible = e.tier == best end
@@ -256,7 +256,7 @@ function Roll:Award(name)
     end
     local ok = ns:DoOp({
         op = "award", id = c.raidId, name = name, item = c.item, key = c.key,
-        roll = e and e.roll, bonus = e and e.bonus, sr = e and e.sr, os = e and e.os or nil,
+        roll = e and e.roll, bonus = e and e.bonus, sr = e and e.sr, os = e and e.os or nil, gold = e and e.gold or nil,
     })
     if ok then
         local given, why = ns.LootMaster:TryMasterLoot(c.item, name)
@@ -290,7 +290,7 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
     local c = Roll.current
     if not c or c.finished or type(msg) ~= "string" or ns.IsSecret(msg) then return end
     local name, roll, lo, hi = ParseRoll(msg)
-    if not name or lo ~= 1 or (hi ~= 100 and hi ~= 99) then return end
+    if not name or lo ~= 1 or (hi ~= 100 and hi ~= 99 and hi ~= 98) then return end
     if c.holders[name] == nil then
         for n in pairs(c.holders) do if ns.SameName(n, name) then name = n break end end
     end
@@ -306,7 +306,7 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
         return
     end
     c.kinds = c.kinds or {}
-    c.kinds[name] = hi == 99 and "OS" or "MS"
+    c.kinds[name] = hi == 99 and "OS" or (hi == 98 and "Gold" or "MS")
     c.rolls[name] = roll
     c.all[name] = { roll }
     table.insert(c.order, name)
@@ -401,10 +401,10 @@ function Roll:AddFakeRolls()
     for i = 1, 3 do table.insert(names, FAKE[math.random(#FAKE)]) end
     for _, n in ipairs(names) do
         if not c.rolls[n] and n ~= ns.PlayerName() and (not c.allowed or c.allowed[n]) then
-            local os = c.holders[n] == nil and math.random(2) == 1
+            local k = c.holders[n] == nil and math.random(3) or 1
             c.kinds = c.kinds or {}
-            c.kinds[n] = os and "OS" or "MS"
-            c.rolls[n] = math.random(1, os and 99 or 100)
+            c.kinds[n] = ({ "MS", "OS", "Gold" })[k]
+            c.rolls[n] = math.random(1, ({ 100, 99, 98 })[k])
             table.insert(c.order, n)
         end
     end

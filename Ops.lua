@@ -321,7 +321,7 @@ function Ops.award(st, op, sender)
     end
     local entry = {
         name = name, item = item, roll = tonumber(op.roll), bonus = tonumber(op.bonus),
-        sr = op.sr and true or false, os = op.os and true or nil, t = ns.OpNow(), by = sender,
+        sr = op.sr and true or false, os = op.os and true or nil, gold = op.gold and true or nil, t = ns.OpNow(), by = sender,
         key = type(op.key) == "string" and op.key or nil,
         afterClose = r.status == "closed" or nil,
     }

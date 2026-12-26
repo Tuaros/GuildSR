@@ -44,7 +44,7 @@ Everything runs inside the game: reserving, attendance, rolling, awarding and ha
 
 **Rolls and loot master (Gargul-style)**
 - **Roll window** for everyone with the addon: countdown, roll + bonus bars, players still waiting. Closes by itself when the roll ends (setting).
-- Order: **SR (roll + bonus) > main spec (`/roll 100`) > off spec (`/roll 99`)**. Ties and rerolls are handled.
+- Order: **SR (roll + bonus) > main spec (`/roll 100`) > off spec (`/roll 99`) > gold, to sell (`/roll 98`)**. Ties and rerolls are handled.
 - The raid manager sets the roll time (10-60 s) per raid and can **award to anyone** in the group, ignoring the result.
 - **Test roll**: try the whole flow without posting to chat, awarding items or changing points (fake rolls and player view included).
 - Detects loot from boss loot windows and from "X receives loot" chat messages. **Loot tab** with every drop and its status.
@@ -114,7 +114,7 @@ Everybody in the guild should run **the same version**.
 - `/gsr` -> **Signups** -> pick your spec -> **Sign up** (or Tentative / Bench OK / Can't come).
 - `/gsr` -> **My SR** -> pick the raid date -> **+ Reserve** -> **Submit SR**. You get a confirmation when the data owner receives it (also later, if they are offline now).
 - No addon? Whisper an officer: `!sr <item name or link>`.
-- When a roll starts, the roll window pops up: **Main spec (100)** or **Off spec (99)**.
+- When a roll starts, the roll window pops up: **Main spec (100)**, **Off spec (99)** or **Gold (98)** (you only want to sell it).
 
 **PUG**
 - `/gsr` -> **PUG** -> **Import softres.it** (or choose the instance and **Start PUG session**) -> **Post rules (/rw)**.

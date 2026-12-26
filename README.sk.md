@@ -28,7 +28,7 @@ Všetci v guilde by mali mať **rovnakú verziu**. Hráč so starou verziou dost
 
 ## Rolly a loot
 - **Roll okno** vyskočí každému s addonom: odpočítavanie, roll + bonus, kto ešte nerollol. Po skončení sa samo zavrie (dá sa vypnúť v Settings).
-- Poradie: **SR (roll + bonus) > main spec (`/roll 100`) > off spec (`/roll 99`)**. Remízy sa rerollujú.
+- Poradie: **SR (roll + bonus) > main spec (`/roll 100`) > off spec (`/roll 99`) > gold, na predaj (`/roll 98`)**. Remízy sa rerollujú.
 - Raid manager potvrdí **Award**. Šípkou vedľa môže item dať komukoľvek v skupine bez ohľadu na výsledok.
 - **Test roll** – vyskúšanie bez písania do chatu, bez pridelenia a bez zmeny bodov (fake rolly aj pohľad hráča).
 - **Master loot z mobky** – pri spôsobe lootu *Master Looter* ide item víťazovi rovno. Ak sa loot okno počas rollu zavrelo, addon item rozdá pri ďalšom otvorení.
