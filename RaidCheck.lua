@@ -615,7 +615,17 @@ function RC:PlaceBar()
                 cur.h = math.max(cur.h, it.size)
             end
         end
-        local y, width = 6, 0
+        -- šírka každého riadku -> riadky vycentrované v paneli
+        local width = 0
+        for _, r in ipairs(rows) do
+            if not r.hdr and (not r.sec or secOpen[r.sec]) then
+                local w = 6
+                for _, it in ipairs(r.items) do w = w + it.size + 4 end
+                r.w = w
+                width = math.max(width, w)
+            end
+        end
+        local y = 6
         for _, r in ipairs(rows) do
             local open = not r.sec or secOpen[r.sec]
             if r.hdr then
@@ -633,7 +643,7 @@ function RC:PlaceBar()
                 h:Show()
                 y = y + 18 + 4
             else
-                local x = 6
+                local x = 6 + math.floor(((width - (r.w or width))) / 2)
                 for _, it in ipairs(r.items) do
                     it.f:ClearAllPoints()
                     if open then
@@ -644,7 +654,7 @@ function RC:PlaceBar()
                         it.f:Hide()
                     end
                 end
-                if open then y = y + r.h + 4 width = math.max(width, x) end
+                if open then y = y + r.h + 4 end
             end
         end
         len, thick = width + 2, y + 2
