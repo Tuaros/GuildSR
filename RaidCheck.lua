@@ -646,6 +646,8 @@ function RC:PlaceBar()
         end
         len, thick = width + 2, y + 2
         b.panel:SetSize(len, thick)
+        -- nadpisy sekcií cez celú šírku panela (klikateľné všade)
+        for _, r in ipairs(rows) do if r.hdr then r.hdr.f:SetWidth(math.max(60, width - 10)) end end
     end
     b:ClearAllPoints()
     b.tab:ClearAllPoints()
