@@ -1,13 +1,14 @@
--- GuildSR - Ready check s prehľadom buffov a consumables (flask, elixíry, jedlo, olej/kameň,
--- world buffy, buffy od tried). Raid lead (kto ready check spustil) vidí prehľad vždy, officeri iba ak
--- to data owner zapne (Officer -> pravidlá: Buff check for officers = 1). Hráč vidí v chate, čo mu chýba.
+-- GuildSR - Ready check s prehľadom buffov a consumables (štýl MRT): riadok = hráč, stĺpec = buff,
+-- v bunke ikonka buffu a zostávajúce minúty, prázdna bunka = chýba.
+-- Vidí ho raid leader a asistenti (officeri, ak to data owner zapne: Buff check for officers = 1).
+-- Hráč vidí v chate, čo mu chýba.
 local _, ns = ...
 
 local RC = { members = {}, reports = {} }
 ns.RaidCheck = RC
 
 ---------------------------------------------------------------------------
--- Zoznamy buffov (anglické názvy z hry)
+-- Buffy (anglické názvy z hry)
 ---------------------------------------------------------------------------
 local FLASKS = { ["Flask of the Titans"] = true, ["Distilled Wisdom"] = true, ["Supreme Power"] = true,
     ["Chromatic Resistance"] = true, ["Petrification"] = true }
@@ -17,35 +18,52 @@ local ELIXIRS = { ["Greater Agility"] = true, ["Shadow Power"] = true, ["Greater
     ["Juju Power"] = true, ["Juju Might"] = true, ["Rage of Ages"] = true, ["Strike of the Scorpok"] = true,
     ["Infallible Mind"] = true, ["Spiritual Domination"] = true, ["Winterfall Firewater"] = true, ["Agility"] = true,
     ["Fire Power"] = true, ["Lesser Armor"] = true }
-local WORLD = { ["Rallying Cry of the Dragonslayer"] = "Ony", ["Spirit of Zandalar"] = "ZG", ["Warchief's Blessing"] = "Rend",
-    ["Songflower Serenade"] = "Songflower", ["Fengus' Ferocity"] = "DMT", ["Mol'dar's Moxie"] = "DMT", ["Slip'kik's Savvy"] = "DMT",
-    ["Boon of Blackfathom"] = "BFD" }
--- buffy od tried: kľúč -> názvy (malý aj veľký variant), trieda, ktorá ho dáva, a či ho potrebujú iba triedy s manou
-local CLASS_BUFFS = {
-    { key = "Fort", class = "PRIEST", names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
-    { key = "Mark", class = "DRUID", names = { "Mark of the Wild", "Gift of the Wild" } },
-    { key = "Int", class = "MAGE", mana = true, names = { "Arcane Intellect", "Arcane Brilliance" } },
-    { key = "Spirit", class = "PRIEST", mana = true, names = { "Divine Spirit", "Prayer of Spirit" } },
+local WORLD = { ["Rallying Cry of the Dragonslayer"] = true, ["Spirit of Zandalar"] = true, ["Warchief's Blessing"] = true,
+    ["Songflower Serenade"] = true, ["Fengus' Ferocity"] = true, ["Mol'dar's Moxie"] = true, ["Slip'kik's Savvy"] = true,
+    ["Boon of Blackfathom"] = true }
+
+local function IsFlask(n) return FLASKS[n] or n:find("^Flask of") ~= nil end
+local function IsElixir(n) return ELIXIRS[n] or n:find("Elixir") ~= nil end
+local function IsFood(n) return n:find("Well Fed") ~= nil end
+local function IsWorld(n) return WORLD[n] or n:find("^Sayge's Dark Fortune") ~= nil end
+
+local MANA = { PRIEST = true, MAGE = true, WARLOCK = true, DRUID = true, SHAMAN = true, PALADIN = true, HUNTER = true }
+local PHYS = { WARRIOR = true, ROGUE = true, HUNTER = true }
+-- stĺpce buffov od tried: ukážu sa, iba ak je v skupine trieda, ktorá buff dáva.
+-- need = komu buff patrí (nil = všetkým); kto ho nepotrebuje, má v bunke "-"
+local CLASS_COLS = {
+    { key = "Fort",   label = "Fort",   class = "PRIEST",  names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
+    { key = "Spirit", label = "Spirit", class = "PRIEST",  need = MANA, names = { "Divine Spirit", "Prayer of Spirit" } },
+    { key = "Shadow", label = "Shad",   class = "PRIEST",  names = { "Shadow Protection", "Prayer of Shadow Protection" } },
+    { key = "Mark",   label = "Mark",   class = "DRUID",   names = { "Mark of the Wild", "Gift of the Wild" } },
+    { key = "Int",    label = "Int",    class = "MAGE",    need = MANA, names = { "Arcane Intellect", "Arcane Brilliance" } },
+    { key = "Kings",  label = "Kings",  class = "PALADIN", names = { "Blessing of Kings", "Greater Blessing of Kings" } },
+    { key = "Might",  label = "Might",  class = "PALADIN", need = PHYS, names = { "Blessing of Might", "Greater Blessing of Might" } },
+    { key = "Wisdom", label = "Wis",    class = "PALADIN", need = MANA, names = { "Blessing of Wisdom", "Greater Blessing of Wisdom" } },
+    { key = "Salv",   label = "Salv",   class = "PALADIN", names = { "Blessing of Salvation", "Greater Blessing of Salvation" } },
 }
-local NO_MANA = { WARRIOR = true, ROGUE = true }
 
-local function IsFlask(n) return FLASKS[n] or n:find("^Flask of") end
-local function IsElixir(n) return ELIXIRS[n] or n:find("Elixir") end
-local function IsFood(n) return n == "Well Fed" or n:find("Well Fed") end
-local function IsWorld(n) return WORLD[n] or (n:find("^Sayge's Dark Fortune") and "DMF") end
+local WEAPON_ICON = "Interface\\Icons\\INV_Stone_SharpeningStone_05"
 
-local function AuraNames(unit)
+---------------------------------------------------------------------------
+-- Čítanie buffov: { [meno] = { icon = ..., left = minúty alebo nil } }
+---------------------------------------------------------------------------
+local function Auras(unit)
     local out = {}
     for i = 1, 40 do
-        local name
+        local name, icon, exp
         if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
             local a = C_UnitAuras.GetAuraDataByIndex(unit, i, "HELPFUL")
-            name = a and a.name
+            if a then name, icon, exp = a.name, a.icon, a.expirationTime end
         elseif UnitAura then
-            name = UnitAura(unit, i, "HELPFUL")
+            local n, ic, _, _, _, e = UnitAura(unit, i, "HELPFUL")
+            name, icon, exp = n, ic, e
         end
         if not name then break end
-        if not (ns.IsSecret and ns.IsSecret(name)) then out[name] = true end
+        if not (ns.IsSecret and ns.IsSecret(name)) then
+            local left = (type(exp) == "number" and exp > 0) and math.max(0, math.floor((exp - GetTime()) / 60 + 0.5)) or nil
+            out[name] = { icon = icon, left = left }
+        end
     end
     return out
 end
@@ -53,25 +71,27 @@ end
 -- olej / kameň na zbrani: hra to ukáže iba mne
 local function MyWeapon()
     if not GetWeaponEnchantInfo then return nil end
-    local mh, _, _, _, oh = GetWeaponEnchantInfo()
-    local hasOH = GetInventoryItemID and GetInventoryItemID("player", 17)
+    local mh, mhLeft, _, _, oh = GetWeaponEnchantInfo()
+    local ohID = GetInventoryItemID and GetInventoryItemID("player", 17)
     local ohWeapon = false
-    if hasOH and GetItemInfo then
-        local _, _, _, _, _, itemType = GetItemInfo(hasOH)
+    if ohID and GetItemInfo then
+        local _, _, _, _, _, itemType = GetItemInfo(ohID)
         ohWeapon = itemType == "Weapon"
     end
-    return (mh and true or false) and (not ohWeapon or (oh and true or false))
+    local ok = (mh and true or false) and (not ohWeapon or (oh and true or false))
+    return ok, (type(mhLeft) == "number" and mh) and math.floor(mhLeft / 60000 + 0.5) or nil
 end
 
-local function Summ(names)
-    local s = { flask = false, elixirs = 0, food = false, world = {}, names = names }
-    for n in pairs(names) do
-        if IsFlask(n) then s.flask = true
-        elseif IsElixir(n) then s.elixirs = s.elixirs + 1 end
-        if IsFood(n) then s.food = true end
-        local w = IsWorld(n)
-        if w then s.world[#s.world + 1] = w end
+local function Summ(auras)
+    local s = { auras = auras, elixirs = {}, world = {} }
+    for n, a in pairs(auras) do
+        if IsFlask(n) then s.flask = { n = n, icon = a.icon, left = a.left }
+        elseif IsElixir(n) then s.elixirs[#s.elixirs + 1] = { n = n, icon = a.icon, left = a.left } end
+        if IsFood(n) then s.food = { n = n, icon = a.icon, left = a.left } end
+        if IsWorld(n) then s.world[#s.world + 1] = { n = n, icon = a.icon, left = a.left } end
     end
+    table.sort(s.elixirs, function(x, y) return x.n < y.n end)
+    table.sort(s.world, function(x, y) return x.n < y.n end)
     return s
 end
 
@@ -84,19 +104,7 @@ function RC:CanView(initiator)
     return ns:IsOfficer() and (tonumber(ns:S().config.rcOfficers) or 0) == 1
 end
 
--- okno sa samo otvorí pri ready checku (dá sa vypnúť v Settings)
 local function AutoOpen() return not (GuildSRDB and GuildSRDB.ui and GuildSRDB.ui.rcAutoOpen == false) end
-
--- tlačidlo / príkaz: okno zapnúť / vypnúť kedykoľvek (bez ready checku ukáže buffy, Ready prázdne)
-function RC:Toggle()
-    if self.frame and self.frame:IsShown() then self.frame:Hide() return end
-    if not self:CanView() then
-        ns:Print("Only the raid leader and assistants (or officers, if the data owner allows it) can see the buff overview.", "important") return
-    end
-    if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
-    self:Scan()
-    if ns.UI and ns.UI.ShowRaidCheck then ns.UI:ShowRaidCheck() end
-end
 
 function RC:Start()
     if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
@@ -106,34 +114,49 @@ function RC:Start()
     if DoReadyCheck then DoReadyCheck() end
 end
 
+function RC:Toggle()
+    if self.frame and self.frame:IsShown() then self.frame:Hide() return end
+    if not self:CanView() then
+        ns:Print("Only the raid leader and assistants (or officers, if the data owner allows it) can see the buff overview.", "important") return
+    end
+    if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
+    self:Scan()
+    self:Show()
+end
+
 local function Units()
     local out = {}
     if IsInRaid() then
-        for i = 1, GetNumGroupMembers() do out[#out + 1] = "raid" .. i end
+        for i = 1, GetNumGroupMembers() do out[#out + 1] = { "raid" .. i, i } end
     else
-        out[1] = "player"
-        for i = 1, GetNumSubgroupMembers() do out[#out + 1] = "party" .. i end
+        out[1] = { "player" }
+        for i = 1, GetNumSubgroupMembers() do out[#out + 1] = { "party" .. i } end
     end
     return out
 end
 
 function RC:Scan()
-    for i, u in ipairs(Units()) do
-        local name = (IsInRaid() and GetRaidRosterInfo(i)) or (GetUnitName and GetUnitName(u, true)) or UnitName(u)
+    local seen = {}
+    for _, e in ipairs(Units()) do
+        local u, ri = e[1], e[2]
+        local name = (ri and GetRaidRosterInfo(ri)) or (GetUnitName and GetUnitName(u, true)) or UnitName(u)
         if name then
             name = ns.Short(name)
+            seen[name] = true
             local m = self.members[name] or { name = name }
-            m.unit = u
             m.class = select(2, UnitClass(u))
-            local names = AuraNames(u)
+            local auras = Auras(u)
             local rep = self.reports[name]
-            if rep and type(rep.b) == "table" then for _, n in ipairs(rep.b) do names[n] = true end end
-            m.s = Summ(names)
-            m.weapon = rep and rep.w
+            if rep then
+                for n, a in pairs(rep.b) do if not auras[n] then auras[n] = a end end
+                m.weapon, m.weaponLeft = rep.w, rep.wl
+            end
             m.addon = rep ~= nil
+            m.s = Summ(auras)
             self.members[name] = m
         end
     end
+    for n in pairs(self.members) do if not seen[n] then self.members[n] = nil end end
 end
 
 ---------------------------------------------------------------------------
@@ -142,30 +165,27 @@ end
 ns:On("READY_CHECK", function(initiator)
     RC.members, RC.reports = {}, {}
     RC.active, RC.initiator = true, initiator and ns.Short(initiator) or nil
-    -- moje buffy a zbraň pošlem tomu, kto prehľad vidí (raid / party kanál)
-    local mine = AuraNames("player")
+    -- moje consumables (meno, ikonka, minúty) a zbraň pošlem do skupiny
+    local mine = Auras("player")
     local list = {}
-    for n in pairs(mine) do
-        if IsFlask(n) or IsElixir(n) or IsFood(n) or IsWorld(n) then list[#list + 1] = n end
+    for n, a in pairs(mine) do
+        if IsFlask(n) or IsElixir(n) or IsFood(n) or IsWorld(n) then list[#list + 1] = { n, a.icon, a.left } end
     end
-    local w = MyWeapon()
+    local w, wl = MyWeapon()
     local ch = ns.Comm:GroupChannel()
-    if ch then ns.Comm:Send("RCINFO", { b = list, w = w }, ch) end
+    if ch then ns.Comm:Send("RCINFO", { b = list, w = w, wl = wl }, ch) end
     -- hráčovi: čo mu chýba
     local s = Summ(mine)
     local miss = {}
-    if not s.flask then miss[#miss + 1] = "flask" end
-    if s.elixirs == 0 and not s.flask then miss[#miss + 1] = "elixirs" end
+    if not s.flask and #s.elixirs == 0 then miss[#miss + 1] = "flask or elixirs" end
     if not s.food then miss[#miss + 1] = "food buff" end
     if w == false then miss[#miss + 1] = "weapon oil / stone" end
     if #miss > 0 then ns:Print("Ready check - you have no " .. table.concat(miss, ", ") .. ".") end
     if RC:CanView(initiator) then
-        if initiator then RC.members[ns.Short(initiator)] = { name = ns.Short(initiator), ready = "ready" } end
         RC:Scan()
-        if AutoOpen() or (RC.frame and RC.frame:IsShown()) then
-            if ns.UI and ns.UI.ShowRaidCheck then ns.UI:ShowRaidCheck() end
-        end
-        C_Timer.After(3, function() RC:Scan() ns:Fire("GSR_RC_UPDATE") end)
+        if initiator and RC.members[ns.Short(initiator)] then RC.members[ns.Short(initiator)].ready = "ready" end
+        if AutoOpen() or (RC.frame and RC.frame:IsShown()) then RC:Show() end
+        C_Timer.After(3, function() RC:Scan() RC:Refresh() end)
     end
 end)
 
@@ -176,7 +196,7 @@ ns:On("READY_CHECK_CONFIRM", function(unit, isReady)
     if not n then return end
     RC.members[n] = RC.members[n] or { name = n }
     RC.members[n].ready = isReady and "ready" or "notready"
-    ns:Fire("GSR_RC_UPDATE")
+    RC:Refresh()
 end)
 
 ns:On("READY_CHECK_FINISHED", function()
@@ -184,123 +204,234 @@ ns:On("READY_CHECK_FINISHED", function()
     RC.active = false
     for _, m in pairs(RC.members) do if not m.ready then m.ready = "afk" end end
     RC:Scan()
-    ns:Fire("GSR_RC_UPDATE")
+    RC:Refresh()
 end)
 
--- správa od hráča s addonom: jeho consumables a zbraň
+-- správa od hráča s addonom: jeho consumables (meno, ikonka, minúty) a zbraň
 function RC:OnInfo(d, sender)
     if type(d) ~= "table" then return end
-    local list = {}
+    local b = {}
     if type(d.b) == "table" then
-        for i = 1, math.min(#d.b, 40) do if type(d.b[i]) == "string" then list[#list + 1] = d.b[i]:sub(1, 60) end end
-    end
-    self.reports[ns.Short(sender)] = { b = list, w = (d.w == true) or (d.w == false and false) or nil }
-    if self.members[ns.Short(sender)] then self:Scan() end
-    ns:Fire("GSR_RC_UPDATE")
-end
-
----------------------------------------------------------------------------
--- Riadky pre prehľad
----------------------------------------------------------------------------
-function RC:Rows()
-    local have = {}
-    for _, m in pairs(self.members) do if m.class then have[m.class] = true end end
-    local rows = {}
-    for _, m in pairs(self.members) do
-        local s = m.s or Summ({})
-        local missing = {}
-        for _, cb in ipairs(CLASS_BUFFS) do
-            if have[cb.class] and not (cb.mana and NO_MANA[m.class or ""]) then
-                local ok = false
-                for _, n in ipairs(cb.names) do if s.names[n] then ok = true end end
-                if not ok then missing[#missing + 1] = cb.key end
+        for i = 1, math.min(#d.b, 40) do
+            local e = d.b[i]
+            if type(e) == "table" and type(e[1]) == "string" then
+                local ic = e[2]
+                b[e[1]:sub(1, 60)] = { icon = (type(ic) == "number" or type(ic) == "string") and ic or nil, left = tonumber(e[3]) }
+            elseif type(e) == "string" then
+                b[e:sub(1, 60)] = {}
             end
         end
-        rows[#rows + 1] = { m = m, s = s, missing = missing }
     end
-    table.sort(rows, function(a, b)
-        local ra, rb = a.m.ready == "ready" and 1 or 0, b.m.ready == "ready" and 1 or 0
-        if ra ~= rb then return ra < rb end
-        return a.m.name < b.m.name
-    end)
-    return rows
+    self.reports[ns.Short(sender)] = { b = b, w = (d.w == true) or (d.w == false and false) or nil, wl = tonumber(d.wl) }
+    if self.members[ns.Short(sender)] then self:Scan() end
+    self:Refresh()
 end
 
 ---------------------------------------------------------------------------
--- Okno s prehľadom
+-- Okno (štýl MRT)
 ---------------------------------------------------------------------------
-local COLS = { { w = 150 }, { w = 70 }, { w = 46 }, { w = 56 }, { w = 46 }, { w = 60 }, { w = 120 }, { w = 120 } }
+local ROW_H, NAME_W, CELL = 24, 140, 30
+
+function RC:Columns()
+    local have = {}
+    for _, m in pairs(self.members) do if m.class then have[m.class] = true end end
+    local cols = { { key = "food", label = "Food" }, { key = "flask", label = "Flask" }, { key = "weapon", label = "Weapon" } }
+    for _, c in ipairs(CLASS_COLS) do
+        if have[c.class] then cols[#cols + 1] = { key = c.key, label = c.label, def = c } end
+    end
+    cols[#cols + 1] = { key = "world", label = "World buffs", n = 4 }
+    return cols
+end
+
+local function NewCell(parent)
+    local c = CreateFrame("Frame", nil, parent)
+    c:SetSize(CELL - 4, ROW_H - 2)
+    c.icon = c:CreateTexture(nil, "ARTWORK")
+    c.icon:SetSize(ROW_H - 4, ROW_H - 4)
+    c.icon:SetPoint("CENTER")
+    c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    c.txt = c:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    c.txt:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 3, -2)
+    c.q = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    c.q:SetPoint("CENTER")
+    c:EnableMouse(true)
+    c:SetScript("OnEnter", function(self)
+        if not self.tipText then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(self.tipText, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return c
+end
+
+local function SetCell(c, icon, left, tip, q)
+    c.icon:SetTexture(icon)
+    c.icon:SetShown(icon ~= nil)
+    c.txt:SetText(left and tostring(left) or "")
+    c.q:SetText(q or "")
+    c.tipText = tip
+    c:Show()
+end
 
 function RC:CreateWindow()
-    local UI, W = ns.UI, ns.UI.W
-    local C = W.C
-    local f = W.Window("GuildSRRaidCheckFrame", 740, 460, "READY CHECK - BUFFS & CONSUMABLES")
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
-    f.summary = W.Label(f, "", "GameFontHighlight")
-    f.summary:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -36)
-    f.again = W.Btn(f, "Ready check", 110, function() RC:Start() end, "primary", 24)
-    f.again:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -32)
-    f.rescan = W.Btn(f, "Refresh", 80, function() RC:Scan() RC:Refresh() end, nil, 24)
+    local W = ns.UI.W
+    local f = W.Window("GuildSRRaidCheckFrame", 600, 300, "READY CHECK - BUFFS")
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+    f.summary = W.Label(f, "", "GameFontHighlightSmall")
+    f.summary:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -34)
+    f.again = W.Btn(f, "Ready check", 100, function() RC:Start() end, "primary", 22)
+    f.again:SetPoint("TOPRIGHT", f, "TOPRIGHT", -36, -30)
+    f.rescan = W.Btn(f, "Refresh", 70, function() RC:Scan() RC:Refresh() end, nil, 22)
     f.rescan:SetPoint("RIGHT", f.again, "LEFT", -6, 0)
-    local head = { "Player", "Ready", "Flask", "Elixirs", "Food", "Weapon", "World buffs", "Missing buffs" }
-    local x = 8
-    for i, t in ipairs(head) do
-        local l = W.Label(f, t, "GameFontDisableSmall")
-        l:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + x, -66)
-        x = x + COLS[i].w + 8
-    end
-    f.list = W.CreateList(f, COLS, 8, 22)
-    f.list.sf:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -82)
-    f.list.sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 30)
-    f.hint = W.Label(f, "Weapon oil / stone is known only from players with GuildSR (? = no addon). Players far away may show no buffs.", "GameFontDisableSmall")
-    f.hint:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 10)
-    f:SetScale(UI:Scale())
-    self.frame = f
+    f.heads, f.rows = {}, {}
+    -- zoznam hráčov sa posúva (40 hráčov by sa na obrazovku nezmestilo)
+    f.sf = W.Scroll(f)
+    f.sf:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -78)
+    f.sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 28)
+    f.body = f.sf.content
+    f.hint = W.Label(f, "Number = minutes left. Empty = missing. Weapon oil / stone only from players with GuildSR (? = no addon).", "GameFontDisableSmall")
+    f.hint:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 8)
+    f:SetScale(ns.UI:Scale())
     tinsert(UISpecialFrames, "GuildSRRaidCheckFrame")
+    self.frame = f
+end
+
+function RC:Show()
+    if not self.frame then self:CreateWindow() end
+    self.frame:Show()
+    self:Refresh()
+end
+
+function RC:SortedMembers()
+    local list = {}
+    for _, m in pairs(self.members) do list[#list + 1] = m end
+    local order = { notready = 1, afk = 2 }
+    table.sort(list, function(a, b)
+        local oa, ob = order[a.ready or ""] or 3, order[b.ready or ""] or 3
+        if oa ~= ob then return oa < ob end
+        if (a.class or "") ~= (b.class or "") then return (a.class or "") < (b.class or "") end
+        return a.name < b.name
+    end)
+    return list
 end
 
 function RC:Refresh()
     local f = self.frame
     if not f or not f:IsShown() then return end
     local H = ns.UI.W.HEX
-    local yes, no, q = H.green .. "yes|r", H.red .. "no|r", H.muted .. "?|r"
-    local rows = self:Rows()
-    local nReady, nFlask, nFood, nWeap, total = 0, 0, 0, 0, #rows
-    local data = {}
-    for _, r in ipairs(rows) do
-        local m, s = r.m, r.s
-        if m.ready == "ready" then nReady = nReady + 1 end
-        if not s.flask then nFlask = nFlask + 1 end
-        if not s.food then nFood = nFood + 1 end
-        if m.weapon == false then nWeap = nWeap + 1 end
-        local ready = m.ready == "ready" and (H.green .. "Ready|r") or m.ready == "notready" and (H.red .. "Not ready|r")
-            or m.ready == "afk" and (H.yellow .. "AFK|r") or (H.muted .. "...|r")
-        local world = #s.world > 0 and table.concat(s.world, ", ") or (H.muted .. "-|r")
-        local miss = #r.missing > 0 and (H.red .. table.concat(r.missing, ", ") .. "|r") or (H.green .. "all|r")
-        local tipNames = {}
-        for n in pairs(s.names or {}) do tipNames[#tipNames + 1] = n end
-        table.sort(tipNames)
-        data[#data + 1] = {
-            cols = { ns:ClassColorName(m.name), ready, s.flask and yes or no,
-                s.elixirs > 0 and (H.green .. s.elixirs .. "|r") or (s.flask and (H.muted .. "0|r") or no),
-                s.food and yes or no, m.weapon == true and yes or (m.weapon == false and no or q), world, miss },
-            tip = m.name .. "\n" .. (#tipNames > 0 and table.concat(tipNames, "\n") or "no buffs seen"),
-        }
+    local cols = self:Columns()
+
+    -- hlavička
+    local x = NAME_W + 24
+    for i, col in ipairs(cols) do
+        local h = f.heads[i]
+        if not h then h = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") f.heads[i] = h end
+        local w = CELL * (col.n or 1)
+        h:ClearAllPoints()
+        h:SetPoint("BOTTOM", f.sf, "TOPLEFT", x + w / 2 - 2, 4)
+        h:SetText(col.label)
+        h:Show()
+        col.x = x
+        x = x + w
     end
-    if #data == 0 then data[1] = { wide = true, cols = { H.muted .. "Waiting for the ready check...|r" } } end
-    f.list:SetData(data)
-    f.summary:SetText(string.format("Ready %s%d/%d|r   ·   no flask %d   ·   no food %d   ·   no weapon oil %d",
-        nReady == total and H.green or H.yellow, nReady, total, nFlask, nFood, nWeap))
+    for i = #cols + 1, #f.heads do f.heads[i]:Hide() end
+    local width = x + 20
+
+    local list = self:SortedMembers()
+    local nReady, nNoCons, nNoFood = 0, 0, 0
+    for i, m in ipairs(list) do
+        local r = f.rows[i]
+        if not r then
+            r = CreateFrame("Frame", nil, f.body)
+            r:SetHeight(ROW_H)
+            r.bg = r:CreateTexture(nil, "BACKGROUND")
+            r.bg:SetAllPoints()
+            r.ready = r:CreateTexture(nil, "ARTWORK")
+            r.ready:SetSize(16, 16)
+            r.ready:SetPoint("LEFT", r, "LEFT", 4, 0)
+            r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            r.name:SetPoint("LEFT", r, "LEFT", 24, 0)
+            r.name:SetWidth(NAME_W - 4)
+            r.name:SetJustifyH("LEFT")
+            r.name:SetWordWrap(false)
+            r.cells = {}
+            f.rows[i] = r
+        end
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -(i - 1) * (ROW_H + 1))
+        r:SetWidth(width - 20)
+        local cc = m.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
+        local cr, cg, cb = cc and cc.r or 0.6, cc and cc.g or 0.6, cc and cc.b or 0.6
+        r.bg:SetColorTexture(cr * 0.35, cg * 0.35, cb * 0.35, 0.55)
+        r.name:SetText(m.name:match("^(%S+)") or m.name)
+        r.name:SetTextColor(cr, cg, cb)
+        local tex = m.ready == "ready" and "Interface\\RaidFrame\\ReadyCheck-Ready"
+            or m.ready == "notready" and "Interface\\RaidFrame\\ReadyCheck-NotReady"
+            or ((self.active or m.ready == "afk") and "Interface\\RaidFrame\\ReadyCheck-Waiting") or nil
+        r.ready:SetTexture(tex)
+        r.ready:SetShown(tex ~= nil)
+        if m.ready == "ready" then nReady = nReady + 1 end
+
+        local s = m.s or Summ({})
+        if not s.flask and #s.elixirs == 0 then nNoCons = nNoCons + 1 end
+        if not s.food then nNoFood = nNoFood + 1 end
+        local ci = 0
+        local function cell(cx)
+            ci = ci + 1
+            local c = r.cells[ci]
+            if not c then c = NewCell(r) r.cells[ci] = c end
+            c:ClearAllPoints()
+            c:SetPoint("LEFT", r, "LEFT", cx, 0)
+            return c
+        end
+        for _, col in ipairs(cols) do
+            if col.key == "world" then
+                for k = 1, col.n do
+                    local wb = s.world[k]
+                    local c = cell(col.x + (k - 1) * CELL)
+                    if wb then SetCell(c, wb.icon, wb.left, wb.n) else SetCell(c, nil, nil, nil) end
+                end
+            elseif col.key == "food" then
+                local c = cell(col.x)
+                if s.food then SetCell(c, s.food.icon, s.food.left, s.food.n) else SetCell(c, nil, nil, "No food buff") end
+            elseif col.key == "flask" then
+                local c = cell(col.x)
+                if s.flask then SetCell(c, s.flask.icon, s.flask.left, s.flask.n)
+                elseif #s.elixirs > 0 then
+                    local names = {}
+                    for _, e in ipairs(s.elixirs) do names[#names + 1] = e.n end
+                    SetCell(c, s.elixirs[1].icon, #s.elixirs > 1 and ("x" .. #s.elixirs) or s.elixirs[1].left, table.concat(names, "\n"))
+                else SetCell(c, nil, nil, "No flask or elixirs") end
+            elseif col.key == "weapon" then
+                local c = cell(col.x)
+                if m.weapon == true then SetCell(c, WEAPON_ICON, m.weaponLeft, "Weapon oil / stone")
+                elseif m.weapon == false then SetCell(c, nil, nil, "No weapon oil / stone")
+                else SetCell(c, nil, nil, "Unknown - no GuildSR", "?") end
+            else
+                local def = col.def
+                local c = cell(col.x)
+                local got
+                for _, n in ipairs(def.names) do if s.auras[n] then got = { n = n, a = s.auras[n] } break end end
+                local need = not def.need or def.need[m.class or ""]
+                if got then SetCell(c, got.a.icon, got.a.left, got.n)
+                elseif need then SetCell(c, nil, nil, "Missing " .. def.names[1])
+                else SetCell(c, nil, nil, nil, H.muted .. "-|r") end
+            end
+        end
+        for k = ci + 1, #r.cells do r.cells[k]:Hide() end
+        r:Show()
+    end
+    for i = #list + 1, #f.rows do f.rows[i]:Hide() end
+
+    local total = #list
+    f.summary:SetText(string.format("Ready %s%d/%d|r   ·   no flask / elixirs %d   ·   no food %d",
+        nReady == total and H.green or H.yellow, nReady, total, nNoCons, nNoFood))
+    f.sf:SetContentHeight(total * (ROW_H + 1))
+    f:SetSize(math.max(width, 470), 78 + math.min(20, math.max(1, total)) * (ROW_H + 1) + 34)
 end
 
 ns:On("GSR_RC_UPDATE", function() RC:Refresh() end)
-
 ns:On("GSR_READY", function()
-    local UI = ns.UI
-    if not UI then return end
-    function UI:ShowRaidCheck()
-        if not RC.frame then RC:CreateWindow() end
-        RC.frame:Show()
-        RC:Refresh()
-    end
+    if ns.UI then function ns.UI:ShowRaidCheck() RC:Show() end end
 end)
