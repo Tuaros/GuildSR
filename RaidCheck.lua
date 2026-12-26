@@ -576,29 +576,77 @@ function RC:PlaceBar()
         b.tab.lbl:SetPoint("BOTTOM", b.tab, "BOTTOM", 0, 6)
         b.tab.txt:SetPoint("TOP", b.tab, "TOP", 0, -8)
     end
-    -- položky v paneli (tlačidlá, nadpisy sekcií, značky): pod sebou / vedľa seba
-    local pos = 6
+    -- položky v paneli (tlačidlá, nadpisy sekcií, značky)
     local secOpen = GuildSRDB.ui.rcSections or {}
-    for _, it in ipairs(b.items) do
-        local f = it.f
-        f:ClearAllPoints()
-        local visible = not it.sec or secOpen[it.sec]
-        if visible then
-            if horiz then f:SetPoint("LEFT", b.panel, "LEFT", pos, 0) else f:SetPoint("TOP", b.panel, "TOP", 0, -pos) end
-            f:Show()
-            pos = pos + it.size + 4
-        else
-            f:Hide()
+    local len, thick
+    if not horiz then
+        -- bočný okraj: všetko pod sebou
+        local pos = 6
+        for _, it in ipairs(b.items) do
+            local f = it.f
+            f:ClearAllPoints()
+            if not it.sec or secOpen[it.sec] then
+                f:SetPoint("TOP", b.panel, "TOP", 0, -pos)
+                f:Show()
+                pos = pos + it.size + 4
+            else
+                f:Hide()
+            end
+            if it.hdr then
+                it.f.arrow:SetText(secOpen[it.hdr] and "^" or "v")
+                it.f.arrow:ClearAllPoints()
+                it.f.arrow:SetPoint("CENTER")
+                it.f.label:Hide()
+                it.f:SetSize(BTN_W, 18)
+            end
         end
-        if it.hdr then
-            local open = secOpen[it.hdr]
-            it.f.arrow:SetText(horiz and (open and "<" or ">") or (open and "^" or "v"))
-            if horiz then it.f:SetSize(18, BTN_H) else it.f:SetSize(BTN_W, 18) end
+        len, thick = pos + 2, BTN_W + 12
+        b.panel:SetSize(thick, len)
+    else
+        -- horný / dolný okraj: riadky (tlačidlá; nadpis sekcie; značky sekcie) smerom od okraja
+        local rows, cur = {}, nil
+        for _, it in ipairs(b.items) do
+            if it.hdr then
+                rows[#rows + 1] = { hdr = it, h = 18 }
+                cur = nil
+            else
+                if not cur then cur = { items = {}, h = 0, sec = it.sec } rows[#rows + 1] = cur end
+                table.insert(cur.items, it)
+                cur.h = math.max(cur.h, it.size)
+            end
         end
+        local y, width = 6, 0
+        for _, r in ipairs(rows) do
+            local open = not r.sec or secOpen[r.sec]
+            if r.hdr then
+                local h = r.hdr.f
+                h:ClearAllPoints()
+                h:SetSize(120, 18)
+                h.arrow:SetText(secOpen[r.hdr.hdr] and "v" or ">")
+                h.arrow:ClearAllPoints()
+                h.arrow:SetPoint("LEFT", h, "LEFT", 4, 0)
+                h.label:Show()
+                if side == "TOP" then h:SetPoint("TOPLEFT", b.panel, "TOPLEFT", 6, -y) else h:SetPoint("BOTTOMLEFT", b.panel, "BOTTOMLEFT", 6, y) end
+                h:Show()
+                y = y + 18 + 4
+            else
+                local x = 6
+                for _, it in ipairs(r.items) do
+                    it.f:ClearAllPoints()
+                    if open then
+                        if side == "TOP" then it.f:SetPoint("TOPLEFT", b.panel, "TOPLEFT", x, -y) else it.f:SetPoint("BOTTOMLEFT", b.panel, "BOTTOMLEFT", x, y) end
+                        it.f:Show()
+                        x = x + it.size + 4
+                    else
+                        it.f:Hide()
+                    end
+                end
+                if open then y = y + r.h + 4 width = math.max(width, x) end
+            end
+        end
+        len, thick = width + 2, y + 2
+        b.panel:SetSize(len, thick)
     end
-    local len = pos + 2
-    local thick = BTN_W + 12
-    b.panel:SetSize(horiz and len or thick, horiz and thick or len)
     b:ClearAllPoints()
     b.tab:ClearAllPoints()
     b.panel:ClearAllPoints()
@@ -917,7 +965,11 @@ function RC:AddMarkSections(b, panel)
         local h = CreateFrame("Button", nil, panel)
         h:SetSize(BTN_W, 18)
         h.arrow = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        h.arrow:SetPoint("CENTER")
+        h.arrow:SetPoint("LEFT", h, "LEFT", 4, 0)
+        h.label = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        h.label:SetPoint("LEFT", h.arrow, "RIGHT", 6, 0)
+        h.label:SetText(title)
+        h.label:Hide()
         local hl = h:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.1)
