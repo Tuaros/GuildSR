@@ -266,6 +266,7 @@ UI.SETTINGS = {
     { key = "autoMasterLoot", label = "Master loot: give awarded items when I open loot", default = true },
     { key = "autoCloseRoll", label = "Close the roll window when the roll ends",  default = true },
     { key = "itemTooltip",  label = "Show SR info in item tooltips",             default = true },
+    { key = "rcAutoOpen",   label = "Open the buff overview on a ready check (lead / assist)", default = true },
 }
 
 ---------------------------------------------------------------------------

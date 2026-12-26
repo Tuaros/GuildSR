@@ -80,8 +80,22 @@ end
 ---------------------------------------------------------------------------
 function RC:CanView(initiator)
     if initiator and ns.SameName(initiator, ns.PlayerName()) then return true end
-    if UnitIsGroupLeader and UnitIsGroupLeader("player") then return true end
+    if UnitIsGroupLeader and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return true end
     return ns:IsOfficer() and (tonumber(ns:S().config.rcOfficers) or 0) == 1
+end
+
+-- okno sa samo otvorí pri ready checku (dá sa vypnúť v Settings)
+local function AutoOpen() return not (GuildSRDB and GuildSRDB.ui and GuildSRDB.ui.rcAutoOpen == false) end
+
+-- tlačidlo / príkaz: okno zapnúť / vypnúť kedykoľvek (bez ready checku ukáže buffy, Ready prázdne)
+function RC:Toggle()
+    if self.frame and self.frame:IsShown() then self.frame:Hide() return end
+    if not self:CanView() then
+        ns:Print("Only the raid leader and assistants (or officers, if the data owner allows it) can see the buff overview.", "important") return
+    end
+    if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
+    self:Scan()
+    if ns.UI and ns.UI.ShowRaidCheck then ns.UI:ShowRaidCheck() end
 end
 
 function RC:Start()
@@ -148,7 +162,9 @@ ns:On("READY_CHECK", function(initiator)
     if RC:CanView(initiator) then
         if initiator then RC.members[ns.Short(initiator)] = { name = ns.Short(initiator), ready = "ready" } end
         RC:Scan()
-        if ns.UI and ns.UI.ShowRaidCheck then ns.UI:ShowRaidCheck() end
+        if AutoOpen() or (RC.frame and RC.frame:IsShown()) then
+            if ns.UI and ns.UI.ShowRaidCheck then ns.UI:ShowRaidCheck() end
+        end
         C_Timer.After(3, function() RC:Scan() ns:Fire("GSR_RC_UPDATE") end)
     end
 end)
@@ -224,6 +240,8 @@ function RC:CreateWindow()
     f.summary:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -36)
     f.again = W.Btn(f, "Ready check", 110, function() RC:Start() end, "primary", 24)
     f.again:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -32)
+    f.rescan = W.Btn(f, "Refresh", 80, function() RC:Scan() RC:Refresh() end, nil, 24)
+    f.rescan:SetPoint("RIGHT", f.again, "LEFT", -6, 0)
     local head = { "Player", "Ready", "Flask", "Elixirs", "Food", "Weapon", "World buffs", "Missing buffs" }
     local x = 8
     for i, t in ipairs(head) do
