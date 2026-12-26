@@ -601,9 +601,19 @@ end
 function RC:UpdateBar()
     if not ns.UI or not ns.UI.W or not GuildSRDB then return end
     local lead = IsInGroup() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))
-    local show = BarEnabled() and lead and true or false
+    local show = (self.forceBar or (BarEnabled() and lead)) and true or false
     if show and not self.bar then self:CreateBar() end
     if self.bar then self.bar:SetShown(show) end
+end
+
+-- /gsr panel: ukáže / skryje panel aj mimo skupiny (napr. na nastavenie polohy)
+function RC:ToggleBarCommand()
+    self.forceBar = not (self.bar and self.bar:IsShown()) or nil
+    if self.forceBar and GuildSRDB.ui.leaderBar == false then GuildSRDB.ui.leaderBar = true end
+    self:UpdateBar()
+    if self.bar and self.bar:IsShown() then
+        ns:Print("Raid control panel: at the " .. (GuildSRDB.ui.leaderBarSide == "LEFT" and "left" or "right") .. " edge of the screen (the GSR tab). It shows by itself when you lead a group or are an assistant.", "important")
+    end
 end
 
 local barPending = false

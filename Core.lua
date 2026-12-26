@@ -1041,6 +1041,8 @@ SlashCmdList.GUILDSR = function(msg)
         ns.Comm:PrintVersions()
     elseif cmd == "rc" or cmd == "readycheck" then
         ns.RaidCheck:Start()
+    elseif cmd == "panel" then
+        ns.RaidCheck:ToggleBarCommand()
     elseif cmd == "buffs" then
         ns.RaidCheck:Toggle()
     elseif cmd == "fresh" then
