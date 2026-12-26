@@ -751,6 +751,8 @@ function UI:ShowMenu(anchor, entries)
     end
     m:SetScale(self:Scale())
     local width = math.max(anchor:GetWidth(), 140)
+    -- dlhé menu (napr. všetky inštancie) v stĺpcoch po najviac 22 riadkov
+    local perCol = #entries > 24 and math.ceil(#entries / math.ceil(#entries / 22)) or #entries
     for i, e in ipairs(entries) do
         local b = m.buttons[i]
         if not b then
@@ -768,8 +770,6 @@ function UI:ShowMenu(anchor, entries)
             m.buttons[i] = b
         end
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", m, "TOPLEFT", 1, -4 - (i - 1) * 22)
-        b:SetPoint("RIGHT", m, "RIGHT", -1, 0)
         b.text:SetText(e.text)
         local a = UI:Accent()
         b.mark:SetColorTexture(a[1], a[2], a[3], 1)
@@ -782,7 +782,14 @@ function UI:ShowMenu(anchor, entries)
         b:Show()
     end
     for i = #entries + 1, #m.buttons do m.buttons[i]:Hide() end
-    m:SetSize(width, #entries * 22 + 8)
+    local cols = math.max(1, math.ceil(#entries / math.max(1, perCol)))
+    for i = 1, #entries do
+        local b = m.buttons[i]
+        local col, row = math.floor((i - 1) / perCol), (i - 1) % perCol
+        b:SetPoint("TOPLEFT", m, "TOPLEFT", 1 + col * width, -4 - row * 22)
+        b:SetWidth(width - 2)
+    end
+    m:SetSize(width * cols, math.min(#entries, perCol) * 22 + 8)
     m:ClearAllPoints()
     m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
     m.catcher:Show()
@@ -793,15 +800,21 @@ function UI:HideMenu()
     if self.menu then self.menu:Hide() end
 end
 
-function UI:InstanceMenu(anchor, current, onPick)
+function UI:InstanceMenu(anchor, current, onPick, filter)
     local entries = {}
+    local header
     for _, key in ipairs(ns.Loot:Instances()) do
         local d = ns.LootData[key]
-        table.insert(entries, {
+        local kind = (d.size or 0) >= 10 and "Raids" or "Dungeons"
+        if (not filter or filter == kind) and kind ~= header then
+            header = kind
+            table.insert(entries, { text = W.HEX.muted .. kind:upper() .. "|r" })
+        end
+        if not filter or filter == kind then table.insert(entries, {
             text = string.format("%s  %s(%d)|r", d.name, W.HEX.muted, d.size or 0),
             checked = key == current,
             fn = function() onPick(key) end,
-        })
+        }) end
     end
     self:ShowMenu(anchor, entries)
 end

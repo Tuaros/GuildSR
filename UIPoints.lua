@@ -20,14 +20,21 @@ function UI:BuildPointsPage(p)
     self.pInstBtns = {}
     local x = 20
     for _, key in ipairs(ns.Loot:Instances()) do
-        local name = ns.LootData[key].name
-        local short = key == "UBRS" and "UBRS" or name:gsub("^The ", "")
-        local w = math.max(90, #short * 7 + 24)
-        local b = W.Btn(p, short, w, function() UI.pointsInst = key UI.pointsItem = nil UI:Refresh() end, nil, 24)
-        b:SetPoint("TOPLEFT", p, "TOPLEFT", x, -96)
-        x = x + w + 6
-        self.pInstBtns[key] = b
+        local d = ns.LootData[key]
+        if (d.size or 0) >= 10 then
+            local short = key == "UBRS" and "UBRS" or d.name:gsub("^The ", "")
+            local w = math.max(90, #short * 7 + 24)
+            local b = W.Btn(p, short, w, function() UI.pointsInst = key UI.pointsItem = nil UI:Refresh() end, nil, 24)
+            b:SetPoint("TOPLEFT", p, "TOPLEFT", x, -96)
+            x = x + w + 6
+            self.pInstBtns[key] = b
+        end
     end
+    -- dungeony: jedno tlačidlo s menu (je ich veľa)
+    self.pDungeonBtn = W.Btn(p, "Dungeons", 190, function(btn)
+        UI:InstanceMenu(btn, UI.pointsInst, function(key) UI.pointsInst = key UI.pointsItem = nil UI:Refresh() end, "Dungeons")
+    end, nil, 24)
+    self.pDungeonBtn:SetPoint("TOPLEFT", p, "TOPLEFT", x, -96)
 
     -- vľavo zoznam itemov
     self.pScroll = W.Scroll(p)
@@ -113,6 +120,9 @@ function UI:RefreshPoints()
     end
     local inst = self.pointsInst
     for key, b in pairs(self.pInstBtns) do W.SetActive(b, key == inst) end
+    local isDungeon = (ns.LootData[inst] and (ns.LootData[inst].size or 0) < 10)
+    self.pDungeonBtn:SetText(isDungeon and (ns.Loot:InstanceName(inst) .. "  v") or "Dungeons  v")
+    W.SetActive(self.pDungeonBtn, isDungeon)
     self.ph.crumb:SetText("Points  >  " .. H.text .. ns.Loot:InstanceName(inst) .. "|r")
     self.pHist:SetText(self.showHistory and "Leaderboard" or "Change history")
 
