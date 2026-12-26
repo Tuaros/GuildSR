@@ -511,7 +511,7 @@ function RC:BarButtons()
         { "Pull 10", function() RC:Pull(10) end, "Interface\\Icons\\Ability_Warrior_Charge", "10 second pull timer for the whole group (/countdown 10).", "10" },
         { "Pull 5", function() RC:Pull(5) end, "Interface\\Icons\\Ability_Warrior_Charge", "5 second pull timer for the whole group.", "5" },
         { "Stop pull", function() RC:Pull(0) end, "Interface\\RaidFrame\\ReadyCheck-NotReady", "Cancels the pull timer.", nil, true },
-        { "Role poll", function() RC:RolePoll() end, "Interface\\Icons\\Ability_Warrior_DefensiveStance", "Asks everyone in the group to pick their role (tank / healer / damage)." },
+        { "Role poll", function() RC:RolePoll() end, "ROLES", "Asks everyone in the group to pick their role (tank / healer / damage)." },
         { "Break", function() RC:AskBreak() end, "Interface\\Icons\\INV_Misc_PocketWatch_01", "Starts a break: you pick how many minutes and everyone with GuildSR sees a countdown bar. Click again to change or cancel it (0)." },
         { "GuildSR", function() if ns.UI then ns.UI:Toggle() end end, "Interface\\AddOns\\GuildSR\\Media\\GuildSR", "Opens the GuildSR window.", nil, true },
     }
@@ -525,7 +525,26 @@ local function IconButton(parent, d)
     bt.icon = bt:CreateTexture(nil, "ARTWORK")
     bt.icon:SetPoint("TOPLEFT", 3, -3)
     bt.icon:SetPoint("BOTTOMRIGHT", -3, 3)
-    bt.icon:SetTexture(d[3])
+    if d[3] == "ROLES" then
+        -- farebné ikonky rolí: štít (tank), kríž (healer), meč (damage)
+        local coords = { TANK = { 0, 19/64, 22/64, 41/64 }, HEALER = { 20/64, 39/64, 1/64, 20/64 }, DAMAGER = { 20/64, 39/64, 22/64, 41/64 } }
+        local atlas = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
+        local function role(r, size, point, x, y)
+            local t = bt:CreateTexture(nil, "ARTWORK")
+            t:SetSize(size, size)
+            t:SetPoint(point, x, y)
+            local ok = t.SetAtlas and type(C_Texture) == "table" and type(C_Texture.GetAtlasInfo) == "function" and C_Texture.GetAtlasInfo(atlas[r])
+            if ok then t:SetAtlas(atlas[r]) else
+                t:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-ROLES")
+                t:SetTexCoord(unpack(coords[r]))
+            end
+            return t
+        end
+        bt.roles = { role("TANK", 16, "TOPLEFT", 3, -3), role("HEALER", 13, "BOTTOMLEFT", 4, 4), role("DAMAGER", 16, "RIGHT", -3, -2) }
+        bt.icon:Hide()
+    else
+        bt.icon:SetTexture(d[3])
+    end
     if not d[6] then bt.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
     local hl = bt:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
