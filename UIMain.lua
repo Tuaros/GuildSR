@@ -267,6 +267,8 @@ UI.SETTINGS = {
     { key = "autoCloseRoll", label = "Close the roll window when the roll ends",  default = true },
     { key = "itemTooltip",  label = "Show SR info in item tooltips",             default = true },
     { key = "rcAutoOpen",   label = "Open the buff overview on a ready check (lead / assist)", default = true },
+    { key = "leaderBar",    label = "Show the group leader bar (Ready check, Buffs)", default = true,
+      set = function(v) GuildSRDB.ui.leaderBar = v if ns.RaidCheck then ns.RaidCheck:UpdateBar() end end },
 }
 
 ---------------------------------------------------------------------------

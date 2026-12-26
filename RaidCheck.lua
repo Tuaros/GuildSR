@@ -435,3 +435,71 @@ ns:On("GSR_RC_UPDATE", function() RC:Refresh() end)
 ns:On("GSR_READY", function()
     if ns.UI then function ns.UI:ShowRaidCheck() RC:Show() end end
 end)
+
+---------------------------------------------------------------------------
+-- Malý panel pre party / raid leadra a asistentov: zobrazí sa sám, keď si v skupine
+-- (Ready check, Buffs). Dá sa presunúť (ťahať za nápis) a vypnúť v Settings.
+---------------------------------------------------------------------------
+local function BarEnabled() return not (GuildSRDB and GuildSRDB.ui and GuildSRDB.ui.leaderBar == false) end
+
+function RC:CreateBar()
+    local W = ns.UI.W
+    local b = CreateFrame("Frame", "GuildSRLeaderBar", UIParent)
+    b:SetSize(236, 30)
+    W.Skin(b, W.C.bg, W.C.border)
+    b:SetFrameStrata("MEDIUM")
+    b:SetClampedToScreen(true)
+    b:SetMovable(true)
+    b:EnableMouse(true)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", b.StartMoving)
+    b:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint()
+        GuildSRDB.ui.leaderBarPos = { p, rp, x, y }
+    end)
+    local pos = GuildSRDB.ui.leaderBarPos
+    if type(pos) == "table" and pos[1] then b:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else b:SetPoint("TOP", UIParent, "TOP", 0, -120) end
+    b.title = W.Label(b, "GSR", "GameFontNormalSmall", W.C.muted)
+    b.title:SetPoint("LEFT", b, "LEFT", 8, 0)
+    b.rc = W.Btn(b, "Ready check", 96, function() RC:Start() end, "primary", 22)
+    b.rc:SetPoint("LEFT", b, "LEFT", 38, 0)
+    b.buffs = W.Btn(b, "Buffs", 60, function() RC:Toggle() end, nil, 22)
+    b.buffs:SetPoint("LEFT", b.rc, "RIGHT", 4, 0)
+    b.open = W.Btn(b, "GSR", 30, function() if ns.UI then ns.UI:Toggle() end end, nil, 22)
+    b.open:SetPoint("LEFT", b.buffs, "RIGHT", 4, 0)
+    W.Tip(b.rc, "Ready check", "Starts a ready check and shows the buffs and consumables of your group.")
+    W.Tip(b.buffs, "Buffs", "Opens / closes the buff overview of your group.")
+    W.Tip(b.open, "GuildSR", "Opens the GuildSR window.")
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("GuildSR - group leader")
+        GameTooltip:AddLine("Drag to move. Turn it off in GuildSR Settings.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScale(ns.UI:Scale())
+    self.bar = b
+end
+
+function RC:UpdateBar()
+    if not ns.UI or not ns.UI.W then return end
+    local lead = IsInGroup() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))
+    local show = BarEnabled() and lead and true or false
+    if show and not self.bar then self:CreateBar() end
+    if self.bar then
+        self.bar:SetShown(show)
+    end
+end
+
+local barPending = false
+local function BarSoon()
+    if barPending then return end
+    barPending = true
+    C_Timer.After(0.5, function() barPending = false RC:UpdateBar() end)
+end
+ns:On("GROUP_ROSTER_UPDATE", BarSoon)
+ns:On("PARTY_LEADER_CHANGED", BarSoon)
+ns:On("PLAYER_ENTERING_WORLD", BarSoon)
+ns:On("GSR_READY", function() C_Timer.After(2, BarSoon) end)
