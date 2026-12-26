@@ -501,17 +501,47 @@ function RC:RolePoll()
     if fn then fn() else ns:Print("Role poll is not available in this game version.", "important") end
 end
 
-local BTN_W, BTN_H = 104, 24
+-- tlačidlá panelu: ikonka + tooltip (názov, popis); badge = číslo na ikonke
+local BTN_W, BTN_H = 34, 34
 function RC:BarButtons()
     return {
-        { "Ready check", function() RC:Start() end, "primary", "Starts a ready check and shows the buffs and consumables of your group." },
-        { "Pull 10", function() RC:Pull(10) end, nil, "10 second pull timer for the whole group (/countdown 10)." },
-        { "Pull 5", function() RC:Pull(5) end, nil, "5 second pull timer." },
-        { "Stop pull", function() RC:Pull(0) end, nil, "Cancels the pull timer." },
-        { "Role poll", function() RC:RolePoll() end, nil, "Asks everyone in the group to pick their role (tank / healer / damage)." },
-        { "Break", function() RC:AskBreak() end, nil, "Starts a break: you pick how many minutes and everyone with GuildSR sees a countdown bar. Click again to change or cancel it." },
-        { "GuildSR", function() if ns.UI then ns.UI:Toggle() end end, nil, "Opens the GuildSR window." },
+        { "Ready check", function() RC:Start() end, "Interface\\RaidFrame\\ReadyCheck-Ready", "Starts a ready check and shows the buffs and consumables of your group.", nil, true },
+        { "Pull 10", function() RC:Pull(10) end, "Interface\\Icons\\Ability_Warrior_Charge", "10 second pull timer for the whole group (/countdown 10).", "10" },
+        { "Pull 5", function() RC:Pull(5) end, "Interface\\Icons\\Ability_Warrior_Charge", "5 second pull timer for the whole group.", "5" },
+        { "Stop pull", function() RC:Pull(0) end, "Interface\\RaidFrame\\ReadyCheck-NotReady", "Cancels the pull timer.", nil, true },
+        { "Role poll", function() RC:RolePoll() end, "Interface\\Icons\\Ability_Warrior_DefensiveStance", "Asks everyone in the group to pick their role (tank / healer / damage)." },
+        { "Break", function() RC:AskBreak() end, "Interface\\Icons\\INV_Misc_PocketWatch_01", "Starts a break: you pick how many minutes and everyone with GuildSR sees a countdown bar. Click again to change or cancel it (0)." },
+        { "GuildSR", function() if ns.UI then ns.UI:Toggle() end end, "Interface\\AddOns\\GuildSR\\Media\\GuildSR", "Opens the GuildSR window.", nil, true },
     }
+end
+
+local function IconButton(parent, d)
+    local W = ns.UI.W
+    local bt = CreateFrame("Button", nil, parent)
+    bt:SetSize(BTN_W, BTN_H)
+    W.Skin(bt, W.C.panel2, W.C.border2)
+    bt.icon = bt:CreateTexture(nil, "ARTWORK")
+    bt.icon:SetPoint("TOPLEFT", 3, -3)
+    bt.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    bt.icon:SetTexture(d[3])
+    if not d[6] then bt.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    local hl = bt:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.15)
+    if d[5] then
+        bt.badge = bt:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        bt.badge:SetPoint("BOTTOMRIGHT", -2, 2)
+        bt.badge:SetText(d[5])
+    end
+    bt:SetScript("OnClick", d[2])
+    bt:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, GuildSRDB.ui.leaderBarSide == "LEFT" and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
+        GameTooltip:SetText(d[1])
+        GameTooltip:AddLine(d[4], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    bt:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return bt
 end
 
 function RC:PlaceBar()
@@ -528,7 +558,7 @@ function RC:PlaceBar()
         b:SetSize(22, 70)
     else
         b.panel:Show()
-        b:SetSize(22 + BTN_W + 16, #b.btns * (BTN_H + 4) + 30)
+        b:SetSize(22 + BTN_W + 12, #b.btns * (BTN_H + 4) + 8)
     end
     b:SetPoint(side, UIParent, side, side == "RIGHT" and -x or x, y)
     b.tab:SetPoint(side == "RIGHT" and "RIGHT" or "LEFT", b, side == "RIGHT" and "RIGHT" or "LEFT", 0, 0)
@@ -593,13 +623,10 @@ function RC:CreateBar()
     W.Skin(panel, W.C.bg, W.C.border)
     b.btns = {}
     local list = self:BarButtons()
-    panel:SetSize(BTN_W + 16, #list * (BTN_H + 4) + 30)
-    local title = W.Label(panel, "RAID CONTROL", "GameFontDisableSmall")
-    title:SetPoint("TOP", panel, "TOP", 0, -8)
+    panel:SetSize(BTN_W + 12, #list * (BTN_H + 4) + 8)
     for i, d in ipairs(list) do
-        local bt = W.Btn(panel, d[1], BTN_W, d[2], d[3], BTN_H)
-        bt:SetPoint("TOP", panel, "TOP", 0, -24 - (i - 1) * (BTN_H + 4))
-        W.Tip(bt, d[1], d[4])
+        local bt = IconButton(panel, d)
+        bt:SetPoint("TOP", panel, "TOP", 0, -6 - (i - 1) * (BTN_H + 4))
         b.btns[i] = bt
     end
     b.panel = panel
