@@ -554,6 +554,9 @@ local OPP = { LEFT = "RIGHT", RIGHT = "LEFT", TOP = "BOTTOM", BOTTOM = "TOP" }
 
 function RC:PlaceBar()
     local b = self.bar
+    -- panel obsahuje zabezpečené tlačidlá (značky na zemi): v boji sa nesmie presúvať
+    if InCombatLockdown() then self.placePending = true return end
+    self.placePending = nil
     local ui = GuildSRDB.ui
     local side = BarSide()
     local horiz = side == "TOP" or side == "BOTTOM"
@@ -573,15 +576,29 @@ function RC:PlaceBar()
         b.tab.lbl:SetPoint("BOTTOM", b.tab, "BOTTOM", 0, 6)
         b.tab.txt:SetPoint("TOP", b.tab, "TOP", 0, -8)
     end
-    -- tlačidlá v paneli: pod sebou / vedľa seba
-    local len = n * (BTN_W + 4) + 8
+    -- položky v paneli (tlačidlá, nadpisy sekcií, značky): pod sebou / vedľa seba
+    local pos = 6
+    local secOpen = GuildSRDB.ui.rcSections or {}
+    for _, it in ipairs(b.items) do
+        local f = it.f
+        f:ClearAllPoints()
+        local visible = not it.sec or secOpen[it.sec]
+        if visible then
+            if horiz then f:SetPoint("LEFT", b.panel, "LEFT", pos, 0) else f:SetPoint("TOP", b.panel, "TOP", 0, -pos) end
+            f:Show()
+            pos = pos + it.size + 4
+        else
+            f:Hide()
+        end
+        if it.hdr then
+            local open = secOpen[it.hdr]
+            it.f.arrow:SetText(horiz and (open and "<" or ">") or (open and "^" or "v"))
+            if horiz then it.f:SetSize(18, BTN_H) else it.f:SetSize(BTN_W, 18) end
+        end
+    end
+    local len = pos + 2
     local thick = BTN_W + 12
     b.panel:SetSize(horiz and len or thick, horiz and thick or len)
-    for i, bt in ipairs(b.btns) do
-        bt:ClearAllPoints()
-        if horiz then bt:SetPoint("LEFT", b.panel, "LEFT", 6 + (i - 1) * (BTN_W + 4), 0)
-        else bt:SetPoint("TOP", b.panel, "TOP", 0, -6 - (i - 1) * (BTN_H + 4)) end
-    end
     b:ClearAllPoints()
     b.tab:ClearAllPoints()
     b.panel:ClearAllPoints()
@@ -634,6 +651,7 @@ function RC:CreateBar()
             })
             return
         end
+        if InCombatLockdown() then ns:Print("Can't change the panel in combat.", "important") return end
         GuildSRDB.ui.leaderBarCollapsed = not GuildSRDB.ui.leaderBarCollapsed or nil
         RC:PlaceBar()
     end)
@@ -667,14 +685,13 @@ function RC:CreateBar()
     -- panel s tlačidlami
     local panel = CreateFrame("Frame", nil, b)
     W.Skin(panel, W.C.bg, W.C.border)
-    b.btns = {}
-    local list = self:BarButtons()
-    panel:SetSize(BTN_W + 12, #list * (BTN_H + 4) + 8)
-    for i, d in ipairs(list) do
+    b.btns, b.items = {}, {}
+    for i, d in ipairs(self:BarButtons()) do
         local bt = IconButton(panel, d)
-        bt:SetPoint("TOP", panel, "TOP", 0, -6 - (i - 1) * (BTN_H + 4))
         b.btns[i] = bt
+        b.items[#b.items + 1] = { f = bt, size = BTN_W }
     end
+    self:AddMarkSections(b, panel)
     b.panel = panel
     -- Edit Mode z hry: modrý rámček cez panel, dá sa ťahať kamkoľvek
     local ov = CreateFrame("Button", nil, b)
@@ -889,10 +906,100 @@ function RC:ApplyBlizzRaidBar()
     elseif IsInGroup() and not m:IsShown() then m:Show() end
 end
 
+-- Značky: na cieľ (raid target icons) a na zem (world markers, ak ich hra má)
+local MARK_SIZE = 28
+local GROUND_ICON = { 6, 4, 3, 7, 1, 2, 5, 8 } -- poradie farieb značiek na zemi (modrá, zelená, fialová, ...)
+local function MarkIcon(i) return "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i end
+
+function RC:AddMarkSections(b, panel)
+    local W = ns.UI.W
+    local function header(key, title, tip)
+        local h = CreateFrame("Button", nil, panel)
+        h:SetSize(BTN_W, 18)
+        h.arrow = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        h.arrow:SetPoint("CENTER")
+        local hl = h:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.1)
+        h:SetScript("OnClick", function()
+            if InCombatLockdown() then ns:Print("Can't change the panel in combat.", "important") return end
+            GuildSRDB.ui.rcSections = GuildSRDB.ui.rcSections or {}
+            GuildSRDB.ui.rcSections[key] = not GuildSRDB.ui.rcSections[key] or nil
+            RC:PlaceBar()
+        end)
+        h:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText(title)
+            GameTooltip:AddLine(tip, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        h:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b.items[#b.items + 1] = { f = h, size = 18, hdr = key }
+    end
+    local function tipped(bt, title, tip)
+        bt:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText(title)
+            if tip then GameTooltip:AddLine(tip, 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        bt:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    local function markBtn(tex, secure, crop)
+        local bt = CreateFrame("Button", nil, panel, secure and "SecureActionButtonTemplate" or nil)
+        bt:SetSize(MARK_SIZE, MARK_SIZE)
+        W.Skin(bt, W.C.panel2, W.C.border2)
+        bt.icon = bt:CreateTexture(nil, "ARTWORK")
+        bt.icon:SetPoint("TOPLEFT", 3, -3)
+        bt.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        bt.icon:SetTexture(tex)
+        local hl = bt:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.15)
+        return bt
+    end
+    local NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
+    -- značky na cieľ
+    header("unit", "Unit marks", "Click to show / hide marks for your target.")
+    for i = 8, 1, -1 do
+        local bt = markBtn(MarkIcon(i))
+        bt:SetScript("OnClick", function()
+            if not UnitExists("target") then ns:Print("Target someone first.", "important") return end
+            SetRaidTarget("target", i)
+        end)
+        tipped(bt, NAMES[i], "Puts this mark on your target.")
+        b.items[#b.items + 1] = { f = bt, size = MARK_SIZE, sec = "unit" }
+    end
+    local clr = markBtn("Interface\\RaidFrame\\ReadyCheck-NotReady")
+    clr:SetScript("OnClick", function() if UnitExists("target") then SetRaidTarget("target", 0) end end)
+    tipped(clr, "Clear mark", "Removes the mark from your target.")
+    b.items[#b.items + 1] = { f = clr, size = MARK_SIZE, sec = "unit" }
+    -- značky na zem (zabezpečené tlačidlá z hry)
+    if type(PlaceRaidMarker) ~= "function" then return end
+    header("ground", "Ground marks", "Click to show / hide marks you place on the ground.")
+    local GNAMES = { "Blue", "Green", "Purple", "Red", "Yellow", "Orange", "Silver", "White" }
+    for i = 1, 8 do
+        local bt = markBtn(MarkIcon(GROUND_ICON[i]), true)
+        bt:RegisterForClicks("AnyUp", "AnyDown")
+        bt:SetAttribute("type", "worldmarker")
+        bt:SetAttribute("marker", i)
+        bt:SetAttribute("action", "set")
+        tipped(bt, GNAMES[i] .. " ground mark", "Click, then click on the ground to place it.")
+        b.items[#b.items + 1] = { f = bt, size = MARK_SIZE, sec = "ground" }
+    end
+    local gclr = markBtn("Interface\\RaidFrame\\ReadyCheck-NotReady", true)
+    gclr:RegisterForClicks("AnyUp", "AnyDown")
+    gclr:SetAttribute("type", "worldmarker")
+    gclr:SetAttribute("action", "clear")
+    tipped(gclr, "Clear ground marks", "Removes all ground marks.")
+    b.items[#b.items + 1] = { f = gclr, size = MARK_SIZE, sec = "ground" }
+end
+
 function RC:UpdateBar()
     if not ns.UI or not ns.UI.W or not GuildSRDB then return end
     local lead = IsInGroup() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))
     local show = (self.forceBar or self.editMode or (BarEnabled() and lead)) and true or false
+    if InCombatLockdown() then self.placePending = true return end
     if show and not self.bar then self:CreateBar() end
     if self.bar then self.bar:SetShown(show) end
 end
@@ -925,6 +1032,9 @@ local function BarSoon()
         if not ok and not RC.barErr then RC.barErr = true ns:Print("Raid control panel error: " .. tostring(err), "important") end
     end)
 end
+ns:On("PLAYER_REGEN_ENABLED", function()
+    if RC.placePending then RC.placePending = nil if RC.bar then RC:PlaceBar() end BarSoon() end
+end)
 ns:On("GROUP_ROSTER_UPDATE", BarSoon)
 ns:On("PARTY_LEADER_CHANGED", BarSoon)
 ns:On("PLAYER_ENTERING_WORLD", BarSoon)
