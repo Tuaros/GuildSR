@@ -22,6 +22,8 @@ function UI:BuildRaidPage(p)
     self.rEmpty:SetPoint("TOPLEFT", p, "TOPLEFT", 20, -110)
     self.rCreate = W.Btn(p, "Plan a raid", 140, function() UI.page = "officer" UI:Refresh() end, "primary", 30)
     self.rCreate:SetPoint("TOPLEFT", self.rEmpty, "BOTTOMLEFT", 0, -12)
+    self.rRH = W.Btn(p, "Import from Raid-Helper", 180, function() UI:ShowRaidHelperImport() end, nil, 30)
+    self.rRH:SetPoint("LEFT", self.rCreate, "RIGHT", 8, 0)
 
     -- lišta dochádzky
     self.rBar = CreateFrame("Frame", nil, p)
@@ -245,6 +247,7 @@ function UI:RefreshRaid()
     local officer = ns:IsOfficer()
     self.rEmpty:SetShown(not hasRaid)
     self.rCreate:SetShown(not hasRaid and officer)
+    self.rRH:SetShown(not hasRaid and officer and ns:IsSource())
     for _, el in ipairs({ self.rBar, self.rInfo, self.rScroll, self.rNone }) do
         el:SetShown(hasRaid)
     end

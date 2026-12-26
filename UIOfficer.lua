@@ -91,6 +91,9 @@ function UI:BuildOfficerPage(p)
         UI.oDay:SetText("") UI.oTime:SetText("")
     end, "primary", 32)
     self.oCreate:SetPoint("BOTTOMRIGHT", s1, "BOTTOMRIGHT", -16, 14)
+    self.oRH = W.Btn(s1, "Import from Raid-Helper", 170, function() UI:ShowRaidHelperImport() end, nil, 24)
+    self.oRH:SetPoint("TOPRIGHT", s1, "TOPRIGHT", -16, -10)
+    W.Tip(self.oRH, "Import from Raid-Helper", "Plans the raid from a Raid-Helper event (Discord bot): instance, date and time, and everyone who signed up with role, class and spec. Data owner only.")
     for _, e in ipairs({ self.oDay, self.oTime }) do
         e:HookScript("OnTextChanged", function() UI:UpdateRaidPreview() end)
     end
@@ -256,6 +259,7 @@ function UI:RefreshOfficer()
         return
     end
     self.oh.sub:SetText("Plan raids, set point rules and manage data")
+    if self.oRH then self.oRH:SetShown(ns:IsSource()) end
     self.oInst:SetText(ns.Loot:InstanceName(self.newInst))
     if not self.oSR:HasFocus() and strtrim(self.oSR:GetText() or "") == "" then self.oSR:SetText(tostring(st.config.srPerRaid)) end
     for i, qb in pairs(self.oQuick) do
