@@ -14,6 +14,7 @@ local CONFIG_FIELDS = {
     { "resetAfterMisses", "Reset after X absences", "After this many absences in a row (No-show) all of the player's points in that instance are reset to 0. Excused does not count." },
     { "rollTime", "Default roll time (s)", "How many seconds players have to /roll. The raid lead can change it for one raid in the Loot tab." },
     { "minQuality", "Min. quality in loot window", "Lowest item quality shown in the loot panel and recorded as a drop: 2 = green, 3 = blue, 4 = epic, 5 = legendary." },
+    { "rcOfficers", "Buff check for officers (0/1)", "1 = officers in the raid also see the buffs and consumables overview when a ready check starts. 0 = only the one who started the ready check (the raid lead) sees it. Players always see in chat what they are missing." },
     { "officerMaxRank", "Officer rank (0=GM) - GM only", "Which guild ranks count as officers in GuildSR, by rank number in the guild (0 = GM, 1 = the rank below, ...). Every rank up to this number is an officer: 0 = only the GM, 1 = GM and rank 1, 2 = GM, rank 1 and rank 2. Officers can plan raids and use the officer tools (with a data owner set, only the data owner changes data). Only the GM can change this." },
 }
 
@@ -108,7 +109,7 @@ function UI:BuildOfficerPage(p)
     self.oRaids.sf:SetPoint("BOTTOMRIGHT", s2, "BOTTOMRIGHT", -6, 8)
 
     -- Pravidlá bodov
-    local s3 = Section(b, "POINT RULES", 20, -360, 520, 210)
+    local s3 = Section(b, "POINT RULES", 20, -360, 520, 240)
     self.oFields = {}
     for i, f in ipairs(CONFIG_FIELDS) do
         local col = (i - 1) % 2
@@ -197,8 +198,14 @@ function UI:BuildOfficerPage(p)
     end
     s5:SetScript("OnSizeChanged", layoutData)
     self.oLayoutData = layoutData
-    W.Tip(add("Send data", 82, function() ns.Comm:BroadcastFull(true) end), "Send data",
-        "Sends YOUR data to everyone online and REPLACES theirs completely: raids (also closed), SRs, signups, attendance, awards, everyone's points, loot table changes and point rules (officer rank only from the GM). Your data also counts as the newest, so an officer with older data cannot overwrite it later.\n\nNot changed: personal settings, PUG sessions and PUG history, backups, the log (only added to). Unconfirmed SRs of players are re-sent, so they are not lost.\n\nNot needed normally - sync runs by itself. Use it after restoring a backup (/gsr restore) or to fix wrong data for everyone at once. Only the data owner can do it (the GM when no data owner is set).")
+    -- data owner: Send data; ostatní officeri: Request data (čerstvé dáta od data ownera)
+    local function isSender() return ns:CanForceSync() or not ns:Leader() end
+    self.oSend = add("Send data", 82, function()
+        if isSender() then ns.Comm:BroadcastFull(true) else ns.Comm:RequestFresh() end
+    end)
+    self.oSendRole = isSender
+    W.Tip(self.oSend, "Send data / Request data",
+        "REQUEST DATA (officers): asks the data owner for fresh data. The data owner collects SRs and signups from everyone online (like Sync SRs), waits a moment and sends you the result. Only when both of you are online, at most every 3 minutes for the whole guild, and not during combat or a roll.\n\nSEND DATA (data owner): Sends YOUR data to everyone online and REPLACES theirs completely: raids (also closed), SRs, signups, attendance, awards, everyone's points, loot table changes and point rules (officer rank only from the GM). Your data also counts as the newest, so an officer with older data cannot overwrite it later.\n\nNot changed: personal settings, PUG sessions and PUG history, backups, the log (only added to). Unconfirmed SRs of players are re-sent, so they are not lost.\n\nNot needed normally - sync runs by itself. Use it after restoring a backup (/gsr restore) or to fix wrong data for everyone at once. Only the data owner can do it (the GM when no data owner is set).")
     self.oLeader = add("Data owner: none", 150, function(btn) UI:LeaderMenu(btn) end)
     self.oLeader:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_TOP")
@@ -285,11 +292,12 @@ function UI:RefreshOfficer()
     self.oRaids:SetData(data)
 
     for key, e in pairs(self.oFields) do
-        if not e:HasFocus() then e:SetText(tostring(st.config[key])) end
+        if not e:HasFocus() then e:SetText(tostring(st.config[key] or 0)) end
     end
     local rankBox = self.oFields.officerMaxRank
     if ns:IsGM() then rankBox:Enable() rankBox:SetAlpha(1) else rankBox:Disable() rankBox:SetAlpha(0.5) end
     self.oItemHint:SetText("Instance: " .. ns.Loot:InstanceName(self.newInst) .. " (pick it under Plan a raid). Items from boss loot are added automatically.")
+    if self.oSend then self.oSend:SetText(self.oSendRole() and "Send data" or "Request data") end
     if self.oLayoutData then self.oLayoutData() end
     if self.oLeader then
         -- iba krstné meno, aby sa text zmestil do tlačidla (celé meno v tooltipe)
@@ -305,7 +313,7 @@ function UI:SaveConfig()
     local changed = 0
     for key, e in pairs(self.oFields) do
         local v = tonumber(e:GetText())
-        if v and v ~= st.config[key] then
+        if v and v ~= (st.config[key] or 0) then
             if ns:DoOp({ op = "config", key = key, value = v }) then changed = changed + 1 end
         end
     end

@@ -19,11 +19,11 @@ local sending = false
 local BULK = { FULL = true, SUSYNC = true, RAIDDATA = true, BACKUP = true }
 -- tieto správy sa prijmú iba z guild kanála (odosielateľ je určite člen guildy)
 local GUILD_ONLY = { OP = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR = true, FULLFOR = true,
-    RAIDREQ = true, RAIDDATA = true, BACKREQ = true, LEADREQ = true, LEADOK = true, LEADREADY = true }
+    RAIDREQ = true, RAIDDATA = true, BACKREQ = true, LEADREQ = true, LEADOK = true, LEADREADY = true, FRESHREQ = true }
 -- FULL príde buď celej guilde, alebo šepotom iba tomu, kto ho potrebuje
 local GUILD_OR_WHISPER = { FULL = true, ACK = true, SUACK = true, BACKUP = true }
 -- od hráča z iného realmu (cross-realm skupina) iba toto
-local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true }
+local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true, RCINFO = true }
 local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
 local inbox = {}
 local msgCounter = 0
@@ -636,6 +636,69 @@ handlers.HELLO = function(d, sender, channel, rawSender)
     end
 end
 
+---------------------------------------------------------------------------
+-- "Request fresh data": officer požiada data ownera (obaja online). Data owner stiahne dáta
+-- od všetkých online (ako Sync SRs), chvíľu počká a pošle officerovi aktuálne dáta.
+-- Najviac raz za 3 minúty a nie počas boja alebo rollu.
+---------------------------------------------------------------------------
+function Comm:RequestFresh()
+    local owner = ns:Leader()
+    if not owner then ns:Print("No data owner is set.", "important") return end
+    if ns.SameName(owner, ns.PlayerName()) then ns:Print("You are the data owner - use Sync SRs in the Raid tab.", "important") return end
+    if not ns:IsOfficer() then return end
+    local r = ns.roster[ns.Short(owner)]
+    if r and r.online == false then
+        ns:Print(owner .. " is offline - you can request data only when both of you are online.", "important") return
+    end
+    local v = Comm.versions[ns.Short(owner)]
+    if v and ns.VersionLess(v, "0.6.0") then
+        ns:Print(owner .. " uses an older GuildSR (v" .. v .. ") - ask them to update to v" .. ns.VERSION .. ".", "important") return
+    end
+    if Comm.freshAsked and GetTime() - Comm.freshAsked < 60 then ns:Print("Already asked - the data is on the way.", "important") return end
+    local asked = GetTime()
+    Comm.freshAsked = asked
+    Comm:Send("FRESHREQ", {})
+    ns:Print("Asked " .. owner .. " for fresh data. It can take a minute or two.", "important")
+    C_Timer.After(600, function()
+        if Comm.freshAsked == asked then
+            Comm.freshAsked = nil
+            ns:Print("No fresh data came from " .. owner .. " - they may have gone offline. Try again later.", "important")
+        end
+    end)
+end
+
+local freshLast, freshQueue, freshRunning = 0, {}, false
+local function FreshRun(tries)
+    local busy = InCombatLockdown() or (ns.Roll and ns.Roll.current and not ns.Roll.current.finished)
+    if busy and tries < 60 then C_Timer.After(10, function() FreshRun(tries + 1) end) return end
+    freshLast = GetTime()
+    Comm:RequestSR()
+    C_Timer.After(30, function()
+        for name, raw in pairs(freshQueue) do Comm:BroadcastFull(false, raw) end
+        freshQueue, freshRunning = {}, false
+    end)
+end
+
+handlers.FRESHREQ = function(d, sender, channel, rawSender)
+    if not ns:Leader() or not ns:IsSource() or not ns:IsOfficer(sender) then return end
+    freshQueue[sender] = rawSender or sender
+    if freshRunning then return end
+    if GetTime() - freshLast < 180 then
+        -- nedávno som dáta sťahoval: pošlem rovno to, čo mám
+        C_Timer.After(2, function()
+            for name, raw in pairs(freshQueue) do Comm:BroadcastFull(false, raw) end
+            freshQueue = {}
+        end)
+        return
+    end
+    freshRunning = true
+    FreshRun(0)
+end
+
+handlers.RCINFO = function(d, sender)
+    if ns.RaidCheck then ns.RaidCheck:OnInfo(d, sender) end
+end
+
 -- Kópia dát od data ownera (zálohu robí iba on): officer / GM si ju vyžiada, keď sú obaja online
 function Comm:RequestBackup()
     local owner = ns:Leader()
@@ -731,7 +794,11 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     local handover = d.handover and channel == "WHISPER" and ns:Leader() and ns.SameName(sender, ns:Leader())
     local force = (d.force and channel == "GUILD" and ns:CanForceSync(sender)) or reset or handover
     local theirHash = ns:StateHash(new)
-    if not force and theirHash == ns:StateHash(mine) then return end -- rovnaké dáta
+    local freshFromOwner = Comm.freshAsked and ns:Leader() and ns.SameName(sender, ns:Leader())
+    if not force and theirHash == ns:StateHash(mine) then -- rovnaké dáta
+        if freshFromOwner then Comm.freshAsked = nil ns:Print("Your data is already the same as " .. sender .. "'s.", "important") end
+        return
+    end
     local officerRaids = ns.DeepCopy(new.raids) -- čo má officer (pred spojením s mojimi dátami)
     if not ns.SameName(sender, ns.PlayerName()) and not reset then
         ns:Backup("data from " .. sender)
@@ -778,6 +845,7 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     ns.Signups:ResendMine(officerRaids)
     -- mal som niečo, čo officer nemal -> dať o sebe vedieť (officer si to vypýta a spojí)
     if ns:IsSource() and ns:StateHash() ~= theirHash then HelloAgain() end
+    if freshFromOwner then Comm.freshAsked = nil ns:Print("Fresh data from " .. sender .. " synced.", "important") end
     -- odovzdanie: potvrdiť súčasnému data ownerovi, aké dáta mám (porovná si ich so svojimi)
     if handover then Comm:Send("LEADOK", { from = sender, h = ns:StateHash() }) end
 end

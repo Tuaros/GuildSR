@@ -1034,11 +1034,15 @@ SlashCmdList.GUILDSR = function(msg)
         ns.Comm:RequestSR()
     elseif cmd == "versions" then
         ns.Comm:PrintVersions()
+    elseif cmd == "rc" or cmd == "readycheck" then
+        ns.RaidCheck:Start()
+    elseif cmd == "fresh" then
+        ns.Comm:RequestFresh()
     elseif cmd == "debug" then
         local st = ns:S()
         ns:Chat(string.format("guild=%s rev=%d officer=%s raids=%d", ns:GuildKey(), st.orev or 0, tostring(ns:IsOfficer()), #st.raidOrder))
     else
-        ns:Chat("Commands: /gsr (window), /gsr roll [item], /gsr sync, /gsr export, /gsr announce, /gsr autotrade, /gsr autopass, /gsr altclick, /gsr minimap, /gsr notify, /gsr whisper, /gsr hidewhispers, /gsr requestsr, /gsr versions, /gsr comm, /gsr chat, /gsr log, /gsr theme, /gsr settings, /gsr debug")
+        ns:Chat("Commands: /gsr (window), /gsr roll [item], /gsr sync, /gsr export, /gsr announce, /gsr autotrade, /gsr autopass, /gsr altclick, /gsr minimap, /gsr notify, /gsr whisper, /gsr hidewhispers, /gsr requestsr, /gsr fresh, /gsr rc (ready check), /gsr versions, /gsr comm, /gsr chat, /gsr log, /gsr theme, /gsr settings, /gsr debug")
     end
 end
 

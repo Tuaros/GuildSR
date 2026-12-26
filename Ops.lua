@@ -458,6 +458,7 @@ local CONFIG_KEYS = {
     srPerRaid = { 1, 20 }, bonusPerRaid = { 0, 1000 }, benchBonus = { 0, 1000 },
     latePenalty = { 0, 1000 }, noShowPenalty = { 0, 1000 }, resetAfterMisses = { 1, 20 },
     officerMaxRank = { 0, 9 }, rollTime = { 5, 120 }, minQuality = { 0, 5 },
+    rcOfficers = { 0, 1 }, -- officeri vidia prehľad buffov pri ready checku
 }
 
 function Ops.config(st, op, sender)

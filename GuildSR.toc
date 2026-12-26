@@ -35,4 +35,5 @@ UIRoll.lua
 UIPug.lua
 UISignups.lua
 Tooltip.lua
+RaidCheck.lua
 Minimap.lua
