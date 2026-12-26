@@ -437,60 +437,133 @@ ns:On("GSR_READY", function()
 end)
 
 ---------------------------------------------------------------------------
--- Malý panel pre party / raid leadra a asistentov: zobrazí sa sám, keď si v skupine
--- (Ready check, Buffs). Dá sa presunúť (ťahať za nápis) a vypnúť v Settings.
+-- Panel raid control pri okraji obrazovky (party / raid leader a asistenti).
+-- Ukáže sa sám v skupine; jazýčkom ho zbalíš k okraju, pravý klik na jazýček = vľavo / vpravo
+-- alebo vypnúť. Ťahaním jazýčka ho posunieš hore / dole. Vypína sa aj v Settings.
 ---------------------------------------------------------------------------
 local function BarEnabled() return not (GuildSRDB and GuildSRDB.ui and GuildSRDB.ui.leaderBar == false) end
+
+function RC:Pull(sec)
+    if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
+    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+        ns:Print("Only the group leader or an assistant can start a pull timer.", "important") return
+    end
+    if C_PartyInfo and C_PartyInfo.DoCountdown then C_PartyInfo.DoCountdown(sec)
+    else ns:Print("Pull timer is not available here - type /countdown " .. sec .. ".", "important") end
+end
+
+local BTN_W, BTN_H = 104, 24
+function RC:BarButtons()
+    return {
+        { "Ready check", function() RC:Start() end, "primary", "Starts a ready check and shows the buffs and consumables of your group." },
+        { "Buffs", function() RC:Toggle() end, nil, "Opens / closes the buff overview of your group." },
+        { "Pull 10", function() RC:Pull(10) end, nil, "10 second pull timer for the whole group (/countdown 10)." },
+        { "Pull 5", function() RC:Pull(5) end, nil, "5 second pull timer." },
+        { "Stop pull", function() RC:Pull(0) end, nil, "Cancels the pull timer." },
+        { "Sync SRs", function() ns.Comm:RequestSR() end, nil, "Asks everyone online to re-send their SRs and signups (data owner or raid lead)." },
+        { "GuildSR", function() if ns.UI then ns.UI:Toggle() end end, nil, "Opens the GuildSR window." },
+    }
+end
+
+function RC:PlaceBar()
+    local b = self.bar
+    local ui = GuildSRDB.ui
+    local side = ui.leaderBarSide == "LEFT" and "LEFT" or "RIGHT"
+    local y = tonumber(ui.leaderBarY) or 0
+    local collapsed = ui.leaderBarCollapsed
+    b:ClearAllPoints()
+    b.tab:ClearAllPoints()
+    if collapsed then
+        b.panel:Hide()
+        b:SetSize(22, 70)
+    else
+        b.panel:Show()
+        b:SetSize(22 + BTN_W + 16, #b.btns * (BTN_H + 4) + 30)
+    end
+    b:SetPoint(side, UIParent, side, 0, y)
+    b.tab:SetPoint(side == "RIGHT" and "RIGHT" or "LEFT", b, side == "RIGHT" and "RIGHT" or "LEFT", 0, 0)
+    b.panel:ClearAllPoints()
+    if side == "RIGHT" then b.panel:SetPoint("RIGHT", b.tab, "LEFT", 0, 0) else b.panel:SetPoint("LEFT", b.tab, "RIGHT", 0, 0) end
+    -- šípka na jazýčku: kam sa panel otvorí / zbalí
+    local open = not collapsed
+    b.tab.txt:SetText((side == "RIGHT") == open and ">" or "<")
+end
 
 function RC:CreateBar()
     local W = ns.UI.W
     local b = CreateFrame("Frame", "GuildSRLeaderBar", UIParent)
-    b:SetSize(236, 30)
-    W.Skin(b, W.C.bg, W.C.border)
     b:SetFrameStrata("MEDIUM")
     b:SetClampedToScreen(true)
-    b:SetMovable(true)
-    b:EnableMouse(true)
-    b:RegisterForDrag("LeftButton")
-    b:SetScript("OnDragStart", b.StartMoving)
-    b:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local p, _, rp, x, y = self:GetPoint()
-        GuildSRDB.ui.leaderBarPos = { p, rp, x, y }
+    -- jazýček pri okraji
+    local tab = CreateFrame("Button", nil, b)
+    tab:SetSize(22, 70)
+    W.Skin(tab, W.C.bg, W.C.border)
+    tab.txt = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    tab.txt:SetPoint("TOP", tab, "TOP", 0, -8)
+    tab.lbl = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    tab.lbl:SetPoint("BOTTOM", tab, "BOTTOM", 0, 6)
+    tab.lbl:SetText("G\nS\nR")
+    tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    tab:RegisterForDrag("LeftButton")
+    tab:SetScript("OnClick", function(_, mouse)
+        if mouse == "RightButton" then
+            ns.UI:ShowMenu(tab, {
+                { text = W.HEX.muted .. "Raid control|r" },
+                { text = "Dock left", checked = GuildSRDB.ui.leaderBarSide == "LEFT", fn = function() GuildSRDB.ui.leaderBarSide = "LEFT" RC:PlaceBar() end },
+                { text = "Dock right", checked = GuildSRDB.ui.leaderBarSide ~= "LEFT", fn = function() GuildSRDB.ui.leaderBarSide = "RIGHT" RC:PlaceBar() end },
+                { text = "Turn off (Settings to turn it on)", fn = function() GuildSRDB.ui.leaderBar = false RC:UpdateBar() end },
+            })
+            return
+        end
+        GuildSRDB.ui.leaderBarCollapsed = not GuildSRDB.ui.leaderBarCollapsed or nil
+        RC:PlaceBar()
     end)
-    local pos = GuildSRDB.ui.leaderBarPos
-    if type(pos) == "table" and pos[1] then b:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else b:SetPoint("TOP", UIParent, "TOP", 0, -120) end
-    b.title = W.Label(b, "GSR", "GameFontNormalSmall", W.C.muted)
-    b.title:SetPoint("LEFT", b, "LEFT", 8, 0)
-    b.rc = W.Btn(b, "Ready check", 96, function() RC:Start() end, "primary", 22)
-    b.rc:SetPoint("LEFT", b, "LEFT", 38, 0)
-    b.buffs = W.Btn(b, "Buffs", 60, function() RC:Toggle() end, nil, 22)
-    b.buffs:SetPoint("LEFT", b.rc, "RIGHT", 4, 0)
-    b.open = W.Btn(b, "GSR", 30, function() if ns.UI then ns.UI:Toggle() end end, nil, 22)
-    b.open:SetPoint("LEFT", b.buffs, "RIGHT", 4, 0)
-    W.Tip(b.rc, "Ready check", "Starts a ready check and shows the buffs and consumables of your group.")
-    W.Tip(b.buffs, "Buffs", "Opens / closes the buff overview of your group.")
-    W.Tip(b.open, "GuildSR", "Opens the GuildSR window.")
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("GuildSR - group leader")
-        GameTooltip:AddLine("Drag to move. Turn it off in GuildSR Settings.", 1, 1, 1, true)
+    -- ťahanie jazýčka: iba hore / dole pozdĺž okraja
+    tab:SetScript("OnDragStart", function()
+        tab.dragging = true
+        tab:SetScript("OnUpdate", function()
+            local _, cy = GetCursorPosition()
+            local scale = b:GetEffectiveScale()
+            local half = UIParent:GetHeight() * UIParent:GetEffectiveScale() / scale / 2
+            GuildSRDB.ui.leaderBarY = math.floor(math.max(-half + 40, math.min(half - 40, cy / scale - half)))
+            RC:PlaceBar()
+        end)
+    end)
+    tab:SetScript("OnDragStop", function() tab.dragging = nil tab:SetScript("OnUpdate", nil) end)
+    tab:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("GuildSR raid control")
+        GameTooltip:AddLine("Click: open / hide.  Drag: move up / down.  Right-click: left / right side or turn off.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b.tab = tab
+    -- panel s tlačidlami
+    local panel = CreateFrame("Frame", nil, b)
+    W.Skin(panel, W.C.bg, W.C.border)
+    b.btns = {}
+    local list = self:BarButtons()
+    panel:SetSize(BTN_W + 16, #list * (BTN_H + 4) + 30)
+    local title = W.Label(panel, "RAID CONTROL", "GameFontDisableSmall")
+    title:SetPoint("TOP", panel, "TOP", 0, -8)
+    for i, d in ipairs(list) do
+        local bt = W.Btn(panel, d[1], BTN_W, d[2], d[3], BTN_H)
+        bt:SetPoint("TOP", panel, "TOP", 0, -24 - (i - 1) * (BTN_H + 4))
+        W.Tip(bt, d[1], d[4])
+        b.btns[i] = bt
+    end
+    b.panel = panel
     b:SetScale(ns.UI:Scale())
     self.bar = b
+    self:PlaceBar()
 end
 
 function RC:UpdateBar()
-    if not ns.UI or not ns.UI.W then return end
+    if not ns.UI or not ns.UI.W or not GuildSRDB then return end
     local lead = IsInGroup() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))
     local show = BarEnabled() and lead and true or false
     if show and not self.bar then self:CreateBar() end
-    if self.bar then
-        self.bar:SetShown(show)
-    end
+    if self.bar then self.bar:SetShown(show) end
 end
 
 local barPending = false
