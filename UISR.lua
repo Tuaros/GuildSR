@@ -277,6 +277,14 @@ function UI:BuildSRPage(p)
         self.srCats[c[1]] = b
     end
 
+    -- moje rezervácie: výrazné tlačidlo vpravo v riadku filtrov (zlaté, s počtom)
+    self.srShowRes = W.Btn(center, "My reserves", 124, function()
+        UI.srFilterCat = UI.srFilterCat == "reserved" and "all" or "reserved"
+        UI:RefreshSR()
+    end, "primary", 24)
+    self.srShowRes:SetPoint("TOPRIGHT", center, "TOPRIGHT", -16, -96)
+    W.Tip(self.srShowRes, "My reserves", "Shows only the items you reserved for this raid. Click again to show all items.")
+
     self.itemScroll = W.Scroll(center)
     self.itemScroll:SetPoint("TOPLEFT", center, "TOPLEFT", 16, -130)
     self.itemScroll:SetPoint("BOTTOMRIGHT", center, "BOTTOMRIGHT", -12, 114)
@@ -298,23 +306,16 @@ function UI:BuildSRPage(p)
         UI:Refresh()
     end, nil, 30)
     self.srRevert:SetPoint("RIGHT", self.srSubmit, "LEFT", -8, 0)
-    -- zobraziť iba rezervované itemy (prepínač, predtým filter hore)
-    self.srShowRes = W.Btn(bp, "Show reserved", 110, function()
-        UI.srFilterCat = UI.srFilterCat == "reserved" and "all" or "reserved"
-        UI:RefreshSR()
-    end, nil, 30)
-    self.srShowRes:SetPoint("RIGHT", self.srRevert, "LEFT", -8, 0)
-    W.Tip(self.srShowRes, "Show reserved", "Shows only the items you reserved for this raid. Click again to show all items.")
-    self.srResLabel:SetPoint("RIGHT", self.srShowRes, "LEFT", -14, 0)
+    self.srResLabel:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
     self.srResLabel:SetJustifyH("LEFT")
     self.srResLabel:SetWordWrap(false)
     self.srBar = W.Bar(bp, 8)
     self.srBar:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -38)
-    self.srBar:SetPoint("RIGHT", self.srShowRes, "LEFT", -14, 0)
+    self.srBar:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
     self.srBar.wantWidth = 200
     self.srStatus = W.Label(bp, "", "GameFontHighlightSmall")
     self.srStatus:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -56)
-    self.srStatus:SetPoint("RIGHT", self.srShowRes, "LEFT", -14, 0)
+    self.srStatus:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
     self.srStatus:SetJustifyH("LEFT")
     self.srStatus:SetJustifyV("TOP")
     self.srStatus:SetHeight(28)
@@ -602,8 +603,10 @@ function UI:RefreshSR()
     for key, b in pairs(self.srCats) do W.SetActive(b, key == self.srFilterCat) end
     if self.srShowRes then
         local on = self.srFilterCat == "reserved"
+        local r = self:SRRaid()
+        local n = r and #(self:GetSel(r) or {}) or 0
         W.SetActive(self.srShowRes, on)
-        self.srShowRes:SetText(on and "Show all items" or "Show reserved")
+        self.srShowRes:SetText(on and "Show all items" or (r and string.format("My reserves %d/%d", n, r.srCount or 0) or "My reserves"))
     end
 
     local closed = raid and raid.status == "closed"
@@ -730,8 +733,8 @@ function UI:RefreshSR()
         local saved = raid.sr[target] or {}
         local changed = #saved ~= #sel
         if not changed then for i = 1, #sel do if saved[i] ~= sel[i] then changed = true end end end
-        self.srResLabel:SetText(string.format("%s  %s%d / %d|r", forOther and (target .. "'s reserves") or "Your reserves",
-            H.white, #sel, raid.srCount))
+        self.srResLabel:SetText(string.format("%s for %s  ·  %s%d / %d|r", forOther and (target .. "'s reserves") or "Your reserves",
+            date("%a %d.%m.", ns.RaidDate(raid)), H.white, #sel, raid.srCount))
         W.SetBar(self.srBar, #sel / math.max(1, raid.srCount))
         local status
         if closed then status = H.muted .. "Raid closed - SRs can no longer be changed.|r"
