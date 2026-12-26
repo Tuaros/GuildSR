@@ -505,12 +505,10 @@ local BTN_W, BTN_H = 104, 24
 function RC:BarButtons()
     return {
         { "Ready check", function() RC:Start() end, "primary", "Starts a ready check and shows the buffs and consumables of your group." },
-        { "Buffs", function() RC:Toggle() end, nil, "Opens / closes the buff overview of your group." },
         { "Pull 10", function() RC:Pull(10) end, nil, "10 second pull timer for the whole group (/countdown 10)." },
         { "Pull 5", function() RC:Pull(5) end, nil, "5 second pull timer." },
         { "Stop pull", function() RC:Pull(0) end, nil, "Cancels the pull timer." },
         { "Role poll", function() RC:RolePoll() end, nil, "Asks everyone in the group to pick their role (tank / healer / damage)." },
-        { "Sync SRs", function() ns.Comm:RequestSR() end, nil, "Asks everyone online to re-send their SRs and signups (data owner or raid lead)." },
         { "GuildSR", function() if ns.UI then ns.UI:Toggle() end end, nil, "Opens the GuildSR window." },
     }
 end
