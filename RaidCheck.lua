@@ -610,9 +610,16 @@ end
 function RC:ToggleBarCommand()
     self.forceBar = not (self.bar and self.bar:IsShown()) or nil
     if self.forceBar and GuildSRDB.ui.leaderBar == false then GuildSRDB.ui.leaderBar = true end
-    self:UpdateBar()
-    if self.bar and self.bar:IsShown() then
-        ns:Print("Raid control panel: at the " .. (GuildSRDB.ui.leaderBarSide == "LEFT" and "left" or "right") .. " edge of the screen (the GSR tab). It shows by itself when you lead a group or are an assistant.", "important")
+    local ok, err = pcall(self.UpdateBar, self)
+    if not ok then ns:Print("Raid control panel error: " .. tostring(err), "important") return end
+    local b = self.bar
+    if b and b:IsShown() then
+        local x, y = b:GetCenter()
+        ns:Print(string.format("Raid control panel shown at the %s edge (center %d, %d; screen %d x %d).",
+            GuildSRDB.ui.leaderBarSide == "LEFT" and "left" or "right", math.floor(x or -1), math.floor(y or -1),
+            math.floor(UIParent:GetWidth()), math.floor(UIParent:GetHeight())), "important")
+    else
+        ns:Print("Raid control panel hidden.", "important")
     end
 end
 
@@ -620,7 +627,11 @@ local barPending = false
 local function BarSoon()
     if barPending then return end
     barPending = true
-    C_Timer.After(0.5, function() barPending = false RC:UpdateBar() end)
+    C_Timer.After(0.5, function()
+        barPending = false
+        local ok, err = pcall(RC.UpdateBar, RC)
+        if not ok and not RC.barErr then RC.barErr = true ns:Print("Raid control panel error: " .. tostring(err), "important") end
+    end)
 end
 ns:On("GROUP_ROSTER_UPDATE", BarSoon)
 ns:On("PARTY_LEADER_CHANGED", BarSoon)
