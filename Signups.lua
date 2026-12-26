@@ -920,7 +920,12 @@ function S:ImportRaidHelper(d, inst)
     for _, e in ipairs(d.signups) do if type(e) == "table" and e.name then list[#list + 1] = e end end
     table.sort(list, function(a, b) return (tonumber(a.position) or 999) < (tonumber(b.position) or 999) end)
     for i, e in ipairs(list) do
-        local name, inGuild = MatchName(e.name)
+        local uid = tostring(e.userId or e.userid or "")
+        local map = self:DiscordNames()
+        local rec = uid ~= "" and map[uid] or nil
+        local name, inGuild
+        if rec and rec.n then name, inGuild = rec.n, true
+        else name, inGuild = MatchName(e.name) end
         if not inGuild then notGuild[#notGuild + 1] = tostring(e.name) end
         local rhClass = tostring(e.className or e.class or e.cClassName or e.cClass or "")
         local status = RH_STATUS[rhClass] or "signed"
@@ -929,6 +934,15 @@ function S:ImportRaidHelper(d, inst)
         if not S.SPECS[class] then class = RH_SPECCLASS[specRaw] end
         local r = ns.roster and ns.roster[name]
         class = class or (r and r.class)
+        -- zapamätať Discord meno -> postava (panel Discord names; ručné spárovanie sa neprepíše)
+        if uid ~= "" then
+            rec = rec or {}
+            rec.d, rec.t = tostring(e.name), ns.Now()
+            rec.class = class or rec.class
+            rec.raw = name -- meno, pod ktorým je signup v addone
+            if not rec.manual then rec.n = inGuild and name or nil end
+            map[uid] = rec
+        end
         local spec = RH_SPEC[specRaw] or specRaw:gsub("%d+$", "")
         if class == "DRUID" and spec == "Feral" then spec = "Feral (cat)" end
         if not (class and self:SpecInfo(class, spec)) then spec = nil end
@@ -956,4 +970,42 @@ function S:ImportRaidHelper(d, inst)
         end
     end
     return { raid = raid, created = created, added = added, changed = changed, same = same, skipped = skipped, notGuild = notGuild }
+end
+
+---------------------------------------------------------------------------
+-- Párovanie Discord mien s postavami v guilde (lokálne, pre každú guildu zvlášť)
+-- [userId] = { d = Discord meno, n = postava, manual = ručne, class, raw = meno signupu, t }
+---------------------------------------------------------------------------
+function S:DiscordNames()
+    GuildSRDB.discordNames = GuildSRDB.discordNames or {}
+    local key = ns:GuildKey()
+    GuildSRDB.discordNames[key] = GuildSRDB.discordNames[key] or {}
+    return GuildSRDB.discordNames[key]
+end
+
+-- Spárovať (alebo zrušiť, char = nil). Otvorené raidy: signup pod starým menom presunie na postavu.
+function S:PairDiscord(uid, char)
+    local rec = self:DiscordNames()[uid]
+    if not rec then return end
+    local old = rec.raw
+    if char then
+        rec.n, rec.manual, rec.raw = char, true, char
+    else
+        rec.n, rec.manual = nil, nil
+        return
+    end
+    if not old or old == char or not ns:IsSource() then return end
+    local moved = 0
+    for _, r in pairs(ns:S().raids) do
+        local su = r.status ~= "closed" and r.signups and r.signups[old]
+        if su and not (r.signups[char]) then
+            local now = ns.Now()
+            if ns:DoOp({ op = "signup", id = r.id, name = char, status = su.status, role = su.role, spec = su.spec,
+                class = su.class, note = su.note, t = su.t, u = now }) then
+                ns:DoOp({ op = "signup", id = r.id, name = old, u = now })
+                moved = moved + 1
+            end
+        end
+    end
+    if moved > 0 then ns:Print(string.format("%s is now %s (signup moved in %d raid%s).", rec.d, char, moved, moved == 1 and "" or "s")) end
 end

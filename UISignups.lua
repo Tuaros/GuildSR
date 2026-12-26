@@ -27,7 +27,10 @@ function UI:BuildSignupsPage(p)
     -- vľavo: nadchádzajúce raidy
     self.suList = W.CreateList(p, { { w = LIST_W - 24 } }, 12, 44)
     self.suList.sf:SetPoint("TOPLEFT", p, "TOPLEFT", 16, -96)
-    self.suList.sf:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 60)
+    self.suList.sf:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 94)
+    self.suNames = W.Btn(p, "Discord names", LIST_W, function() UI:ToggleDiscordNames() end, nil, 28)
+    self.suNames:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 56)
+    W.Tip(self.suNames, "Discord names", "Pair Discord names from Raid-Helper with characters in the guild. GuildSR remembers it for every next import.")
     self.suImport = W.Btn(p, "Import from Raid-Helper", LIST_W, function() UI:ShowRaidHelperImport() end, nil, 28)
     self.suImport:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 22)
     W.Tip(self.suImport, "Import from Raid-Helper",
@@ -294,7 +297,7 @@ function UI:RefreshSignups()
     for _, el in ipairs({ d.title, d.me, d.sub, d.spec, d.signBtn, d.tentBtn, d.benchBtn, d.noBtn, d.scroll }) do el:SetShown(has) end
     for _, b in pairs(d.stats) do b:SetShown(has) end
     d.tools:SetShown(has and officer)
-    if self.suImport then self.suImport:SetShown(ns:IsSource()) end
+    if self.suImport then self.suImport:SetShown(ns:IsSource()) self.suNames:SetShown(ns:IsSource()) end
     d.empty:SetShown(not has)
     if not has then
         d.empty:SetText(officer and "No raid planned. Plan one in the Officer tab - it shows up here for signups." or "No raid planned yet.")
@@ -456,8 +459,9 @@ function UI:ShowRaidHelperImport()
                 ns.Loot:InstanceName(r.instance), date("%a %d.%m. %H:%M", ns.RaidDate(r)), res.created and " (raid planned)" or "",
                 res.added, res.changed, res.same)
             if res.skipped > 0 then msg = msg .. string.format(", %d skipped (removed in GuildSR)", res.skipped) end
-            if #res.notGuild > 0 then msg = msg .. ". Not found in the guild (check the names): " .. table.concat(res.notGuild, ", ") end
+            if #res.notGuild > 0 then msg = msg .. ". Not found in the guild: " .. table.concat(res.notGuild, ", ") .. " - pair them in Discord names" end
             ns:Print(msg .. ".", "important")
+            if #res.notGuild > 0 then C_Timer.After(0, function() UI:ToggleDiscordNames(true) end) end
             f.eb:SetText("")
             f:Hide()
             UI.suRaid = r.id
@@ -476,4 +480,124 @@ function UI:ShowRaidHelperImport()
     self.rhImport.status:SetText("")
     self.rhImport:Show()
     self.rhImport.eb:SetFocus()
+end
+
+---------------------------------------------------------------------------
+-- Panel Discord names: Discord meno -> postava v guilde (vpravo vedľa hlavného okna)
+---------------------------------------------------------------------------
+local DN_ROW = 30
+function UI:ToggleDiscordNames(show)
+    if not self.dnFrame then
+        local f = W.Window("GuildSRDiscordNames", 380, 520, "DISCORD NAMES")
+        f:Hide()
+        local help = W.Label(f, "Raid-Helper uses Discord names. Pair each one with a character in the guild - GuildSR remembers it for the next imports and moves their signup.", "GameFontHighlightSmall", C.muted)
+        help:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -34)
+        help:SetPoint("RIGHT", f, "RIGHT", -16, 0)
+        help:SetJustifyH("LEFT")
+        help:SetSpacing(2)
+        local sf = W.Scroll(f)
+        sf:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -84)
+        sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 14)
+        f.sf, f.rows = sf, {}
+        f.empty = W.Label(sf.content, "No Discord names yet - import a Raid-Helper event first.", "GameFontHighlightSmall", C.muted)
+        f.empty:SetPoint("TOPLEFT", 4, -6)
+        self.dnFrame = f
+        f:SetScale(self:Scale())
+    end
+    local f = self.dnFrame
+    if show == nil then show = not f:IsShown() end
+    if not show then f:Hide() return end
+    f:ClearAllPoints()
+    if self.frame and self.frame:IsShown() then f:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 4, 0) else f:SetPoint("CENTER") end
+    f:Show()
+    self:RefreshDiscordNames()
+end
+
+function UI:RefreshDiscordNames()
+    local f = self.dnFrame
+    if not f or not f:IsShown() then return end
+    local map = S:DiscordNames()
+    local list = {}
+    for uid, rec in pairs(map) do list[#list + 1] = { uid = uid, rec = rec } end
+    table.sort(list, function(a, b)
+        if (a.rec.n ~= nil) ~= (b.rec.n ~= nil) then return a.rec.n == nil end -- nespárovaní hore
+        return (a.rec.d or ""):lower() < (b.rec.d or ""):lower()
+    end)
+    for i, e in ipairs(list) do
+        local r = f.rows[i]
+        if not r then
+            r = CreateFrame("Frame", nil, f.sf.content)
+            r:SetSize(340, DN_ROW - 4)
+            r:SetPoint("TOPLEFT", f.sf.content, "TOPLEFT", 0, -(i - 1) * DN_ROW)
+            W.Skin(r, C.panel2, C.border2)
+            r.icon = r:CreateTexture(nil, "ARTWORK")
+            r.icon:SetSize(16, 16)
+            r.icon:SetPoint("LEFT", 6, 0)
+            r.dname = W.Label(r, "", "GameFontHighlightSmall")
+            r.dname:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+            r.dname:SetWidth(130)
+            r.dname:SetWordWrap(false)
+            r.pick = W.Btn(r, "", 160, nil, nil, 22)
+            r.pick:SetPoint("RIGHT", -4, 0)
+            f.rows[i] = r
+        end
+        local rec, uid = e.rec, e.uid
+        local cls = rec.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[rec.class]
+        if rec.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[rec.class] then
+            r.icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+            r.icon:SetTexCoord(unpack(CLASS_ICON_TCOORDS[rec.class]))
+            r.icon:Show()
+        else
+            r.icon:Hide()
+        end
+        r.dname:SetText(rec.d or uid)
+        if cls then r.dname:SetTextColor(cls.r, cls.g, cls.b) else r.dname:SetTextColor(1, 1, 1) end
+        if rec.n then
+            r.pick:SetText(ns:ClassColorName(rec.n) .. (rec.manual and "" or (H.muted .. "  (auto)|r")))
+        else
+            r.pick:SetText(H.yellow .. "Pick character|r")
+        end
+        r.pick:SetScript("OnClick", function(btn) UI:DiscordPickMenu(btn, uid) end)
+        r:Show()
+    end
+    for i = #list + 1, #f.rows do f.rows[i]:Hide() end
+    f.empty:SetShown(#list == 0)
+    f.sf:SetContentHeight(math.max(10, #list * DN_ROW))
+end
+
+function UI:DiscordPickMenu(anchor, uid)
+    local rec = S:DiscordNames()[uid]
+    if not rec then return end
+    local function pair(n)
+        S:PairDiscord(uid, n)
+        UI:RefreshDiscordNames()
+        UI:Refresh()
+    end
+    local entries = { { text = H.muted .. "Pair " .. (rec.d or "?") .. " with:|r" } }
+    entries[#entries + 1] = { text = "Type a name...", fn = function()
+        W.Ask("Character name (first name is enough):", "", function(txt)
+            txt = strtrim(txt or "")
+            if txt == "" then return end
+            for full in pairs(ns.roster or {}) do
+                if ns.SameName(full, txt) then pair(full) return end
+            end
+            ns:Print(txt .. " is not in the guild (or the name is ambiguous).", "important")
+        end)
+    end }
+    -- hráči v guilde rovnakého povolania (ak ho poznáme), inak všetci
+    local names = {}
+    for full, info in pairs(ns.roster or {}) do
+        if not rec.class or info.class == rec.class then names[#names + 1] = full end
+    end
+    table.sort(names)
+    for i = 1, math.min(#names, 60) do
+        local n = names[i]
+        entries[#entries + 1] = { text = ns:ClassColorName(n), fn = function() pair(n) end }
+    end
+    if rec.n then entries[#entries + 1] = { text = H.red .. "Remove pairing|r", fn = function() pair(nil) end } end
+    entries[#entries + 1] = { text = H.muted .. "Forget this Discord name|r", fn = function()
+        S:DiscordNames()[uid] = nil
+        UI:RefreshDiscordNames()
+    end }
+    self:ShowMenu(anchor, entries)
 end
