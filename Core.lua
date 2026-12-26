@@ -924,7 +924,12 @@ ns:On("GROUP_ROSTER_UPDATE", function()
     C_Timer.After(1, function()
         groupPending = false
         if ns:RebuildAliases() then ns:MigrateNames() end
+        -- tlačidlá Ready check / Buffs závisia od skupiny a od toho, či som leader / asistent
+        if ns.UI and ns.UI.frame and ns.UI.frame:IsShown() then ns.UI:Refresh() end
     end)
+end)
+ns:On("PARTY_LEADER_CHANGED", function()
+    if ns.UI and ns.UI.frame and ns.UI.frame:IsShown() then ns.UI:Refresh() end
 end)
 
 ns:On("PLAYER_GUILD_UPDATE", function()
