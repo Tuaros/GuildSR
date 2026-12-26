@@ -118,7 +118,6 @@ function H:Create()
     local UI = ns.UI
     local W, C = UI.W, UI.W.C
     local f = W.Window("GuildSRHowToFrame", 640, 480, "HOW TO USE GUILDSR")
-    f:SetPoint("CENTER")
     f:Hide()
     self.frame = f
 
@@ -168,6 +167,17 @@ function H:Create()
     open:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
 end
 
+-- pri otvorení: vpravo vedľa hlavného okna (zarovnané dole), inak v strede obrazovky
+function H:Place()
+    local f, main = self.frame, ns.UI.frame
+    f:ClearAllPoints()
+    if main and main:IsShown() then
+        f:SetPoint("BOTTOMLEFT", main, "BOTTOMRIGHT", 4, 0)
+    else
+        f:SetPoint("CENTER", UIParent, "CENTER")
+    end
+end
+
 function H:Index(key)
     for i, t in ipairs(self.TOPICS) do if t.key == key then return i end end
     return 1
@@ -197,6 +207,7 @@ function H:Show(key)
     if self.scroll.UpdateThumb then self.scroll:UpdateThumb() end
     self.prev:SetEnabled(i > 1)
     self.next:SetEnabled(i < #self.TOPICS)
+    if not self.frame:IsShown() then self:Place() end
     self.frame:Show()
 end
 
