@@ -623,8 +623,11 @@ function RC:PlaceBar()
                 h:ClearAllPoints()
                 h:SetSize(120, 18)
                 h.arrow:SetText(secOpen[r.hdr.hdr] and "v" or ">")
+                -- šípka a text spolu v strede riadku
+                h.label:ClearAllPoints()
+                h.label:SetPoint("CENTER", h, "CENTER", 7, 0)
                 h.arrow:ClearAllPoints()
-                h.arrow:SetPoint("LEFT", h, "LEFT", 4, 0)
+                h.arrow:SetPoint("RIGHT", h.label, "LEFT", -6, 0)
                 h.label:Show()
                 if side == "TOP" then h:SetPoint("TOPLEFT", b.panel, "TOPLEFT", 6, -y) else h:SetPoint("BOTTOMLEFT", b.panel, "BOTTOMLEFT", 6, y) end
                 h:Show()
