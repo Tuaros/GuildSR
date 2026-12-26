@@ -795,3 +795,137 @@ function S:InviteSignups(raid, which)
     C_Timer.After(181, function() if inv == mine then S:InviteStep() end end)
     self:InviteStep()
 end
+
+---------------------------------------------------------------------------
+-- Import z Raid-Helper (Discord bot): JSON z raid-helper.xyz/api/event/<id>
+-- Hráč vloží celý text, addon nájde (alebo vytvorí) raid a pridá prihlásených.
+---------------------------------------------------------------------------
+local RH_ROLE = { Tanks = "TANK", Healers = "HEAL", Melee = "MDPS", Ranged = "RDPS" }
+local RH_STATUS = { Bench = "bench", Tentative = "tentative", Absence = "absent", Late = "signed" }
+local RH_TANKSPEC = { Protection = "WARRIOR", Protection1 = "PALADIN", Guardian = "DRUID" }
+local RH_SPEC = { Beastmastery = "Beast Mastery", Guardian = "Feral (bear)" }
+local RH_ALIAS = { ony = "ONYXIA", ubrs = "UBRS", lbrs = "LBRS", strat = "STRAT", scholo = "SCHOLO", brd = "BRD" }
+
+function S:RaidHelperURL(text)
+    local id = tostring(text or ""):match("raid%-helper%.%a+/event/(%d+)") or tostring(text or ""):match("^%s*(%d%d%d%d%d%d%d%d+)%s*$")
+    return id and ("https://raid-helper.xyz/api/event/" .. id) or nil
+end
+
+function S:ParseRaidHelper(text)
+    text = tostring(text or "")
+    local start = text:find("{", 1, true)
+    if not start then
+        local url = self:RaidHelperURL(text)
+        if url then return nil, "That is the event link. Open " .. url .. " in your browser, copy everything (Ctrl+A, Ctrl+C) and paste it here." end
+        return nil, "Paste the text from raid-helper.xyz/api/event/<event ID>."
+    end
+    local ok, d = pcall(ns.JsonDecode, text:sub(start))
+    if not ok or type(d) ~= "table" or type(d.signups) ~= "table" then
+        return nil, "This is not Raid-Helper event data (" .. tostring(not ok and d or "no signups") .. ")."
+    end
+    return d
+end
+
+-- inštancia podľa názvu eventu ("Barrows" -> The Barrow Deeps)
+function S:RaidHelperInstance(d)
+    local title = ((d.displayTitle or "") .. " " .. (d.title or "")):lower()
+    for w in title:gmatch("%a+") do
+        if RH_ALIAS[w] and ns.LootData[RH_ALIAS[w]] then return RH_ALIAS[w] end
+    end
+    local best, bestLen
+    for _, key in ipairs(ns.Loot:Instances()) do
+        local name = (ns.Loot:InstanceName(key) or ""):lower()
+        for w in title:gmatch("%a+") do
+            local stem = w:gsub("s$", "")
+            if #stem >= 4 and name:find(stem, 1, true) and (not bestLen or #stem > bestLen) then best, bestLen = key, #stem end
+        end
+    end
+    return best
+end
+
+local function CleanName(n)
+    n = tostring(n or ""):gsub("%b()", ""):gsub("%b[]", ""):gsub("[|/,]+.*$", "")
+    return strtrim(n)
+end
+
+local function RosterName(n)
+    for full in pairs(ns.roster or {}) do
+        if ns.SameName(full, n) then return full end
+    end
+end
+
+-- vráti počty alebo nil, chyba
+function S:ImportRaidHelper(d, inst)
+    if not ns:IsSource() then return nil, "Only the data owner can import signups (officers when no data owner is set)." end
+    local when = tonumber(d.unixtime)
+    if not when then return nil, "The event has no date." end
+    inst = inst or self:RaidHelperInstance(d)
+    if not inst then return nil, "pick" end
+    local st = ns:S()
+    -- existujúci raid tej istej inštancie do 3 h od času eventu
+    local raid, diff
+    for _, r in pairs(st.raids) do
+        local dd = math.abs((ns.RaidDate(r) or 0) - when)
+        if r.instance == inst and r.status ~= "closed" and dd <= 3 * 3600 and (not diff or dd < diff) then raid, diff = r, dd end
+    end
+    local created = false
+    if not raid then
+        local now = ns.Now()
+        -- vznik raidu pred prvým prihlásením, aby ostalo poradie z Raid-Helperu
+        local first = now
+        for _, e in ipairs(d.signups) do
+            local t = type(e) == "table" and tonumber(e.signuptime)
+            if t and t < first then first = t end
+        end
+        local createdAt = math.max(now - 30 * 86400, first - 60)
+        local id = inst .. "-" .. date("%Y%m%d-%H%M", when) .. "-" .. ns.PlayerName()
+        if st.raids[id] then raid = st.raids[id]
+        elseif ns:DoOp({ op = "create", id = id, inst = inst, srCount = st.config.srPerRaid, created = createdAt, date = when }) then
+            raid, created = st.raids[id], true
+        end
+        if not raid then return nil, "Could not create the raid." end
+    end
+    if raid.status == "closed" then return nil, "That raid is already closed." end
+    local added, changed, same, skipped, notGuild = 0, 0, 0, 0, {}
+    local list = {}
+    for _, e in ipairs(d.signups) do if type(e) == "table" and e.name then list[#list + 1] = e end end
+    table.sort(list, function(a, b) return (tonumber(a.position) or 999) < (tonumber(b.position) or 999) end)
+    for i, e in ipairs(list) do
+        local raw = CleanName(e.name)
+        local name = RosterName(raw)
+        if not name then name = ns.Short(raw) notGuild[#notGuild + 1] = raw end
+        local rhClass = tostring(e.class or e.cClass or "")
+        local status = RH_STATUS[rhClass] or "signed"
+        local specRaw = tostring(e.spec or e.cSpec or "")
+        local class = rhClass:upper()
+        if not S.SPECS[class] then class = RH_TANKSPEC[specRaw] end
+        local r = ns.roster and ns.roster[name]
+        class = class or (r and r.class)
+        local spec = RH_SPEC[specRaw] or specRaw:gsub("%d+$", "")
+        if class == "DRUID" and spec == "Feral" then spec = "Feral (cat)" end
+        if not (class and self:SpecInfo(class, spec)) then spec = nil end
+        local role = RH_ROLE[e.role]
+        if status ~= "signed" and status ~= "tentative" then role = nil end
+        local note = rhClass == "Late" and "Late (Raid-Helper)" or nil
+        local cur = raid.signups and raid.signups[name]
+        local del = raid.suDel and raid.suDel[name]
+        local stime = tonumber(e.signuptime) or ns.Now()
+        if del and del >= stime then
+            skipped = skipped + 1 -- v addone odstránený po prihlásení v Raid-Helperi
+        elseif cur and cur.status == status and (not role or cur.role == role) and (not spec or cur.spec == spec) then
+            same = same + 1
+        else
+            local t = math.max(stime, (tonumber(raid.created) or 0) + i) -- poradie z Raid-Helperu
+            local tnow = ns.Now()
+            if status ~= "absent" and not role then
+                local info = self:SpecInfo(class, spec)
+                role = info and info.role or (cur and cur.role) or self:DefaultRole(class)
+            end
+            if ns:DoOp({ op = "signup", id = raid.id, name = name, status = status, role = role, spec = spec,
+                class = class, note = note, t = math.min(t, tnow), u = tnow }) then
+                if cur then changed = changed + 1 else added = added + 1 end
+            end
+        end
+    end
+    return { raid = raid, created = created, added = added, changed = changed, same = same, skipped = skipped, notGuild = notGuild }
+end

@@ -27,7 +27,11 @@ function UI:BuildSignupsPage(p)
     -- vľavo: nadchádzajúce raidy
     self.suList = W.CreateList(p, { { w = LIST_W - 24 } }, 12, 44)
     self.suList.sf:SetPoint("TOPLEFT", p, "TOPLEFT", 16, -96)
-    self.suList.sf:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 22)
+    self.suList.sf:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 60)
+    self.suImport = W.Btn(p, "Import from Raid-Helper", LIST_W, function() UI:ShowRaidHelperImport() end, nil, 28)
+    self.suImport:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 22)
+    W.Tip(self.suImport, "Import from Raid-Helper",
+        "Imports the signups of a Raid-Helper event (Discord bot). Finds the raid with the same instance and time, or plans it. Players keep their Raid-Helper order; Tentative, Bench, Late and Absence are converted. Data owner only.")
     self.suList.sf:SetWidth(LIST_W)
     local line = W.Line(p, true)
     line:SetPoint("TOPLEFT", p, "TOPLEFT", LIST_W + 26, -96)
@@ -91,7 +95,7 @@ function UI:BuildSignupsPage(p)
     -- zoznam prihlásených v stĺpcoch podľa rol
     d.scroll = W.Scroll(d)
     d.scroll:SetPoint("TOPLEFT", d, "TOPLEFT", 0, -156)
-    d.scroll:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 44)
+    d.scroll:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 74)
     d.colHeads, d.rows = {}, {}
     for i, role in ipairs(S.ROLES) do
         local h = W.Label(d.scroll.content, "", "GameFontNormal")
@@ -106,12 +110,14 @@ function UI:BuildSignupsPage(p)
     d.tools = CreateFrame("Frame", nil, d)
     d.tools:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 0, 0)
     d.tools:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 0)
-    d.tools:SetHeight(32)
-    local tx = 0
-    local function tool(text, w, fn, style)
+    d.tools:SetHeight(62)
+    -- dva riadky: dole hlavné nástroje, nad nimi kalendár
+    local tx = { 0, 0 }
+    local function tool(text, w, fn, style, row)
+        row = row or 1
         local b = W.Btn(d.tools, text, w, fn, style, 28)
-        b:SetPoint("BOTTOMLEFT", d.tools, "BOTTOMLEFT", tx, 0)
-        tx = tx + w + 6
+        b:SetPoint("BOTTOMLEFT", d.tools, "BOTTOMLEFT", tx[row], (row - 1) * 34)
+        tx[row] = tx[row] + w + 6
         return b
     end
     local invBtn = tool("Invite signups", 116, function(btn)
@@ -131,10 +137,10 @@ function UI:BuildSignupsPage(p)
     local calBtn = tool("Create calendar event", 160, function()
         local r = UI:SignupRaid()
         if r then W.Confirm("Create an in-game calendar event for " .. ns.Loot:InstanceName(r.instance) .. " " .. date("%d.%m. %H:%M", ns.RaidDate(r)) .. " and invite the whole guild?", function() S:CreateCalendarEvent(r) end) end
-    end)
+    end, nil, 2)
     W.Tip(calBtn, "Create calendar event",
         "Creates a guild sign-up event for this raid in the in-game calendar. The whole guild sees it, and players without GuildSR can sign up there. Their replies come into this list with Sync calendar.")
-    W.Tip(tool("Sync calendar", 110, function() local r = UI:SignupRaid() if r then S:SyncCalendar(r) end end), "Sync calendar",
+    W.Tip(tool("Sync calendar", 110, function() local r = UI:SignupRaid() if r then S:SyncCalendar(r) end end, nil, 2), "Sync calendar",
         "Reads the replies from the in-game calendar event of this raid and adds players who signed up there (Signed up / Confirmed = Sign up, Tentative, Standby = Bench OK, Declined = Can't come), and writes GuildSR signups into the event where the game allows it. Nothing is deleted.\n\nFor the next raid it also runs by itself for the data owner: after login, every 15 minutes, when the Signups tab is opened and with Sync SRs. Players who signed up in GuildSR are added to the event automatically (each one is invited only once per raid) and their status is kept in sync.")
     local addBtn = tool("Add player", 96, function()
         W.Ask("Player name:", "", function(txt)
@@ -288,6 +294,7 @@ function UI:RefreshSignups()
     for _, el in ipairs({ d.title, d.me, d.sub, d.spec, d.signBtn, d.tentBtn, d.benchBtn, d.noBtn, d.scroll }) do el:SetShown(has) end
     for _, b in pairs(d.stats) do b:SetShown(has) end
     d.tools:SetShown(has and officer)
+    if self.suImport then self.suImport:SetShown(ns:IsSource()) end
     d.empty:SetShown(not has)
     if not has then
         d.empty:SetText(officer and "No raid planned. Plan one in the Officer tab - it shows up here for signups." or "No raid planned yet.")
@@ -397,4 +404,76 @@ function UI:RefreshSignups()
     end
     for i = n + 1, #d.rows do d.rows[i]:Hide() end
     d.scroll:SetContentHeight(y + 60)
+end
+
+---------------------------------------------------------------------------
+-- Import z Raid-Helper: okno na vloženie JSON
+---------------------------------------------------------------------------
+function UI:ShowRaidHelperImport()
+    if not self.rhImport then
+        local f = W.Window("GuildSRRaidHelperImport", 580, 380, "IMPORT FROM RAID-HELPER")
+        f:SetPoint("CENTER")
+        f:SetFrameStrata("DIALOG")
+        local help = W.Label(f, "1. Open the event on raid-helper.xyz and copy its link (or paste it here - you get the right address).\n2. In your browser open " .. H.white .. "raid-helper.xyz/api/event/<number from the link>|r\n3. Press Ctrl+A, Ctrl+C and paste it below (Ctrl+V).", "GameFontHighlightSmall", C.text)
+        help:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -36)
+        help:SetPoint("RIGHT", f, "RIGHT", -16, 0)
+        help:SetJustifyH("LEFT")
+        help:SetSpacing(3)
+        local box = W.Panel(f)
+        box:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -96)
+        box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 60)
+        local sf = W.Scroll(box)
+        sf:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -8)
+        sf:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -8, 8)
+        local eb = CreateFrame("EditBox", nil, sf.content)
+        eb:SetMultiLine(true)
+        eb:SetMaxLetters(0)
+        eb:SetFontObject(ChatFontNormal)
+        eb:SetWidth(520)
+        eb:SetAutoFocus(false)
+        eb:SetPoint("TOPLEFT")
+        eb:SetScript("OnEscapePressed", function() f:Hide() end)
+        eb:SetScript("OnTextChanged", function(self) sf:SetContentHeight(self:GetHeight()) end)
+        box:EnableMouse(true)
+        box:SetScript("OnMouseDown", function() eb:SetFocus() end)
+        f.eb = eb
+        f.status = W.Label(f, "", "GameFontHighlightSmall", C.muted)
+        f.status:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 18)
+        f.status:SetPoint("RIGHT", f, "RIGHT", -140, 0)
+        f.status:SetJustifyH("LEFT")
+        f.status:SetHeight(36)
+        f.status:SetJustifyV("MIDDLE")
+        local function run(d, inst)
+            local res, err = S:ImportRaidHelper(d, inst)
+            if not res and err == "pick" then
+                f.status:SetText(H.yellow .. "Which instance is \"" .. tostring(d.displayTitle or d.title or "?") .. "\"? Pick it from the menu.|r")
+                UI:InstanceMenu(f.go, nil, function(key) run(d, key) end)
+                return
+            end
+            if not res then f.status:SetText(H.red .. tostring(err) .. "|r") return end
+            local r = res.raid
+            local msg = string.format("Raid-Helper: %s %s%s - %d added, %d updated, %d unchanged",
+                ns.Loot:InstanceName(r.instance), date("%a %d.%m. %H:%M", ns.RaidDate(r)), res.created and " (raid planned)" or "",
+                res.added, res.changed, res.same)
+            if res.skipped > 0 then msg = msg .. string.format(", %d skipped (removed in GuildSR)", res.skipped) end
+            if #res.notGuild > 0 then msg = msg .. ". Not found in the guild (check the names): " .. table.concat(res.notGuild, ", ") end
+            ns:Print(msg .. ".", "important")
+            f.eb:SetText("")
+            f:Hide()
+            UI.suRaid = r.id
+            UI.page = "signups"
+            UI:Refresh()
+        end
+        f.go = W.Btn(f, "Import", 110, function()
+            local d, err = S:ParseRaidHelper(f.eb:GetText())
+            if not d then f.status:SetText(H.red .. err .. "|r") return end
+            run(d)
+        end, "primary", 30)
+        f.go:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
+        self.rhImport = f
+        f:SetScale(self:Scale())
+    end
+    self.rhImport.status:SetText("")
+    self.rhImport:Show()
+    self.rhImport.eb:SetFocus()
 end

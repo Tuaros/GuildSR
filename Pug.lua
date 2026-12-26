@@ -539,6 +539,7 @@ local function JsonDecode(str)
     end
     return value()
 end
+ns.JsonDecode = JsonDecode
 
 local function ImportGargul(text)
     local LibDeflate = LibStub and LibStub:GetLibrary("LibDeflate", true)

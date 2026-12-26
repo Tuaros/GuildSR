@@ -2,6 +2,8 @@
 
 ## v0.6.1 (in progress)
 
+- **Import from Raid-Helper** (Signups tab, under the raid list; data owner): paste the event data from raid-helper.xyz/api/event/<event ID> (pasting the event link tells you the right address). GuildSR finds the raid with the same instance and time (within 3 hours) or plans it, and adds everyone with their role, class and spec in the Raid-Helper order. Tentative, Bench and Absence become Tentative, Bench OK and Can't come; Late is signed up with a note. Importing again only adds or updates changes; players you removed in GuildSR are not added back. Names not found in the guild are listed in the log.
+- Signups tab: the officer buttons are in two rows (calendar buttons on top), so they all fit.
 - **Invite signups** (Signups tab, officers): invites everyone who signed up for the raid and is online in the guild - choose Signed up, + Tentative, or + Bench OK. Offline players and players already in your group are skipped and listed in the log. From a solo start it invites 4 players, turns the party into a raid when the first one joins, then invites the rest.
 - **How to** guide: opens by itself the first time you start GuildSR, then any time from **Help** in the left bar or /gsr help. Short pages for Start, Raider, Rolls, PUG, Officer and Raid tools. It opens to the right of the main window.
 - My SR: the Reserved filter moved to the bottom panel. Click **Your reserves for ...** (full width, arrow on the right) and a list of your reserved items slides up with the header on top of it, with Remove buttons; click an item to see its detail. The progress bar has rounded ends and shows "2 of 2 SR reserved" under it.

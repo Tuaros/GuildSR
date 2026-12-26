@@ -87,6 +87,7 @@ H.TOPICS = {
         Y .. "Before the raid" .. E,
         "1. Officer tab -> " .. btn("Plan a raid") .. " (instance, date, time, number of SRs).",
         "2. Raid tab -> " .. btn("Announce SR") .. " so everyone knows how to reserve.",
+        "   Signed up in Discord with Raid-Helper? Signups tab -> " .. btn("Import from Raid-Helper") .. ".",
         "3. Signups tab -> " .. btn("Invite signups") .. " invites everyone who signed up and is online.",
         "4. A few minutes before the start: " .. btn("Sync SRs") .. ", then " .. btn("Lock SR") .. ".",
         "",
