@@ -2,7 +2,8 @@
 
 ## v0.6.1 (in progress)
 
-- **How to** guide: opens by itself the first time you start GuildSR, then any time from **Help** in the left bar or /gsr help. Short pages for Start, Raider, Rolls, PUG, Officer and Raid tools.
+- **How to** guide: opens by itself the first time you start GuildSR, then any time from **Help** in the left bar or /gsr help. Short pages for Start, Raider, Rolls, PUG, Officer and Raid tools. It opens to the right of the main window.
+- My SR: the **Show reserved** button moved from the filters to the bottom panel next to Submit SR (click again to show all items).
 
 ## v0.6.0
 

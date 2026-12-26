@@ -267,7 +267,7 @@ function UI:BuildSRPage(p)
     self.srSub:SetPoint("TOPLEFT", self.srTitle, "BOTTOMLEFT", 0, -6)
 
     self.srCats = {}
-    local cats = { { "all", "All", 44 }, { "weapons", "Weapons", 70 }, { "armor", "Armor", 58 }, { "jewelry", "Jewelry", 64 }, { "class", "My class", 70 }, { "reserved", "Reserved", 70 } }
+    local cats = { { "all", "All", 44 }, { "weapons", "Weapons", 70 }, { "armor", "Armor", 58 }, { "jewelry", "Jewelry", 64 }, { "class", "My class", 70 } }
     local x = 20
     for _, c in ipairs(cats) do
         local w = c[3]
@@ -298,16 +298,23 @@ function UI:BuildSRPage(p)
         UI:Refresh()
     end, nil, 30)
     self.srRevert:SetPoint("RIGHT", self.srSubmit, "LEFT", -8, 0)
-    self.srResLabel:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
+    -- zobraziť iba rezervované itemy (prepínač, predtým filter hore)
+    self.srShowRes = W.Btn(bp, "Show reserved", 110, function()
+        UI.srFilterCat = UI.srFilterCat == "reserved" and "all" or "reserved"
+        UI:RefreshSR()
+    end, nil, 30)
+    self.srShowRes:SetPoint("RIGHT", self.srRevert, "LEFT", -8, 0)
+    W.Tip(self.srShowRes, "Show reserved", "Shows only the items you reserved for this raid. Click again to show all items.")
+    self.srResLabel:SetPoint("RIGHT", self.srShowRes, "LEFT", -14, 0)
     self.srResLabel:SetJustifyH("LEFT")
     self.srResLabel:SetWordWrap(false)
     self.srBar = W.Bar(bp, 8)
     self.srBar:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -38)
-    self.srBar:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
+    self.srBar:SetPoint("RIGHT", self.srShowRes, "LEFT", -14, 0)
     self.srBar.wantWidth = 200
     self.srStatus = W.Label(bp, "", "GameFontHighlightSmall")
     self.srStatus:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -56)
-    self.srStatus:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
+    self.srStatus:SetPoint("RIGHT", self.srShowRes, "LEFT", -14, 0)
     self.srStatus:SetJustifyH("LEFT")
     self.srStatus:SetJustifyV("TOP")
     self.srStatus:SetHeight(28)
@@ -593,6 +600,11 @@ function UI:RefreshSR()
     self.srFor:SetText("SR for: " .. target)
     W.SetActive(self.srFor, forOther)
     for key, b in pairs(self.srCats) do W.SetActive(b, key == self.srFilterCat) end
+    if self.srShowRes then
+        local on = self.srFilterCat == "reserved"
+        W.SetActive(self.srShowRes, on)
+        self.srShowRes:SetText(on and "Show all items" or "Show reserved")
+    end
 
     local closed = raid and raid.status == "closed"
     local locked = (not raid) or closed or (raid.status ~= "open" and (not officer or raid.pug))
@@ -718,8 +730,8 @@ function UI:RefreshSR()
         local saved = raid.sr[target] or {}
         local changed = #saved ~= #sel
         if not changed then for i = 1, #sel do if saved[i] ~= sel[i] then changed = true end end end
-        self.srResLabel:SetText(string.format("%s for %s  ·  %s%d / %d|r", forOther and (target .. "'s reserves") or "Your reserves",
-            date("%a %d.%m.", ns.RaidDate(raid)), H.white, #sel, raid.srCount))
+        self.srResLabel:SetText(string.format("%s  %s%d / %d|r", forOther and (target .. "'s reserves") or "Your reserves",
+            H.white, #sel, raid.srCount))
         W.SetBar(self.srBar, #sel / math.max(1, raid.srCount))
         local status
         if closed then status = H.muted .. "Raid closed - SRs can no longer be changed.|r"
