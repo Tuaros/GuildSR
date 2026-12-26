@@ -7,6 +7,8 @@ local H = W.HEX
 
 local TREE_W, DETAIL_W = 260, 320
 local ROW_ITEM, ROW_HEAD = 54, 28
+-- zoznam mojich SR a jeho hlavička: svetlejšia modrá, aby sa nezlievali s pozadím
+local HDR_BG, DRAWER_BG = { 0.17, 0.22, 0.31, 1 }, { 0.12, 0.15, 0.21, 0.98 }
 
 UI.srFilterCat = "all"
 
@@ -288,10 +290,10 @@ function UI:BuildSRPage(p)
     bp:SetPoint("BOTTOMRIGHT", center, "BOTTOMRIGHT", -16, 12)
     bp:SetHeight(112)
     self.srBottom = bp
-    local hdr = CreateFrame("Button", nil, bp)
-    hdr:SetPoint("TOPLEFT", bp, "TOPLEFT", 4, -4)
-    hdr:SetPoint("TOPRIGHT", bp, "TOPRIGHT", -4, -4)
-    hdr:SetHeight(28)
+    -- hlavička je "rukoväť" zoznamu: pri vysunutí ide hore spolu s ním (poloha sa nastavuje v BuildResDrawer)
+    local hdr = CreateFrame("Button", nil, center)
+    hdr:SetHeight(30)
+    W.Skin(hdr, HDR_BG, UI:Accent())
     local hl = hdr:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.06)
@@ -306,9 +308,6 @@ function UI:BuildSRPage(p)
     self.srResLabel:SetPoint("RIGHT", hdr.arrow, "LEFT", -8, 0)
     self.srResLabel:SetJustifyH("LEFT")
     self.srResLabel:SetWordWrap(false)
-    local line = W.Line(bp)
-    line:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -2)
-    line:SetPoint("TOPRIGHT", hdr, "BOTTOMRIGHT", 0, -2)
     self.srSubmit = W.Btn(bp, "Submit SR", 130, function() UI:SubmitSR() end, "primary", 36)
     self.srSubmit:SetPoint("RIGHT", bp, "RIGHT", -14, -16)
     self.srRevert = W.Btn(bp, "Revert", 70, function()
@@ -1008,15 +1007,24 @@ end
 -- Zoznam mojich SR: vysunie sa nahor nad spodný panel
 ---------------------------------------------------------------------------
 local DR_ROW = 34
+local HDR_Y = -36 -- spodok hlavičky v zatvorenom stave (od vrchu spodného panelu)
 function UI:BuildResDrawer(parent, bp)
     local W, C = self.W, self.W.C
     local d = CreateFrame("Frame", nil, parent)
-    d:SetPoint("BOTTOMLEFT", bp, "TOPLEFT", 0, -1)
-    d:SetPoint("BOTTOMRIGHT", bp, "TOPRIGHT", 0, -1)
+    d:SetPoint("BOTTOMLEFT", bp, "TOPLEFT", 4, HDR_Y + 1)
+    d:SetPoint("BOTTOMRIGHT", bp, "TOPRIGHT", -4, HDR_Y + 1)
     d:SetHeight(0.01)
     d:SetFrameLevel((parent:GetFrameLevel() or 1) + 50)
     if d.SetClipsChildren then d:SetClipsChildren(true) end
-    W.Skin(d, C.panel, C.border2)
+    W.Skin(d, DRAWER_BG, C.border2)
+    local hdr = self.srResHdr
+    hdr:SetFrameLevel((d:GetFrameLevel() or 1) + 10)
+    local function placeHdr(y)
+        hdr:ClearAllPoints()
+        hdr:SetPoint("BOTTOMLEFT", bp, "TOPLEFT", 4, HDR_Y + y)
+        hdr:SetPoint("BOTTOMRIGHT", bp, "TOPRIGHT", -4, HDR_Y + y)
+    end
+    placeHdr(0)
     d:EnableMouse(true)
     d:Hide()
     d.cur, d.target, d.rows = 0, 0, {}
@@ -1026,6 +1034,7 @@ function UI:BuildResDrawer(parent, bp)
         local diff = self.target - self.cur
         if math.abs(diff) < 0.5 then self.cur = self.target else self.cur = self.cur + diff * math.min(1, el * 14) end
         self:SetHeight(math.max(0.01, self.cur))
+        placeHdr(self.cur)
         if self.cur <= 0.5 and self.target == 0 then self:Hide() end
     end)
     self.srDrawer = d
