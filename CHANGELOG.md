@@ -3,7 +3,7 @@
 ## v0.6.1 (in progress)
 
 - **How to** guide: opens by itself the first time you start GuildSR, then any time from **Help** in the left bar or /gsr help. Short pages for Start, Raider, Rolls, PUG, Officer and Raid tools. It opens to the right of the main window.
-- My SR: the Reserved filter is now a gold **My reserves 2/2** button on the right of the filter row, with how many you reserved (click again to show all items).
+- My SR: the Reserved filter moved to the bottom panel. Click **Your reserves for ...** (full width, arrow on the right) and a list of your reserved items slides up, with Remove buttons; click an item to see its detail. The progress bar has rounded ends and shows "2 of 2 SR reserved" under it.
 
 ## v0.6.0
 

@@ -277,48 +277,58 @@ function UI:BuildSRPage(p)
         self.srCats[c[1]] = b
     end
 
-    -- moje rezervácie: výrazné tlačidlo vpravo v riadku filtrov (zlaté, s počtom)
-    self.srShowRes = W.Btn(center, "My reserves", 124, function()
-        UI.srFilterCat = UI.srFilterCat == "reserved" and "all" or "reserved"
-        UI:RefreshSR()
-    end, "primary", 24)
-    self.srShowRes:SetPoint("TOPRIGHT", center, "TOPRIGHT", -16, -96)
-    W.Tip(self.srShowRes, "My reserves", "Shows only the items you reserved for this raid. Click again to show all items.")
-
     self.itemScroll = W.Scroll(center)
     self.itemScroll:SetPoint("TOPLEFT", center, "TOPLEFT", 16, -130)
-    self.itemScroll:SetPoint("BOTTOMRIGHT", center, "BOTTOMRIGHT", -12, 114)
+    self.itemScroll:SetPoint("BOTTOMRIGHT", center, "BOTTOMRIGHT", -12, 132)
     self.itemRows, self.headRows = {}, {}
 
-    -- spodný panel s postupom
+    -- spodný panel s postupom: hlavička (klik = vysunie zoznam mojich SR), pruh, počet, stav
     local bp = W.Panel(center)
     bp:SetPoint("BOTTOMLEFT", center, "BOTTOMLEFT", 16, 12)
     bp:SetPoint("BOTTOMRIGHT", center, "BOTTOMRIGHT", -16, 12)
-    bp:SetHeight(94)
+    bp:SetHeight(112)
     self.srBottom = bp
-    self.srResLabel = W.Label(bp, "", "GameFontHighlight")
-    self.srResLabel:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -14)
+    local hdr = CreateFrame("Button", nil, bp)
+    hdr:SetPoint("TOPLEFT", bp, "TOPLEFT", 4, -4)
+    hdr:SetPoint("TOPRIGHT", bp, "TOPRIGHT", -4, -4)
+    hdr:SetHeight(28)
+    local hl = hdr:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    hdr.arrow = hdr:CreateTexture(nil, "ARTWORK")
+    hdr.arrow:SetSize(22, 22)
+    hdr.arrow:SetPoint("RIGHT", -8, 0)
+    hdr:SetScript("OnClick", function() UI:ToggleResDrawer() end)
+    W.Tip(hdr, "Your reserves", "Click to show or hide the items you reserved for this raid.")
+    self.srResHdr = hdr
+    self.srResLabel = W.Label(hdr, "", "GameFontHighlight")
+    self.srResLabel:SetPoint("LEFT", hdr, "LEFT", 12, 0)
+    self.srResLabel:SetPoint("RIGHT", hdr.arrow, "LEFT", -8, 0)
+    self.srResLabel:SetJustifyH("LEFT")
+    self.srResLabel:SetWordWrap(false)
+    local line = W.Line(bp)
+    line:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -2)
+    line:SetPoint("TOPRIGHT", hdr, "BOTTOMRIGHT", 0, -2)
     self.srSubmit = W.Btn(bp, "Submit SR", 130, function() UI:SubmitSR() end, "primary", 36)
-    self.srSubmit:SetPoint("RIGHT", bp, "RIGHT", -14, 0)
+    self.srSubmit:SetPoint("RIGHT", bp, "RIGHT", -14, -16)
     self.srRevert = W.Btn(bp, "Revert", 70, function()
         local r = UI:SRRaid()
         if r then UI.sel[UI:SelKey(r)] = nil end
         UI:Refresh()
     end, nil, 30)
     self.srRevert:SetPoint("RIGHT", self.srSubmit, "LEFT", -8, 0)
-    self.srResLabel:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
-    self.srResLabel:SetJustifyH("LEFT")
-    self.srResLabel:SetWordWrap(false)
-    self.srBar = W.Bar(bp, 8)
-    self.srBar:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -38)
+    self.srBar = self:RoundBar(bp, 10)
+    self.srBar:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -46)
     self.srBar:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
-    self.srBar.wantWidth = 200
+    self.srCount = W.Label(bp, "", "GameFontHighlightSmall")
+    self.srCount:SetPoint("TOPLEFT", self.srBar, "BOTTOMLEFT", 0, -5)
     self.srStatus = W.Label(bp, "", "GameFontHighlightSmall")
-    self.srStatus:SetPoint("TOPLEFT", bp, "TOPLEFT", 16, -56)
+    self.srStatus:SetPoint("TOPLEFT", self.srCount, "BOTTOMLEFT", 0, -4)
     self.srStatus:SetPoint("RIGHT", self.srRevert, "LEFT", -14, 0)
     self.srStatus:SetJustifyH("LEFT")
     self.srStatus:SetJustifyV("TOP")
-    self.srStatus:SetHeight(28)
+    self.srStatus:SetHeight(26)
+    self:BuildResDrawer(center, bp)
 
     -- detail vpravo
     self:BuildDetail(p)
@@ -601,13 +611,6 @@ function UI:RefreshSR()
     self.srFor:SetText("SR for: " .. target)
     W.SetActive(self.srFor, forOther)
     for key, b in pairs(self.srCats) do W.SetActive(b, key == self.srFilterCat) end
-    if self.srShowRes then
-        local on = self.srFilterCat == "reserved"
-        local r = self:SRRaid()
-        local n = r and #(self:GetSel(r) or {}) or 0
-        W.SetActive(self.srShowRes, on)
-        self.srShowRes:SetText(on and "Show all items" or (r and string.format("My reserves %d/%d", n, r.srCount or 0) or "My reserves"))
-    end
 
     local closed = raid and raid.status == "closed"
     local locked = (not raid) or closed or (raid.status ~= "open" and (not officer or raid.pug))
@@ -733,9 +736,11 @@ function UI:RefreshSR()
         local saved = raid.sr[target] or {}
         local changed = #saved ~= #sel
         if not changed then for i = 1, #sel do if saved[i] ~= sel[i] then changed = true end end end
-        self.srResLabel:SetText(string.format("%s for %s  ·  %s%d / %d|r", forOther and (target .. "'s reserves") or "Your reserves",
-            date("%a %d.%m.", ns.RaidDate(raid)), H.white, #sel, raid.srCount))
-        W.SetBar(self.srBar, #sel / math.max(1, raid.srCount))
+        self.srResLabel:SetText(string.format("%s for %s", forOther and (target .. "'s reserves") or "Your reserves",
+            date("%A %d.%m. %H:%M", ns.RaidDate(raid))))
+        self:SetRoundBar(self.srBar, #sel / math.max(1, raid.srCount))
+        self.srCount:SetText(string.format("%s%d|r of %d SR reserved", H.white, #sel, raid.srCount))
+        self:FillResDrawer(raid, sel, locked)
         local status
         if closed then status = H.muted .. "Raid closed - SRs can no longer be changed.|r"
         elseif forOther then status = H.yellow .. "Officer: editing the SR of " .. target .. "|r"
@@ -750,7 +755,9 @@ function UI:RefreshSR()
         self.srBottom:Show()
     else
         self.srResLabel:SetText("No raid planned for " .. ns.Loot:InstanceName(inst))
-        W.SetBar(self.srBar, 0)
+        self:SetRoundBar(self.srBar, 0)
+        self.srCount:SetText("")
+        self:FillResDrawer(nil, {}, true)
         self.srStatus:SetText(H.muted .. "When an officer plans a raid, its date appears in the list on the left.|r")
         self.srSubmit:SetEnabled(false)
         self.srRevert:SetEnabled(false)
@@ -949,4 +956,139 @@ function UI:RefreshDetail()
             hl:Hide()
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- Zaoblený pruh (konce sú polkruhy)
+---------------------------------------------------------------------------
+local MASK = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local function Piece(f, layer)
+    local t = f:CreateTexture(nil, layer)
+    return t
+end
+local function Cap(f, layer, h)
+    local t = f:CreateTexture(nil, layer)
+    t:SetSize(h, h)
+    if f.CreateMaskTexture then
+        local m = f:CreateMaskTexture()
+        m:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        m:SetAllPoints(t)
+        t:AddMaskTexture(m)
+    end
+    return t
+end
+function UI:RoundBar(parent, h)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetHeight(h)
+    f.h = h
+    local c = UI.W.C.panel2
+    f.bgL, f.bgR, f.bgM = Cap(f, "BACKGROUND", h), Cap(f, "BACKGROUND", h), Piece(f, "BACKGROUND")
+    f.bgL:SetPoint("LEFT") f.bgR:SetPoint("RIGHT")
+    f.bgM:SetPoint("TOPLEFT", h / 2, 0) f.bgM:SetPoint("BOTTOMRIGHT", -h / 2, 0)
+    for _, t in ipairs({ f.bgL, f.bgR, f.bgM }) do t:SetColorTexture(c[1], c[2], c[3], 1) end
+    f.fL, f.fR, f.fM = Cap(f, "ARTWORK", h), Cap(f, "ARTWORK", h), Piece(f, "ARTWORK")
+    f.fL:SetPoint("LEFT")
+    f.fM:SetPoint("TOPLEFT", h / 2, 0) f.fM:SetPoint("BOTTOMLEFT", h / 2, 0)
+    f.fR:SetPoint("LEFT", f.fM, "RIGHT", -h / 2, 0)
+    f:SetScript("OnSizeChanged", function(self) UI:SetRoundBar(self, self.value or 0, self.color) end)
+    return f
+end
+function UI:SetRoundBar(f, value, color)
+    value = math.max(0, math.min(1, value or 0))
+    f.value, f.color = value, color
+    local w = f:GetWidth()
+    if not w or w <= 0 then w = 200 end
+    local h = f.h
+    local c = color or UI:Accent()
+    for _, t in ipairs({ f.fL, f.fR, f.fM }) do t:SetColorTexture(c[1], c[2], c[3], 1) t:SetShown(value > 0) end
+    f.fM:SetWidth(math.max(0.01, w * value - h))
+end
+
+---------------------------------------------------------------------------
+-- Zoznam mojich SR: vysunie sa nahor nad spodný panel
+---------------------------------------------------------------------------
+local DR_ROW = 34
+function UI:BuildResDrawer(parent, bp)
+    local W, C = self.W, self.W.C
+    local d = CreateFrame("Frame", nil, parent)
+    d:SetPoint("BOTTOMLEFT", bp, "TOPLEFT", 0, -1)
+    d:SetPoint("BOTTOMRIGHT", bp, "TOPRIGHT", 0, -1)
+    d:SetHeight(0.01)
+    d:SetFrameLevel((parent:GetFrameLevel() or 1) + 50)
+    if d.SetClipsChildren then d:SetClipsChildren(true) end
+    W.Skin(d, C.panel, C.border2)
+    d:EnableMouse(true)
+    d:Hide()
+    d.cur, d.target, d.rows = 0, 0, {}
+    d.empty = W.Label(d, "No items reserved yet - use + Reserve.", "GameFontHighlightSmall", C.muted)
+    d.empty:SetPoint("TOPLEFT", 16, -14)
+    d:SetScript("OnUpdate", function(self, el)
+        local diff = self.target - self.cur
+        if math.abs(diff) < 0.5 then self.cur = self.target else self.cur = self.cur + diff * math.min(1, el * 14) end
+        self:SetHeight(math.max(0.01, self.cur))
+        if self.cur <= 0.5 and self.target == 0 then self:Hide() end
+    end)
+    self.srDrawer = d
+end
+
+function UI:ToggleResDrawer(open)
+    local d = self.srDrawer
+    if not d then return end
+    if open == nil then open = not self.srDrawerOpen end
+    self.srDrawerOpen = open and true or false
+    self:LayoutResDrawer()
+end
+
+function UI:LayoutResDrawer()
+    local d = self.srDrawer
+    local n = d.n or 0
+    d.target = self.srDrawerOpen and (n > 0 and (n * DR_ROW + 12) or 40) or 0
+    if self.srDrawerOpen then d:Show() end
+    local hdr = self.srResHdr
+    hdr.arrow:SetTexture(self.srDrawerOpen and "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up" or "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up")
+end
+
+function UI:FillResDrawer(raid, sel, locked)
+    local d = self.srDrawer
+    if not d then return end
+    local W, C = self.W, self.W.C
+    for i, id in ipairs(sel) do
+        local r = d.rows[i]
+        if not r then
+            r = CreateFrame("Button", nil, d)
+            r:SetHeight(DR_ROW - 4)
+            r:SetPoint("TOPLEFT", d, "TOPLEFT", 8, -6 - (i - 1) * DR_ROW)
+            r:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6 - (i - 1) * DR_ROW)
+            W.Skin(r, C.panel2, C.border2)
+            local hl = r:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetColorTexture(1, 1, 1, 0.06)
+            r.icon = W.ItemIcon(r, 24)
+            r.icon:SetPoint("LEFT", 4, 0)
+            r.name = W.Label(r, "", "GameFontHighlight")
+            r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+            r.info = W.Label(r, "", "GameFontHighlightSmall", C.muted)
+            r.info:SetPoint("LEFT", r.name, "RIGHT", 10, 0)
+            r.rm = W.Btn(r, "Remove", 70, nil, nil, 22)
+            r.rm:SetPoint("RIGHT", -4, 0)
+            r:SetScript("OnClick", function(self) UI.srItem = self.itemID UI:Refresh() end)
+            r:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT") GameTooltip:SetItemByID(self.itemID) GameTooltip:Show()
+            end)
+            r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            d.rows[i] = r
+        end
+        r.itemID = id
+        W.SetItemIcon(r.icon, id)
+        r.name:SetText(ns.ItemColored(id))
+        r.info:SetText(W.ItemSlotText(id) or "")
+        r.rm:SetScript("OnClick", function() UI:ToggleSel(raid, id) end)
+        r.rm:SetEnabled(not locked)
+        r:Show()
+    end
+    for i = #sel + 1, #d.rows do d.rows[i]:Hide() end
+    d.n = #sel
+    d.empty:SetShown(#sel == 0)
+    if not raid then self.srDrawerOpen = false end
+    self:LayoutResDrawer()
 end
