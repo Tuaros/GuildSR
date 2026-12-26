@@ -492,6 +492,15 @@ function RC:Pull(sec)
     else ns:Print("Pull timer is not available here - type /countdown " .. sec .. ".", "important") end
 end
 
+function RC:RolePoll()
+    if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
+    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+        ns:Print("Only the group leader or an assistant can start a role poll.", "important") return
+    end
+    local fn = InitiateRolePoll or (C_PartyInfo and C_PartyInfo.InitiateRolePoll)
+    if fn then fn() else ns:Print("Role poll is not available in this game version.", "important") end
+end
+
 local BTN_W, BTN_H = 104, 24
 function RC:BarButtons()
     return {
@@ -500,6 +509,7 @@ function RC:BarButtons()
         { "Pull 10", function() RC:Pull(10) end, nil, "10 second pull timer for the whole group (/countdown 10)." },
         { "Pull 5", function() RC:Pull(5) end, nil, "5 second pull timer." },
         { "Stop pull", function() RC:Pull(0) end, nil, "Cancels the pull timer." },
+        { "Role poll", function() RC:RolePoll() end, nil, "Asks everyone in the group to pick their role (tank / healer / damage)." },
         { "Sync SRs", function() ns.Comm:RequestSR() end, nil, "Asks everyone online to re-send their SRs and signups (data owner or raid lead)." },
         { "GuildSR", function() if ns.UI then ns.UI:Toggle() end end, nil, "Opens the GuildSR window." },
     }
@@ -510,7 +520,8 @@ function RC:PlaceBar()
     local ui = GuildSRDB.ui
     local side = ui.leaderBarSide == "LEFT" and "LEFT" or "RIGHT"
     local y = tonumber(ui.leaderBarY) or 0
-    local collapsed = ui.leaderBarCollapsed
+    local x = tonumber(ui.leaderBarX) or 0 -- odstup od okraja (posun v Edit Mode)
+    local collapsed = ui.leaderBarCollapsed and not RC.editMode
     b:ClearAllPoints()
     b.tab:ClearAllPoints()
     if collapsed then
@@ -520,7 +531,7 @@ function RC:PlaceBar()
         b.panel:Show()
         b:SetSize(22 + BTN_W + 16, #b.btns * (BTN_H + 4) + 30)
     end
-    b:SetPoint(side, UIParent, side, 0, y)
+    b:SetPoint(side, UIParent, side, side == "RIGHT" and -x or x, y)
     b.tab:SetPoint(side == "RIGHT" and "RIGHT" or "LEFT", b, side == "RIGHT" and "RIGHT" or "LEFT", 0, 0)
     b.panel:ClearAllPoints()
     if side == "RIGHT" then b.panel:SetPoint("RIGHT", b.tab, "LEFT", 0, 0) else b.panel:SetPoint("LEFT", b.tab, "RIGHT", 0, 0) end
@@ -593,15 +604,56 @@ function RC:CreateBar()
         b.btns[i] = bt
     end
     b.panel = panel
+    -- Edit Mode z hry: modrý rámček cez panel, dá sa ťahať kamkoľvek
+    local ov = CreateFrame("Button", nil, b)
+    ov:SetAllPoints(b)
+    ov:SetFrameLevel((b:GetFrameLevel() or 1) + 20)
+    ov.tex = ov:CreateTexture(nil, "OVERLAY")
+    ov.tex:SetAllPoints()
+    ov.tex:SetColorTexture(0.25, 0.55, 1, 0.35)
+    ov.lbl = ov:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    ov.lbl:SetPoint("CENTER")
+    ov.lbl:SetText("GuildSR\nRaid control")
+    ov:RegisterForDrag("LeftButton")
+    ov:SetScript("OnDragStart", function() b:SetMovable(true) b:StartMoving() end)
+    ov:SetScript("OnDragStop", function()
+        b:StopMovingOrSizing()
+        RC:SaveBarPos()
+        RC:PlaceBar()
+    end)
+    ov:Hide()
+    b.overlay = ov
     b:SetScale(ns.UI:Scale())
     self.bar = b
     self:PlaceBar()
 end
 
+-- poloha po presune v Edit Mode: bližší okraj (vľavo / vpravo), odstup od neho a výška
+function RC:SaveBarPos()
+    local b = self.bar
+    local bs, us = b:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local sw, sh = UIParent:GetWidth() * us / bs, UIParent:GetHeight() * us / bs
+    local l, r, cy = b:GetLeft() or 0, b:GetRight() or 0, select(2, b:GetCenter()) or sh / 2
+    local side = ((l + r) / 2 < sw / 2) and "LEFT" or "RIGHT"
+    GuildSRDB.ui.leaderBarSide = side
+    GuildSRDB.ui.leaderBarX = math.max(0, math.floor(side == "LEFT" and l or (sw - r)))
+    GuildSRDB.ui.leaderBarY = math.floor(cy - sh / 2)
+end
+
+function RC:SetEditMode(on)
+    self.editMode = on and true or nil
+    if on and not self.bar then pcall(self.CreateBar, self) end
+    if self.bar then
+        self.bar.overlay:SetShown(on and true or false)
+        self:PlaceBar()
+    end
+    pcall(self.UpdateBar, self)
+end
+
 function RC:UpdateBar()
     if not ns.UI or not ns.UI.W or not GuildSRDB then return end
     local lead = IsInGroup() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))
-    local show = (self.forceBar or (BarEnabled() and lead)) and true or false
+    local show = (self.forceBar or self.editMode or (BarEnabled() and lead)) and true or false
     if show and not self.bar then self:CreateBar() end
     if self.bar then self.bar:SetShown(show) end
 end
@@ -636,4 +688,14 @@ end
 ns:On("GROUP_ROSTER_UPDATE", BarSoon)
 ns:On("PARTY_LEADER_CHANGED", BarSoon)
 ns:On("PLAYER_ENTERING_WORLD", BarSoon)
-ns:On("GSR_READY", function() C_Timer.After(2, BarSoon) end)
+ns:On("GSR_READY", function()
+    C_Timer.After(2, BarSoon)
+    -- Edit Mode z hry (ak ho tento klient má)
+    if type(EventRegistry) == "table" and EventRegistry.RegisterCallback then
+        EventRegistry:RegisterCallback("EditMode.Enter", function() RC:SetEditMode(true) end, RC)
+        EventRegistry:RegisterCallback("EditMode.Exit", function() RC:SetEditMode(false) end, RC)
+    elseif type(EditModeManagerFrame) == "table" then
+        EditModeManagerFrame:HookScript("OnShow", function() RC:SetEditMode(true) end)
+        EditModeManagerFrame:HookScript("OnHide", function() RC:SetEditMode(false) end)
+    end
+end)
