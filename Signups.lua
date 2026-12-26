@@ -802,13 +802,24 @@ end
 ---------------------------------------------------------------------------
 local RH_ROLE = { Tanks = "TANK", Healers = "HEAL", Melee = "MDPS", Ranged = "RDPS" }
 local RH_STATUS = { Bench = "bench", Tentative = "tentative", Absence = "absent", Late = "signed" }
-local RH_TANKSPEC = { Protection = "WARRIOR", Protection1 = "PALADIN", Guardian = "DRUID" }
+-- spek z Raid-Helperu -> povolanie (Raid-Helper rozlišuje rovnaké názvy číslom: Holy1 = paladin, Restoration1 = shaman)
+local RH_SPECCLASS = {
+    Arms = "WARRIOR", Fury = "WARRIOR", Protection = "WARRIOR",
+    Holy1 = "PALADIN", Protection1 = "PALADIN", Retribution = "PALADIN",
+    Beastmastery = "HUNTER", Marksmanship = "HUNTER", Survival = "HUNTER",
+    Assassination = "ROGUE", Combat = "ROGUE", Subtlety = "ROGUE",
+    Discipline = "PRIEST", Holy = "PRIEST", Shadow = "PRIEST", Smite = "PRIEST",
+    Elemental = "SHAMAN", Enhancement = "SHAMAN", Restoration1 = "SHAMAN",
+    Arcane = "MAGE", Fire = "MAGE", Frost = "MAGE",
+    Affliction = "WARLOCK", Demonology = "WARLOCK", Destruction = "WARLOCK",
+    Balance = "DRUID", Feral = "DRUID", Guardian = "DRUID", Restoration = "DRUID",
+}
 local RH_SPEC = { Beastmastery = "Beast Mastery", Guardian = "Feral (bear)" }
 local RH_ALIAS = { ony = "ONYXIA", ubrs = "UBRS", lbrs = "LBRS", strat = "STRAT", scholo = "SCHOLO", brd = "BRD" }
 
 function S:RaidHelperURL(text)
     local id = tostring(text or ""):match("raid%-helper%.%a+/event/(%d+)") or tostring(text or ""):match("^%s*(%d%d%d%d%d%d%d%d+)%s*$")
-    return id and ("https://raid-helper.xyz/api/event/" .. id) or nil
+    return id and ("https://raid-helper.xyz/api/v4/events/" .. id) or nil
 end
 
 function S:ParseRaidHelper(text)
@@ -820,6 +831,10 @@ function S:ParseRaidHelper(text)
         return nil, "Paste the text from raid-helper.xyz/api/event/<event ID>."
     end
     local ok, d = pcall(ns.JsonDecode, text:sub(start))
+    if ok and type(d) == "table" then
+        d.signups = d.signups or d.signUps -- /api/v4/events (tlačidlo JSON) má signUps
+        d.unixtime = d.unixtime or d.startTime
+    end
     if not ok or type(d) ~= "table" or type(d.signups) ~= "table" then
         return nil, "This is not Raid-Helper event data (" .. tostring(not ok and d or "no signups") .. ")."
     end
@@ -843,15 +858,29 @@ function S:RaidHelperInstance(d)
     return best
 end
 
-local function CleanName(n)
-    n = tostring(n or ""):gsub("%b()", ""):gsub("%b[]", ""):gsub("[|/,]+.*$", "")
-    return strtrim(n)
-end
-
 local function RosterName(n)
+    if not n or n == "" then return end
     for full in pairs(ns.roster or {}) do
         if ns.SameName(full, n) then return full end
     end
+end
+
+-- Discord prezývka -> postava v guilde: "iRage (Metapal)", "DDomko/Belad", "Name [GM]"
+-- skúsi časti v zátvorkách, časti oddelené / | , a celé meno; inak prvú časť
+local function MatchName(raw)
+    raw = tostring(raw or "")
+    local tries = {}
+    for inner in raw:gmatch("%((.-)%)") do tries[#tries + 1] = inner end
+    for inner in raw:gmatch("%[(.-)%]") do tries[#tries + 1] = inner end
+    local base = raw:gsub("%b()", ""):gsub("%b[]", "")
+    tries[#tries + 1] = strtrim(base)
+    for part in base:gmatch("[^/|,]+") do tries[#tries + 1] = part end
+    for _, t in ipairs(tries) do
+        local full = RosterName(strtrim(t))
+        if full then return full, true end
+    end
+    local first = strtrim((base:match("^[^/|,]+") or base))
+    return ns.Short(first ~= "" and first or raw), false
 end
 
 -- vráti počty alebo nil, chyba
@@ -874,7 +903,7 @@ function S:ImportRaidHelper(d, inst)
         -- vznik raidu pred prvým prihlásením, aby ostalo poradie z Raid-Helperu
         local first = now
         for _, e in ipairs(d.signups) do
-            local t = type(e) == "table" and tonumber(e.signuptime)
+            local t = type(e) == "table" and (tonumber(e.entryTime) or tonumber(e.signuptime))
             if t and t < first then first = t end
         end
         local createdAt = math.max(now - 30 * 86400, first - 60)
@@ -891,25 +920,24 @@ function S:ImportRaidHelper(d, inst)
     for _, e in ipairs(d.signups) do if type(e) == "table" and e.name then list[#list + 1] = e end end
     table.sort(list, function(a, b) return (tonumber(a.position) or 999) < (tonumber(b.position) or 999) end)
     for i, e in ipairs(list) do
-        local raw = CleanName(e.name)
-        local name = RosterName(raw)
-        if not name then name = ns.Short(raw) notGuild[#notGuild + 1] = raw end
-        local rhClass = tostring(e.class or e.cClass or "")
+        local name, inGuild = MatchName(e.name)
+        if not inGuild then notGuild[#notGuild + 1] = tostring(e.name) end
+        local rhClass = tostring(e.className or e.class or e.cClassName or e.cClass or "")
         local status = RH_STATUS[rhClass] or "signed"
-        local specRaw = tostring(e.spec or e.cSpec or "")
+        local specRaw = tostring(e.specName or e.spec or e.cSpecName or e.cSpec or "")
         local class = rhClass:upper()
-        if not S.SPECS[class] then class = RH_TANKSPEC[specRaw] end
+        if not S.SPECS[class] then class = RH_SPECCLASS[specRaw] end
         local r = ns.roster and ns.roster[name]
         class = class or (r and r.class)
         local spec = RH_SPEC[specRaw] or specRaw:gsub("%d+$", "")
         if class == "DRUID" and spec == "Feral" then spec = "Feral (cat)" end
         if not (class and self:SpecInfo(class, spec)) then spec = nil end
-        local role = RH_ROLE[e.role]
-        if status ~= "signed" and status ~= "tentative" then role = nil end
+        local role = RH_ROLE[e.roleName or e.role or e.cRoleName]
+        if status == "absent" then role = nil end
         local note = rhClass == "Late" and "Late (Raid-Helper)" or nil
         local cur = raid.signups and raid.signups[name]
         local del = raid.suDel and raid.suDel[name]
-        local stime = tonumber(e.signuptime) or ns.Now()
+        local stime = tonumber(e.entryTime) or tonumber(e.signuptime) or ns.Now()
         if del and del >= stime then
             skipped = skipped + 1 -- v addone odstránený po prihlásení v Raid-Helperi
         elseif cur and cur.status == status and (not role or cur.role == role) and (not spec or cur.spec == spec) then
