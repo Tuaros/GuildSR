@@ -72,10 +72,11 @@ function UI:CreateRollFrame()
         if RandomRoll then RandomRoll(1, max) else SlashCmdList.RANDOM("1 " .. max) end
     end
     -- ikonka vľavo od textu tlačidla (text aj ikonka ostanú spolu v strede)
-    local function Icon(b, tex)
+    local function Icon(b, tex, crop)
         b.icon = b:CreateTexture(nil, "OVERLAY")
         b.icon:SetSize(16, 16)
         b.icon:SetTexture(tex)
+        if crop then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
         local fs = b:GetFontString()
         fs:ClearAllPoints()
         fs:SetPoint("CENTER", b, "CENTER", 10, 0)
@@ -88,7 +89,8 @@ function UI:CreateRollFrame()
     Icon(f.roll, DICE)
     f.rollOS = W.Btn(f, "Off spec (99)", W3, function() DoRoll(99) end, nil, 34)
     f.rollOS:SetPoint("LEFT", f.roll, "RIGHT", 6, 0)
-    Icon(f.rollOS, DICE)
+    -- off spec: dve zbrane (druhý spec), aby sa nepletlo s main spec
+    Icon(f.rollOS, "Interface\\Icons\\Ability_DualWield", true)
     f.rollGold = W.Btn(f, "Gold (98)", W3, function() DoRoll(98) end, nil, 34)
     f.rollGold:SetPoint("LEFT", f.rollOS, "RIGHT", 6, 0)
     Icon(f.rollGold, "Interface\\MoneyFrame\\UI-GoldIcon")
