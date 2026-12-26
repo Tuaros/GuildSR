@@ -32,15 +32,15 @@ local PHYS = { WARRIOR = true, ROGUE = true, HUNTER = true }
 -- stĺpce buffov od tried: ukážu sa, iba ak je v skupine trieda, ktorá buff dáva.
 -- need = komu buff patrí (nil = všetkým); kto ho nepotrebuje, má v bunke "-"
 local CLASS_COLS = {
-    { key = "Fort",   label = "Fort",   class = "PRIEST",  names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
-    { key = "Spirit", label = "Spirit", class = "PRIEST",  need = MANA, names = { "Divine Spirit", "Prayer of Spirit" } },
-    { key = "Shadow", label = "Shad",   class = "PRIEST",  names = { "Shadow Protection", "Prayer of Shadow Protection" } },
-    { key = "Mark",   label = "Mark",   class = "DRUID",   names = { "Mark of the Wild", "Gift of the Wild" } },
-    { key = "Int",    label = "Int",    class = "MAGE",    need = MANA, names = { "Arcane Intellect", "Arcane Brilliance" } },
-    { key = "Kings",  label = "Kings",  class = "PALADIN", names = { "Blessing of Kings", "Greater Blessing of Kings" } },
-    { key = "Might",  label = "Might",  class = "PALADIN", need = PHYS, names = { "Blessing of Might", "Greater Blessing of Might" } },
-    { key = "Wisdom", label = "Wis",    class = "PALADIN", need = MANA, names = { "Blessing of Wisdom", "Greater Blessing of Wisdom" } },
-    { key = "Salv",   label = "Salv",   class = "PALADIN", names = { "Blessing of Salvation", "Greater Blessing of Salvation" } },
+    -- Salvation vo WoW Forever nie je (odstránená pred spustením)
+    { key = "Fort",   label = "Fortitude",   class = "PRIEST",  icon = "Spell_Holy_WordFortitude", names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
+    { key = "Spirit", label = "Spirit", class = "PRIEST",  icon = "Spell_Holy_DivineSpirit", need = MANA, names = { "Divine Spirit", "Prayer of Spirit" } },
+    { key = "Shadow", label = "Shadow Protection", class = "PRIEST", icon = "Spell_Shadow_AntiShadow", names = { "Shadow Protection", "Prayer of Shadow Protection" } },
+    { key = "Mark",   label = "Mark of the Wild", class = "DRUID", icon = "Spell_Nature_Regeneration", names = { "Mark of the Wild", "Gift of the Wild" } },
+    { key = "Int",    label = "Arcane Intellect", class = "MAGE", icon = "Spell_Holy_MagicalSentry", need = MANA, names = { "Arcane Intellect", "Arcane Brilliance" } },
+    { key = "Kings",  label = "Blessing of Kings", class = "PALADIN", icon = "Spell_Magic_MageArmor", names = { "Blessing of Kings", "Greater Blessing of Kings" } },
+    { key = "Might",  label = "Blessing of Might", class = "PALADIN", icon = "Spell_Holy_FistOfJustice", need = PHYS, names = { "Blessing of Might", "Greater Blessing of Might" } },
+    { key = "Wisdom", label = "Blessing of Wisdom", class = "PALADIN", icon = "Spell_Holy_SealOfWisdom", need = MANA, names = { "Blessing of Wisdom", "Greater Blessing of Wisdom" } },
 }
 
 local WEAPON_ICON = "Interface\\Icons\\INV_Stone_SharpeningStone_05"
@@ -112,10 +112,16 @@ function RC:Start()
         ns:Print("Only the group leader or an assistant can start a ready check.", "important") return
     end
     if DoReadyCheck then DoReadyCheck() end
+    -- okno hneď, bez ďalšieho kliku (zavrie sa samo po konci ready checku)
+    self.autoShown = not (self.frame and self.frame:IsShown())
+    self.members, self.reports = {}, {}
+    self:Scan()
+    self:Show()
 end
 
 function RC:Toggle()
     if self.frame and self.frame:IsShown() then self.frame:Hide() return end
+    self.autoShown = nil
     if not self:CanView() then
         ns:Print("Only the raid leader and assistants (or officers, if the data owner allows it) can see the buff overview.", "important") return
     end
@@ -164,6 +170,7 @@ end
 ---------------------------------------------------------------------------
 ns:On("READY_CHECK", function(initiator)
     RC.members, RC.reports = {}, {}
+    RC.closeToken = nil
     RC.active, RC.initiator = true, initiator and ns.Short(initiator) or nil
     -- moje consumables (meno, ikonka, minúty) a zbraň pošlem do skupiny
     local mine = Auras("player")
@@ -184,7 +191,11 @@ ns:On("READY_CHECK", function(initiator)
     if RC:CanView(initiator) then
         RC:Scan()
         if initiator and RC.members[ns.Short(initiator)] then RC.members[ns.Short(initiator)].ready = "ready" end
-        if AutoOpen() or (RC.frame and RC.frame:IsShown()) then RC:Show() end
+        if not (RC.frame and RC.frame:IsShown()) then
+            if AutoOpen() then RC.autoShown = true RC:Show() end
+        else
+            RC:Refresh()
+        end
         C_Timer.After(3, function() RC:Scan() RC:Refresh() end)
     end
 end)
@@ -205,6 +216,18 @@ ns:On("READY_CHECK_FINISHED", function()
     for _, m in pairs(RC.members) do if not m.ready then m.ready = "afk" end end
     RC:Scan()
     RC:Refresh()
+    -- okno otvorené ready checkom sa po jeho konci zavrie (otvorené cez Buffs ostane)
+    if RC.autoShown and RC.frame and RC.frame:IsShown() then
+        local token = {}
+        RC.closeToken = token
+        local function tryClose()
+            if RC.closeToken ~= token or not RC.frame:IsShown() then return end
+            if RC.frame:IsMouseOver() then C_Timer.After(2, tryClose) return end
+            RC.frame:Hide()
+            RC.autoShown = nil
+        end
+        C_Timer.After(3, tryClose)
+    end
 end)
 
 -- správa od hráča s addonom: jeho consumables (meno, ikonka, minúty) a zbraň
@@ -235,11 +258,13 @@ local ROW_H, NAME_W, CELL = 24, 140, 30
 function RC:Columns()
     local have = {}
     for _, m in pairs(self.members) do if m.class then have[m.class] = true end end
-    local cols = { { key = "food", label = "Food" }, { key = "flask", label = "Flask" }, { key = "weapon", label = "Weapon" } }
+    local cols = { { key = "food", label = "Food (Well Fed)", icon = "Spell_Misc_Food" },
+        { key = "flask", label = "Flask or elixirs", icon = "INV_Potion_62" },
+        { key = "weapon", label = "Weapon oil / sharpening stone", icon = "INV_Stone_SharpeningStone_05" } }
     for _, c in ipairs(CLASS_COLS) do
-        if have[c.class] then cols[#cols + 1] = { key = c.key, label = c.label, def = c } end
+        if have[c.class] then cols[#cols + 1] = { key = c.key, label = c.label, icon = c.icon, def = c } end
     end
-    cols[#cols + 1] = { key = "world", label = "World buffs", n = 4 }
+    cols[#cols + 1] = { key = "world", label = "World buffs (Onyxia, ZG, Rend, Songflower, Dire Maul, Darkmoon)", icon = "INV_Misc_Head_Dragon_01", n = 4 }
     return cols
 end
 
@@ -326,11 +351,26 @@ function RC:Refresh()
     local x = NAME_W + 24
     for i, col in ipairs(cols) do
         local h = f.heads[i]
-        if not h then h = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") f.heads[i] = h end
+        if not h then
+            h = CreateFrame("Frame", nil, f)
+            h:SetSize(20, 20)
+            h.tex = h:CreateTexture(nil, "ARTWORK")
+            h.tex:SetAllPoints()
+            h.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            h:EnableMouse(true)
+            h:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:SetText(self.label or "")
+                GameTooltip:Show()
+            end)
+            h:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            f.heads[i] = h
+        end
         local w = CELL * (col.n or 1)
         h:ClearAllPoints()
-        h:SetPoint("BOTTOM", f.sf, "TOPLEFT", x + w / 2 - 2, 4)
-        h:SetText(col.label)
+        h:SetPoint("BOTTOM", f.sf, "TOPLEFT", x + (col.n and 12 or w / 2 - 2), 4)
+        h.tex:SetTexture("Interface\\Icons\\" .. col.icon)
+        h.label = col.label
         h:Show()
         col.x = x
         x = x + w
