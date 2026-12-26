@@ -580,27 +580,64 @@ function RC:PlaceBar()
     local secOpen = GuildSRDB.ui.rcSections or {}
     local len, thick
     if not horiz then
-        -- bočný okraj: všetko pod sebou
-        local pos = 6
+        -- bočný okraj: stĺpce (tlačidlá; nadpis sekcie; značky sekcie) smerom od okraja
+        local cols, cur = {}, nil
         for _, it in ipairs(b.items) do
-            local f = it.f
-            f:ClearAllPoints()
-            if not it.sec or secOpen[it.sec] then
-                f:SetPoint("TOP", b.panel, "TOP", 0, -pos)
-                f:Show()
-                pos = pos + it.size + 4
-            else
-                f:Hide()
-            end
             if it.hdr then
-                it.f.arrow:SetText(secOpen[it.hdr] and "^" or "v")
-                it.f.arrow:ClearAllPoints()
-                it.f.arrow:SetPoint("CENTER")
-                it.f.label:Hide()
-                it.f:SetSize(BTN_W, 18)
+                cols[#cols + 1] = { hdr = it, w = 18 }
+                cur = nil
+            else
+                if not cur then cur = { items = {}, w = 0, sec = it.sec } cols[#cols + 1] = cur end
+                table.insert(cur.items, it)
+                cur.w = math.max(cur.w, it.size)
             end
         end
-        len, thick = pos + 2, BTN_W + 12
+        local height = 0
+        for _, c in ipairs(cols) do
+            if not c.hdr and (not c.sec or secOpen[c.sec]) then
+                local h = 6
+                for _, it in ipairs(c.items) do h = h + it.size + 4 end
+                c.h = h
+                height = math.max(height, h)
+            end
+        end
+        local fromEdge = side == "RIGHT" and "TOPRIGHT" or "TOPLEFT"
+        local sign = side == "RIGHT" and -1 or 1
+        local x = 6
+        for _, c in ipairs(cols) do
+            local open = not c.sec or secOpen[c.sec]
+            if c.hdr then
+                local h = c.hdr.f
+                h:ClearAllPoints()
+                h:SetSize(18, math.max(60, height - 10))
+                local isOpen = secOpen[c.hdr.hdr]
+                -- šípka: smer, kam sa sekcia otvorí / zbalí
+                h.arrow:SetText((side == "RIGHT") == (isOpen and true or false) and ">" or "<")
+                h.arrow:ClearAllPoints()
+                h.label:ClearAllPoints()
+                h.label:SetText(h.vlabel)
+                h.label:SetPoint("CENTER", h, "CENTER", 0, -6)
+                h.arrow:SetPoint("BOTTOM", h.label, "TOP", 0, 6)
+                h.label:Show()
+                h:SetPoint(fromEdge, b.panel, fromEdge, sign * x, -5)
+                h:Show()
+                x = x + 18 + 4
+            else
+                local y = 6 + math.floor(((height - (c.h or height))) / 2)
+                for _, it in ipairs(c.items) do
+                    it.f:ClearAllPoints()
+                    if open then
+                        it.f:SetPoint(fromEdge, b.panel, fromEdge, sign * (x + (c.w - it.size) / 2), -y)
+                        it.f:Show()
+                        y = y + it.size + 4
+                    else
+                        it.f:Hide()
+                    end
+                end
+                if open then x = x + c.w + 4 end
+            end
+        end
+        len, thick = height + 2, x + 2
         b.panel:SetSize(thick, len)
     else
         -- horný / dolný okraj: riadky (tlačidlá; nadpis sekcie; značky sekcie) smerom od okraja
@@ -633,6 +670,7 @@ function RC:PlaceBar()
                 h:ClearAllPoints()
                 h:SetSize(120, 18)
                 h.arrow:SetText(secOpen[r.hdr.hdr] and "v" or ">")
+                h.label:SetText(h.htitle)
                 -- šípka a text spolu v strede riadku
                 h.label:ClearAllPoints()
                 h.label:SetPoint("CENTER", h, "CENTER", 7, 0)
@@ -984,6 +1022,9 @@ function RC:AddMarkSections(b, panel)
         h.label = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         h.label:SetPoint("LEFT", h.arrow, "RIGHT", 6, 0)
         h.label:SetText(title)
+        h.htitle = title
+        -- zvislý nápis pre bočný okraj (písmená pod sebou)
+        h.vlabel = (title:match("^(%S+)") or title):upper():gsub(".", "%0\n"):sub(1, -2)
         h.label:Hide()
         local hl = h:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
