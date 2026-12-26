@@ -37,12 +37,21 @@ function Loot:CurrentInstance()
     if (instType ~= "raid" and instType ~= "party") or not name or ns.IsSecret(name) then return nil end
     for _, key in ipairs(ns.LootData.order) do
         local d = ns.LootData[key]
-        if d.name == name then return key end
+        if d.name == name or d.zone == name then return key end
         for _, alias in ipairs(d.aliases or {}) do
             if alias == name then return key end
         end
     end
     return nil
+end
+
+-- Sú dve tabuľky z tej istej hernej inštancie? (Stratholme - Living / Undead)
+function Loot:Zone(inst)
+    local d = inst and ns.LootData[inst]
+    return d and (d.zone or d.name) or inst
+end
+function Loot:SameZone(a, b)
+    return a ~= nil and b ~= nil and (a == b or self:Zone(a) == self:Zone(b))
 end
 
 -- Najnižšia sledovaná kvalita lootu (dungeony majú rare, raidy podľa nastavenia)
@@ -160,7 +169,7 @@ ns:On("LOOT_OPENED", function()
     local raid
     local open = ns:OpenRaids()
     for i = #open, 1, -1 do
-        if open[i].instance == here then raid = open[i] break end
+        if Loot:SameZone(open[i].instance, here) then raid = open[i] break end
     end
     if not raid or raid.status == "closed" then return end
     if not ns:CanManage(raid) then return end -- raid má iného správcu

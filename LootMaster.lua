@@ -64,7 +64,7 @@ function LM:ActiveRaid()
     local open = ns:OpenRaids()
     if here then
         for i = #open, 1, -1 do
-            if open[i].instance == here then return open[i] end
+            if ns.Loot:SameZone(open[i].instance, here) then return open[i] end
         end
         return nil
     end

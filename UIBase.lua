@@ -840,10 +840,10 @@ function UI:RaidForLoot()
     local sel = ns:GetRaid(self.selectedRaid)
     if sel and sel.pug then sel = nil end
     local here = ns.Loot:CurrentInstance()
-    if here and not (sel and sel.status ~= "closed" and sel.instance == here) then
+    if here and not (sel and sel.status ~= "closed" and ns.Loot:SameZone(sel.instance, here)) then
         local open = ns:OpenRaids()
         for i = #open, 1, -1 do
-            if open[i].instance == here then
+            if ns.Loot:SameZone(open[i].instance, here) then
                 self.selectedRaid = open[i].id
                 GuildSRDB.ui.selectedRaid = open[i].id
                 ns:Print("Using raid: " .. ns:RaidLabel(open[i]))

@@ -26,9 +26,9 @@ function Pug:Active()
     -- v guild raide: ak som v inštancii otvoreného guild raidu (a PUG je na inú inštanciu), PUG sa nepoužije
     if s then
         local here = ns.Loot.CurrentInstance and ns.Loot:CurrentInstance()
-        if here and here ~= s.instance and ns.OpenRaids then
+        if here and not ns.Loot:SameZone(here, s.instance) and ns.OpenRaids then
             for _, r in ipairs(ns:OpenRaids()) do
-                if r.instance == here then return nil end
+                if ns.Loot:SameZone(r.instance, here) then return nil end
             end
         end
     end
