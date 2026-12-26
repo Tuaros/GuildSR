@@ -687,3 +687,111 @@ ns:On("CALENDAR_OPEN_EVENT", function()
     ns:Print(string.format("Calendar synced: %d replies imported, %d statuses written to the calendar, %d players invited, %d removed%s.",
         imported, updated, invited, removed, canEdit and "" or " (you can't edit this event, so nothing was written to it)"), "important")
 end)
+
+---------------------------------------------------------------------------
+-- Pozvánky zo signupov: pozve do skupiny prihlásených, ktorí sú online v guilde
+-- which: "signed" (Sign up), "tentative" (+ Tentative), "all" (+ Bench OK)
+-- Párty má 5 miest: pozve prvých 4, keď niekto príde, prerobí skupinu na raid a pozve zvyšok.
+---------------------------------------------------------------------------
+local inv -- { queue = { raw mená }, t = čas, waiting = true/false }
+local invFrame
+
+local function Invite(n)
+    if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(n) elseif InviteUnit then InviteUnit(n) end
+end
+local function ToRaid()
+    if C_PartyInfo and C_PartyInfo.ConvertToRaid then C_PartyInfo.ConvertToRaid() elseif ConvertToRaid then ConvertToRaid() end
+end
+local function CanInvite()
+    return not IsInGroup() or UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")
+end
+
+function S:InviteStep()
+    if not inv then return end
+    if #inv.queue == 0 or GetTime() - inv.t > 180 then
+        if #inv.queue > 0 then
+            ns:Print("Invites stopped (nobody joined in 3 minutes). Not invited: " .. table.concat(inv.queue, ", ") .. ".", "important")
+        end
+        inv = nil
+        if invFrame then invFrame:UnregisterEvent("GROUP_ROSTER_UPDATE") end
+        return
+    end
+    if not CanInvite() then
+        ns:Print("Invites stopped: you are no longer the group leader or an assistant.", "important")
+        inv.queue = {} return self:InviteStep()
+    end
+    if IsInRaid() then
+        for _, n in ipairs(inv.queue) do Invite(n) end
+        inv.queue = {}
+        return self:InviteStep()
+    end
+    local size = IsInGroup() and GetNumGroupMembers() or 1
+    if not inv.first and size + #inv.queue <= 5 then -- po prvých 4 pozvánkach už iba raid (ďalší ešte môžu prijať)
+        for _, n in ipairs(inv.queue) do Invite(n) end
+        inv.queue = {}
+        return self:InviteStep()
+    end
+    if IsInGroup() then
+        if UnitIsGroupLeader("player") then
+            ToRaid() -- zvyšok pozve po prerobení na raid (GROUP_ROSTER_UPDATE)
+        elseif not inv.warned then
+            inv.warned = true
+            ns:Print("The party is full - only the party leader can turn it into a raid.", "important")
+        end
+        return
+    end
+    if not inv.first then
+        inv.first = true
+        for i = 1, 4 do Invite(table.remove(inv.queue, 1)) end
+        ns:Print(string.format("Invited 4 players. When the first one joins, the group becomes a raid and the other %d get an invite.", #inv.queue))
+    end
+end
+
+function S:InviteSignups(raid, which)
+    if not raid then return end
+    if not CanInvite() then
+        ns:Print("Only the group leader or an assistant can invite players.", "important") return
+    end
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
+    local want = { signed = true, tentative = which ~= "signed", bench = which == "all" }
+    local online = {}
+    for i = 1, (GetNumGuildMembers() or 0) do
+        local raw, _, _, _, _, _, _, _, isOnline = GetGuildRosterInfo(i)
+        if raw and isOnline then online[#online + 1] = raw end
+    end
+    local inGroup = {}
+    if IsInGroup() then
+        for i = 1, GetNumGroupMembers() do
+            local n = GetRaidRosterInfo(i)
+            if n then inGroup[#inGroup + 1] = n end
+        end
+    end
+    local function find(list, name)
+        for _, n in ipairs(list) do if ns.SameName(n, name) then return n end end
+    end
+    local me = ns.PlayerName()
+    local queue, offline, already = {}, {}, 0
+    for _, e in ipairs(self:List(raid)) do
+        if want[e.su.status] and not ns.SameName(e.name, me) then
+            if find(inGroup, e.name) then already = already + 1
+            else
+                local raw = find(online, e.name)
+                if raw then queue[#queue + 1] = raw else offline[#offline + 1] = e.name end
+            end
+        end
+    end
+    local msg = string.format("Invite signups: %d to invite", #queue)
+    if already > 0 then msg = msg .. string.format(", %d already in the group", already) end
+    if #offline > 0 then msg = msg .. ". Offline (not invited): " .. table.concat(offline, ", ") end
+    ns:Print(msg .. ".", "important")
+    if #queue == 0 then return end
+    inv = { queue = queue, t = GetTime() }
+    if not invFrame then
+        invFrame = CreateFrame("Frame")
+        invFrame:SetScript("OnEvent", function() C_Timer.After(0.5, function() S:InviteStep() end) end)
+    end
+    invFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+    local mine = inv
+    C_Timer.After(181, function() if inv == mine then S:InviteStep() end end)
+    self:InviteStep()
+end

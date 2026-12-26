@@ -108,12 +108,24 @@ function UI:BuildSignupsPage(p)
     d.tools:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 0)
     d.tools:SetHeight(32)
     local tx = 0
-    local function tool(text, w, fn)
-        local b = W.Btn(d.tools, text, w, fn, nil, 28)
+    local function tool(text, w, fn, style)
+        local b = W.Btn(d.tools, text, w, fn, style, 28)
         b:SetPoint("BOTTOMLEFT", d.tools, "BOTTOMLEFT", tx, 0)
         tx = tx + w + 6
         return b
     end
+    local invBtn = tool("Invite signups", 116, function(btn)
+        local r = UI:SignupRaid()
+        if not r then return end
+        UI:ShowMenu(btn, {
+            { text = H.muted .. "Invite players who are online|r" },
+            { text = "Signed up", fn = function() S:InviteSignups(r, "signed") end },
+            { text = "Signed up + Tentative", fn = function() S:InviteSignups(r, "tentative") end },
+            { text = "Signed up + Tentative + Bench OK", fn = function() S:InviteSignups(r, "all") end },
+        })
+    end, "primary")
+    W.Tip(invBtn, "Invite signups",
+        "Invites everyone who signed up for this raid and is online in the guild. Players who are offline or already in your group are skipped (you see who in the log). A party becomes a raid by itself when the first player joins.")
     W.Tip(tool("Copy for Discord", 130, function() UI:SignupDiscord() end), "Copy for Discord",
         "Opens the signup list of this raid as text, ready to copy (Ctrl+C) and paste into Discord.")
     local calBtn = tool("Create calendar event", 160, function()

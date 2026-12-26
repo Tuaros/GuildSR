@@ -2,6 +2,7 @@
 
 ## v0.6.1 (in progress)
 
+- **Invite signups** (Signups tab, officers): invites everyone who signed up for the raid and is online in the guild - choose Signed up, + Tentative, or + Bench OK. Offline players and players already in your group are skipped and listed in the log. From a solo start it invites 4 players, turns the party into a raid when the first one joins, then invites the rest.
 - **How to** guide: opens by itself the first time you start GuildSR, then any time from **Help** in the left bar or /gsr help. Short pages for Start, Raider, Rolls, PUG, Officer and Raid tools. It opens to the right of the main window.
 - My SR: the Reserved filter moved to the bottom panel. Click **Your reserves for ...** (full width, arrow on the right) and a list of your reserved items slides up with the header on top of it, with Remove buttons; click an item to see its detail. The progress bar has rounded ends and shows "2 of 2 SR reserved" under it.
 
