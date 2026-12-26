@@ -1013,24 +1013,30 @@ function RC:AddMarkSections(b, panel)
     local NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
     -- značky na cieľ
     header("unit", "Unit marks", "Click to show / hide marks for your target.")
+    -- zabezpečené tlačidlá z hry (type "raidtarget"): fungujú, aj keď hra značky addonom nedovolí priamo
     for i = 8, 1, -1 do
-        local bt = markBtn(MarkIcon(i))
-        bt:SetScript("OnClick", function()
-            if not UnitExists("target") then ns:Print("Target someone first.", "important") return end
-            SetRaidTarget("target", i)
-        end)
+        local bt = markBtn(MarkIcon(i), true)
+        bt:RegisterForClicks("AnyUp", "AnyDown")
+        bt:SetAttribute("type", "raidtarget")
+        bt:SetAttribute("unit", "target")
+        bt:SetAttribute("marker", i)
+        bt:SetAttribute("action", "set")
         tipped(bt, NAMES[i], "Puts this mark on your target.")
         b.items[#b.items + 1] = { f = bt, size = MARK_SIZE, sec = "unit" }
     end
-    local clr = markBtn("Interface\\RaidFrame\\ReadyCheck-NotReady")
-    clr:SetScript("OnClick", function() if UnitExists("target") then SetRaidTarget("target", 0) end end)
+    local clr = markBtn("Interface\\RaidFrame\\ReadyCheck-NotReady", true)
+    clr:RegisterForClicks("AnyUp", "AnyDown")
+    clr:SetAttribute("type", "raidtarget")
+    clr:SetAttribute("unit", "target")
+    clr:SetAttribute("action", "clear")
     tipped(clr, "Clear mark", "Removes the mark from your target.")
     b.items[#b.items + 1] = { f = clr, size = MARK_SIZE, sec = "unit" }
     -- značky na zem (zabezpečené tlačidlá z hry)
     if type(PlaceRaidMarker) ~= "function" then return end
     header("ground", "Ground marks", "Click to show / hide marks you place on the ground.")
-    local GNAMES = { "Blue", "Green", "Purple", "Red", "Yellow", "Orange", "Silver", "White" }
-    for i = 1, 8 do
+    local GNAMES = { "Blue (square)", "Green (triangle)", "Purple (diamond)", "Red (cross)", "Yellow (star)", "Orange (circle)", "Silver (moon)", "White (skull)" }
+    -- rovnaké poradie ako značky na cieľ: lebka, kríž, štvorec, mesiac, trojuholník, diamant, kruh, hviezda
+    for _, i in ipairs({ 8, 4, 1, 7, 2, 3, 6, 5 }) do
         local bt = markBtn(MarkIcon(GROUND_ICON[i]), true)
         bt:RegisterForClicks("AnyUp", "AnyDown")
         bt:SetAttribute("type", "worldmarker")
