@@ -532,7 +532,7 @@ end
 function RC:CreateBar()
     local W = ns.UI.W
     local b = CreateFrame("Frame", "GuildSRLeaderBar", UIParent)
-    b:SetFrameStrata("MEDIUM")
+    b:SetFrameStrata("HIGH") -- nad akčnými lištami pri okraji obrazovky
     b:SetClampedToScreen(true)
     -- jazýček pri okraji
     local tab = CreateFrame("Button", nil, b)
