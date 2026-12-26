@@ -229,6 +229,7 @@ function UI:ToggleLogPanel(show)
     if show == nil then show = not self.logPanel:IsShown() end
     GuildSRDB.ui.logPanel = show
     self.logPanel:SetShown(show)
+    self:PlaceSettings()
     self:Refresh()
 end
 
@@ -286,10 +287,12 @@ function UI:CaptureBinding()
     if not f then return end
     if InCombatLockdown() then ns:Print("Key bindings can't be changed in combat.", "important") return end
     f.bindBtn:SetText("Press a key...  (Esc = cancel)")
+    f.capturing = true
     f:EnableKeyboard(true)
     f:SetPropagateKeyboardInput(false)
     f:SetScript("OnKeyDown", function(self, key)
         if MODS[key] then return end
+        self.capturing = nil
         self:EnableKeyboard(false)
         self:SetScript("OnKeyDown", nil)
         if key ~= "ESCAPE" then
@@ -325,14 +328,32 @@ end
 function UI:ToggleSettings()
     if not self.settingsFrame then self:CreateSettings() end
     local f = self.settingsFrame
-    if f:IsShown() then f:Hide() else self:RefreshSettings() f:Show() end
+    if f:IsShown() then f:Hide() else self:PlaceSettings() self:RefreshSettings() f:Show() end
     self:Refresh()
+end
+
+-- Settings vľavo od Logu (ak je otvorený), inak vľavo od hlavného okna
+function UI:PlaceSettings()
+    local f = self.settingsFrame
+    if not f then return end
+    local ref = (self.logPanel and self.logPanel:IsShown()) and self.logPanel or self.frame or UIParent
+    f:ClearAllPoints()
+    if ref == UIParent then f:SetPoint("CENTER") else f:SetPoint("BOTTOMRIGHT", ref, "BOTTOMLEFT", -4, 0) end
 end
 
 function UI:CreateSettings()
     local f = W.Window("GuildSRSettingsFrame", 420, 186 + #self.SETTINGS * 30, "SETTINGS")
-    f:SetPoint("BOTTOMLEFT", self.frame or UIParent, "BOTTOMLEFT", 70, 10)
     f:HookScript("OnHide", function() UI:Refresh() end)
+    -- klik kdekoľvek mimo Settings ich zavrie (okrem menu otvoreného zo Settings a tlačidla Settings)
+    local watch = CreateFrame("Frame", nil, f)
+    pcall(watch.RegisterEvent, watch, "GLOBAL_MOUSE_DOWN")
+    watch:SetScript("OnEvent", function()
+        if not f:IsShown() or f:IsMouseOver() or f.capturing then return end
+        if UI.railSettings and UI.railSettings:IsMouseOver() then return end
+        if UI.menu and UI.menu:IsShown() then return end
+        if StaticPopup1 and StaticPopup1:IsShown() and StaticPopup1:IsMouseOver() then return end
+        f:Hide()
+    end)
 
     local lt = W.Label(f, "Theme", "GameFontHighlight")
     lt:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -46)
@@ -359,7 +380,7 @@ function UI:CreateSettings()
     W.Tip(f.bindBtn, "Key to open GuildSR", "Click, then press the key (with Shift / Ctrl / Alt if you like). Also in Esc -> Key Bindings -> AddOns -> GuildSR.")
     f.bindClear = W.Btn(f, "Clear", 60, function() UI:ClearBinding() end)
     f.bindClear:SetPoint("LEFT", f.bindBtn, "RIGHT", 8, 0)
-    f:HookScript("OnHide", function(self) self:EnableKeyboard(false) self:SetScript("OnKeyDown", nil) end)
+    f:HookScript("OnHide", function(self) self.capturing = nil self:EnableKeyboard(false) self:SetScript("OnKeyDown", nil) end)
 
     f.checks = {}
     for i, def in ipairs(self.SETTINGS) do
