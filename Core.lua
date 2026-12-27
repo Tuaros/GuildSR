@@ -366,11 +366,7 @@ function ns:MergeStates(mine, new)
     out.raids = raids
     local order = {}
     for id in pairs(raids) do order[#order + 1] = id end
-    table.sort(order, function(a, b)
-        local ca, cb = tonumber(raids[a].created) or 0, tonumber(raids[b].created) or 0
-        if ca ~= cb then return ca < cb end
-        return a < b
-    end)
+    table.sort(order, function(a, b) return ns.RaidOrderLess(raids, a, b) end)
     out.raidOrder = order
     -- body
     local players = {}
@@ -515,6 +511,16 @@ function ns:CanKeepBackups()
     local leader = self:Leader()
     if leader then return ns.SameName(leader, ns.PlayerName()) end
     return self:IsOfficer()
+end
+
+-- poradie raidov: podľa času vytvorenia, potom id (rovnaké u všetkých, aj po spojení dát)
+function ns.RaidOrderLess(raids, a, b)
+    local ca, cb = tonumber(raids[a] and raids[a].created) or 0, tonumber(raids[b] and raids[b].created) or 0
+    if ca ~= cb then return ca < cb end
+    return a < b
+end
+function ns.SortRaidOrder(st)
+    table.sort(st.raidOrder, function(a, b) return ns.RaidOrderLess(st.raids, a, b) end)
 end
 
 function ns:Backup(reason, keep, st, force)

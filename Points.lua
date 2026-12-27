@@ -113,12 +113,12 @@ function P.CloseRaid(st, raid)
         local status = raid.attendance[name]
         local su = raid.signups and raid.signups[name]
         if not status then
-            if su and (su.status == "signed" or su.status == "bench") then
+            if elsewhere[name] then
+                status = "excused"    -- bol v paralelnej skupine (bench by dostal dvakrát)
+            elseif su and (su.status == "signed" or su.status == "bench") then
                 status = "bench"      -- prihlásil sa, ale nevzali ho
             elseif su then
                 status = "excused"    -- Can't come / Tentative
-            elseif elsewhere[name] then
-                status = "excused"    -- bol v paralelnej skupine
             else
                 status = hasSR and "noshow" or "excused"
             end
@@ -140,7 +140,13 @@ function P.CloseRaid(st, raid)
 
                 for _, id in ipairs(sr) do
                     if raid.awarded[name .. ":" .. id] then
-                        -- vyhral (aj keď loot rozdával zástupca): body za item sa vynulujú
+                        -- vyhral (aj keď loot rozdával zástupca): body za item sa vynulujú.
+                        -- Výhra od zástupcu (odložená): zapamätať pôvodné body, aby ich zrušenie výhry vrátilo
+                        for _, a in ipairs(raid.awards or {}) do
+                            if a.deferred and a.name == name and a.item == id then
+                                a.prev, a.deferred = bonus[id], nil
+                            end
+                        end
                         if bonus[id] then setBonus(st, raid, name, id, nil, "won item") end
                     else
                         local gain = (status == "bench") and cfg.benchBonus or cfg.bonusPerRaid

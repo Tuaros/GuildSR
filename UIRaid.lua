@@ -550,7 +550,9 @@ function UI:LoadPresent()
             name, online = UnitName(unit), UnitIsConnected(unit)
         end
         name = ns.Short(name)
-        if name and not ns.IsSecret(name) and online and not raid.attendance[name] then map[name] = "present" end
+        -- kto je v raide, je prítomný: aj keď ho prihlášky označili Can't come (Excused) alebo Bench
+        local cur = name and raid.attendance[name]
+        if name and not ns.IsSecret(name) and online and (not cur or cur == "excused" or cur == "bench") then map[name] = "present" end
     end
     ns:DoOp({ op = "attendBulk", id = raid.id, map = map })
 end

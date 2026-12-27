@@ -181,7 +181,11 @@ function Loot:ScanLootWindow(inst)
                 -- kľúč dropu: zdroj lootu (GUID bossa) + item + poradie rovnakého itemu
                 seen[id] = (seen[id] or 0) + 1
                 local src = GetLootSourceInfo and GetLootSourceInfo(slot)
-                if not src or ns.IsSecret(src) then src = "?" .. math.floor(ns.Now() / 600) end
+                if not src or ns.IsSecret(src) then
+                    -- bez zdroja lootu: GUID cieľa (mŕtvola), až potom časové okno
+                    local g = UnitGUID and UnitGUID("target")
+                    src = (g and not ns.IsSecret(g)) and g or ("?" .. math.floor(ns.Now() / 600))
+                end
                 table.insert(items, { id = id, link = link, slot = slot, key = src .. ":" .. id .. ":" .. seen[id] })
             end
         end

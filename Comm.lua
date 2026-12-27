@@ -549,7 +549,8 @@ handlers.REQSR = function(d, sender)
         -- (iba ak ich potvrdil práve ten, kto žiada - napr. zástupca môže SR chýbať)
         local confirmed = not pending[r.id] and acked[r.id] and ns.SameName(acked[r.id], sender)
         if items and #items > 0 and r.status == "open" and not confirmed then
-            local at = (ns:CharDB().pendingSRAt or {})[r.id] or 0
+            -- pôvodný čas výberu SR (neznámy = teraz; nie 0, to by obchádzalo zámok)
+            local at = (ns:CharDB().pendingSRAt or {})[r.id] or (type(r.srAt) == "table" and tonumber(r.srAt[me])) or nil
             if ns:DoOp({ op = "sr", id = r.id, name = me, items = ns.DeepCopy(items), at = at }) then
                 Comm:ExpectAck(r.id)
             end
@@ -1045,7 +1046,12 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     end
     local officerRaids = ns.DeepCopy(new.raids) -- čo má officer (pred spojením s mojimi dátami)
     if not ns.SameName(sender, ns.PlayerName()) and not reset then
-        ns:Backup("data from " .. sender)
+        -- záloha pri prijatí dát najviac raz za hodinu (inak by bežné synchronizácie za večer vytlačili staršie zálohy)
+        local last
+        for _, b in ipairs(ns:Backups()) do
+            if type(b.reason) == "string" and b.reason:find("^data from") then last = b break end
+        end
+        if not last or ns.Now() - (tonumber(last.t) or 0) > 3600 then ns:Backup("data from " .. sender) end
     end
     local oldRank, oldRankSet = mine.config.officerMaxRank, mine.rankSet
     new.log = reset and (type(new.log) == "table" and new.log or {}) or MergeLog(mine.log, new.log)
@@ -1207,7 +1213,7 @@ function Comm:ResendMySR(view)
             if onlyMissing and same then
                 pending[raidId] = nil
             elseif ns:DoOp({ op = "sr", id = raidId, name = me, items = ns.DeepCopy(items),
-                at = (ns:CharDB().pendingSRAt or {})[raidId] or 0 }) then
+                at = (ns:CharDB().pendingSRAt or {})[raidId] }) then
                 Comm:ExpectAck(raidId)
             end
         end
@@ -1287,6 +1293,8 @@ end
 local pendingRaid = {}
 handlers.RAIDREQ = function(d, sender)
     if type(d) ~= "table" or type(d.raids) ~= "table" or not ns:IsSource(sender) then return end
+    -- odpovedajú iba officeri (neúplná kópia od bežného člena by prepísala raid, napr. bez výhier)
+    if not ns:IsOfficer() then return end
     for id, mt in pairs(d.raids) do
         local r = type(id) == "string" and ns:S().raids[id]
         if r and r.status ~= "closed" and (tonumber(r.mt) or 0) > (tonumber(mt) or 0) and not pendingRaid[id] then
@@ -1303,7 +1311,7 @@ handlers.RAIDDATA = function(d, sender)
     if type(d) ~= "table" or type(d.raid) ~= "table" or type(d.raid.id) ~= "string" then return end
     local id = d.raid.id
     if pendingRaid[id] then pendingRaid[id]:Cancel() pendingRaid[id] = nil end -- niekto iný už poslal
-    if not ns:Leader() or not ns:IsSource() then return end
+    if not ns:Leader() or not ns:IsSource() or not ns:IsOfficer(sender) then return end
     local cur = ns:S().raids[id]
     if not cur or cur.status == "closed" or d.raid.status == "closed" then return end
     -- iba raid vedený zástupcom (manager nie je raid leader) a novší, než mám

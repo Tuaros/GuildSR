@@ -196,26 +196,32 @@ function Ops.create(st, op, sender)
         sr = {}, attendance = {}, awards = {}, awarded = {},
     }
     table.insert(st.raidOrder, op.id)
-    -- staré uzavreté raidy prečistiť
-    while #st.raidOrder > MAX_RAIDS do
-        local oldest = st.raidOrder[1]
+    ns.SortRaidOrder(st)
+    -- staré uzavreté raidy prečistiť (otvorený zabudnutý raid sa preskočí, nezastaví čistenie)
+    local i = 1
+    while #st.raidOrder > MAX_RAIDS and i <= #st.raidOrder do
+        local oldest = st.raidOrder[i]
         local r = st.raids[oldest]
-        if r and r.status ~= "closed" then break end
-        table.remove(st.raidOrder, 1)
-        st.raids[oldest] = nil
-        -- záznam o odmazaní, aby ho spájanie dát nevrátilo
-        st.raidDel = type(st.raidDel) == "table" and st.raidDel or {}
-        st.raidDel[oldest] = math.max(tonumber(r and r.mt) or 0, ns.OpNow())
+        if r and r.status ~= "closed" then
+            i = i + 1
+        else
+            table.remove(st.raidOrder, i)
+            st.raids[oldest] = nil
+            -- záznam o odmazaní, aby ho spájanie dát nevrátilo
+            st.raidDel = type(st.raidDel) == "table" and st.raidDel or {}
+            st.raidDel[oldest] = math.max(tonumber(r and r.mt) or 0, ns.OpNow())
+        end
     end
     return true
 end
 
 function Ops.delete(st, op)
     if not st.raids[op.id] then return false, "raid does not exist" end
+    local mt = tonumber(st.raids[op.id].mt) or 0
     st.raids[op.id] = nil
-    -- záznam o zmazaní, aby ho spájanie dát nevrátilo
+    -- záznam o zmazaní, aby ho spájanie dát nevrátilo (aj raid zmazaný hneď po vytvorení)
     st.raidDel = type(st.raidDel) == "table" and st.raidDel or {}
-    st.raidDel[op.id] = ns.OpNow()
+    st.raidDel[op.id] = math.max(ns.OpNow(), mt)
     for i = #st.raidOrder, 1, -1 do
         if st.raidOrder[i] == op.id then table.remove(st.raidOrder, i) end
     end
@@ -247,6 +253,8 @@ function Ops.sr(st, op, sender)
     if type(op.items) ~= "table" then return false, "bad list" end
     -- čas, kedy hráč SR vybral (pri opätovnom poslaní pôvodný čas)
     local at = math.min(ns.Now() + 300, tonumber(op.at) or ns.OpNow())
+    -- čas od hráča najviac deň dozadu (inak by sa zámok SR dal obísť starým časom)
+    at = math.max(at, (ns.opTime or ns.OpNow()) - 86400, tonumber(r.plannedAt) or tonumber(r.created) or 0)
     -- zamknuté: SR vybrané ešte pred zamknutím (a doručené až teraz pri Sync) sa prijme
     if r.status == "locked" and not officer and not (r.lockedAt and at < r.lockedAt) then
         return false, "SRs are locked"
@@ -365,6 +373,7 @@ function Ops.closesync(st, op)
     raid.srCount = tonumber(raid.srCount) or 2
     if not st.raids[op.id] then table.insert(st.raidOrder, op.id) end
     st.raids[op.id] = raid
+    ns.SortRaidOrder(st)
     ns.Points.ImportClose(st, d)
     return true
 end

@@ -162,7 +162,9 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
         table.sort(parts, function(a, b) return a.b > b.b end)
         local txt = {}
         for _, e in ipairs(parts) do table.insert(txt, e.name .. "(+" .. e.b .. ")") end
-        Announce(string.format("[GuildSR] %s - SR: %s. Others: /roll 100 main spec, /roll 99 off spec, /roll 98 gold (to sell). %ds", link, table.concat(txt, ", "), rollTime))
+        -- dva riadky: chat správa má najviac 255 znakov (link + viac mien by návod odrezali)
+        Announce(string.format("[GuildSR] %s - SR: %s", link, table.concat(txt, ", ")):sub(1, 255))
+        Announce(string.format("[GuildSR] Others: /roll 100 main spec, /roll 99 off spec, /roll 98 gold (to sell). %ds", rollTime))
     else
         Announce(string.format("[GuildSR] %s - no SR. /roll 100 main spec, /roll 99 off spec, /roll 98 gold (to sell). %ds", link, rollTime))
     end

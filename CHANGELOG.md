@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.7.2 (in progress)
+## v0.7.2
 
 - **Fewer and smarter addon messages** (tested with a simulated 40-man raid and 80-member guild):
   - Messages are sent within the game's limit (10 at once, then about 1 per second) instead of being retried, in three lanes: rolls, breaks and data changes first (in order), small messages next, big data transfers last.
@@ -10,6 +10,21 @@
   - Request fresh data waits until the roll is over.
   - The roll window always gets the real time left; if it arrives late, the roll is extended to at least 5 seconds.
   - Raid cooldowns: no more repeated messages while a cooldown is running.
+- Fixes from a full review of the addon:
+  - Raid data run by a substitute is taken only from officers (an incomplete copy from a member could remove awards).
+  - Undoing a substitute's award after the raid was closed gives the player's points back correctly.
+  - Importing a raid from Raid-Helper no longer makes the data look different for everyone (no endless full syncs).
+  - A forgotten open raid no longer stops old raids from being cleaned up.
+  - Backups when data arrives at most once an hour, so older backups are not pushed out in one evening.
+  - Load present also marks players who were set to Can't come or Bench but came anyway.
+  - SR lock can't be bypassed with an old SR time.
+  - Roll announcement split into two lines (the end was cut off with several SR holders).
+  - A player signed up to two parallel raids no longer gets the bench bonus twice.
+  - A raid deleted right after creating it stays deleted. Drop detection uses the corpse when the loot source is unknown.
+  - Apply to raid waits until the server confirms each move (on a laggy server swaps were undone).
+  - Ready check buff window: no Lua error when the game hides a name in combat; off-hand oil check works in every client language.
+  - The Blizzard raid manager is shown again only if GuildSR hid it (other addons may hide it).
+  - Shift-click on an item filters the Raid tab search. Window size applies to all GuildSR windows. The roll window shows "+N more" with more than 8 players. Apply to raid unlocks after combat.
 - Raid control panel: **ground marks look different from unit marks** - tinted background and a frame in the color of the mark on the ground, a small down arrow, and a greenish section box. Clear ground marks is now eight crossed-out colored dots (it no longer looks like the red Cross mark).
 
 ## v0.7.1
