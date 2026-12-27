@@ -382,7 +382,10 @@ function UI:RefreshGroups()
     local myGroup
     for n, g in pairs(map) do if ns.SameName(n, me) then myGroup = g end end
     local ctx = {}
-    for n in pairs(map) do if info[n] and info[n].class == "PALADIN" then ctx.paladins = true end end
+    for n in pairs(map) do
+        local c = info[n] and info[n].class
+        if c == "PALADIN" then ctx.paladins = true elseif c == "SHAMAN" then ctx.shamans = true end
+    end
     for g, box in ipairs(self.gbBoxes) do
         local names = {}
         for n, v in pairs(map) do if v == g then names[#names + 1] = n end end
@@ -422,7 +425,7 @@ function UI:RefreshGroups()
     else lines[#lines + 1] = H.muted .. "No plan for this raid yet." .. (edit and " Use Auto or Ideas..., or drag players into the groups." or "") .. "|r" end
     if self.gbNote and edit then lines[#lines + 1] = self.gbNote end
     if not edit and r then lines[#lines + 1] = H.muted .. "Only the data owner (or the officer running this raid) can change the plan.|r" end
-    lines[#lines + 1] = H.muted .. "Raid-wide in WoW Forever (the group doesn't matter): Battle Shout, Windfury / Strength of Earth / Grace of Air / Flametongue Totem, Trueshot Aura, Leader of the Pack, Moonkin Aura, Fire / Frost / Shadow Resistance Aura.|r"
+    lines[#lines + 1] = H.muted .. "Whole raid in WoW Forever (the group doesn't matter): Battle Shout, Trueshot Aura, Leader of the Pack, Moonkin Aura, Aspect of the Wild, Fire / Frost / Shadow Resistance Aura. Only the group: shaman totems, paladin auras, Blood Pact, Tranquility.|r"
     self.gbInfo:SetText(table.concat(lines, "\n"))
     -- tlačidlá
     for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert }) do b:SetShown(edit) end

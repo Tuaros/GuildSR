@@ -136,7 +136,7 @@ end
 G.PRESETS = {
     {
         key = "balanced", name = "Balanced - a healer in every group",
-        desc = "One healer in each group (party heals like Prayer of Healing and Chain Heal reach everyone), tanks spread over the first groups, then melee and ranged evenly. Good default for most raids.",
+        desc = "One healer in each group (Tranquility and healing totems reach only the group), tanks spread over the first groups, then melee and ranged evenly. Good default for most raids.",
         run = function(players)
             local r, late = byRole(players)
             local plan = newPlan(#players - #late)
@@ -150,7 +150,7 @@ G.PRESETS = {
     },
     {
         key = "roles", name = "By role - tank, melee and caster groups",
-        desc = "Group 1: tanks with a healer (a paladin first, for the aura). Then melee groups (warriors, rogues, ferals, enhancement, retribution) and caster / hunter groups, each with one healer. Paladins go to the tank and melee groups, other healers to the caster groups. Best when paladin auras or shaman totems only reach the party.",
+        desc = "Group 1: tanks with a paladin healer (Devotion Aura). Then melee groups (warriors, rogues, ferals, enhancement, retribution) with a shaman (Windfury, Strength of Earth - totems reach only the group) and caster / hunter groups with a priest or druid. Every group gets one healer.",
         run = function(players)
             local r, late = byRole(players)
             local plan = newPlan(#players - #late)
@@ -163,17 +163,29 @@ G.PRESETS = {
                 if g <= 1 + nMelee then meleeG[g] = true else rangedG[g] = true end
             end
             for _, p in ipairs(r.TANK) do if not put(plan, p, 1) then put(plan, p, emptiest(plan, meleeG) or emptiest(plan)) end end
-            -- healeri: v každej skupine jeden; paladin k tankom a melee, ostatní ku casterom
-            local pals, others = {}, {}
-            for _, p in ipairs(r.HEAL) do table.insert(p.class == "PALADIN" and pals or others, p) end
-            for g = 1, plan.groups do
-                local prefer = (tankG[g] or meleeG[g]) and pals or others
-                local other = prefer == pals and others or pals
-                local p = table.remove(prefer, 1) or table.remove(other, 1)
-                if p then put(plan, p, g) end
+            -- healeri: v každej skupine jeden. Tank skupina: paladin (Devotion Aura); melee: shaman (Windfury,
+            -- Strength of Earth - totemy sú iba na skupinu); caster skupiny: priest / druid
+            local heal = {}
+            for _, p in ipairs(r.HEAL) do heal[#heal + 1] = p end
+            local PREF = {
+                tank = { PALADIN = 1, DRUID = 2, PRIEST = 3, SHAMAN = 4 },
+                melee = { SHAMAN = 1, PALADIN = 2, DRUID = 3, PRIEST = 4 },
+                ranged = { PRIEST = 1, DRUID = 2, SHAMAN = 3, PALADIN = 4 },
+            }
+            local function kind(g) return tankG[g] and "tank" or meleeG[g] and "melee" or "ranged" end
+            local function take(g)
+                local pref, bi, bs = PREF[kind(g)]
+                for i, p in ipairs(heal) do
+                    local sc = pref[p.class or ""] or 9
+                    if not bs or sc < bs then bi, bs = i, sc end
+                end
+                if bi then put(plan, table.remove(heal, bi), g) end
             end
-            for _, p in ipairs(pals) do put(plan, p, emptiest(plan, meleeG) or emptiest(plan, tankG) or emptiest(plan)) end
-            for _, p in ipairs(others) do put(plan, p, emptiest(plan, rangedG) or emptiest(plan)) end
+            for g = 1, plan.groups do take(g) end
+            for _, p in ipairs(heal) do
+                local pref = p.class == "SHAMAN" and meleeG or p.class == "PALADIN" and meleeG or rangedG
+                local ok = put(plan, p, emptiest(plan, pref)) or put(plan, p, emptiest(plan))
+            end
             -- melee: melee skupiny, potom tank skupina; ranged: caster skupiny, potom čokoľvek
             for _, p in ipairs(r.MDPS) do
                 local ok = put(plan, p, emptiest(plan, meleeG)) or put(plan, p, emptiest(plan, tankG)) or put(plan, p, emptiest(plan))
@@ -228,32 +240,38 @@ end
 -- Trueshot Aura, Leader of the Pack, Moonkin Aura -> na skupine nezáleží.
 ---------------------------------------------------------------------------
 -- vráti buffy (ikonka + názov + popis) a poznámky (upozornenia) pre skupinu
+-- WoW Forever (overené v guilde): totemy shamana, Blood Pact, Tranquility, Devotion / Retribution /
+-- Concentration Aura = iba skupina. Prayer of Healing lieči skupinu cieľa (priest môže liečiť hocijakú skupinu).
+-- Celý raid: Battle Shout, Trueshot Aura, Leader of the Pack, Moonkin Aura, Aspect of the Wild, resistance aury.
 function G:Hints(members, ctx)
-    local has, roles = {}, {}
+    local has, roles, melee = {}, {}, 0
     for _, p in ipairs(members) do
-        has[p.class or "?"] = true
+        has[p.class or "?"] = (has[p.class or "?"] or 0) + 1
         roles[p.role or "?"] = (roles[p.role or "?"] or 0) + 1
+        if p.role == "MDPS" or p.role == "TANK" then melee = melee + 1 end
     end
     local buffs, notes = {}, {}
     if roles.HEAL then
         buffs[#buffs + 1] = { icon = "Spell_Holy_PrayerOfHealing02", count = roles.HEAL, name = roles.HEAL .. " healer" .. (roles.HEAL > 1 and "s" or ""),
-            desc = "Party heals (Prayer of Healing, Tranquility ...) reach only their own group." }
-    end
-    if has.PALADIN then
-        buffs[#buffs + 1] = { icon = "Spell_Holy_DevotionAura", name = "Paladin aura (party)",
-            desc = "Devotion, Retribution and Concentration Aura work only on the paladin's group. Fire, Frost and Shadow Resistance Aura reach the whole raid." }
+            desc = "Tranquility (druid) and healing totems (shaman) reach only their own group. Prayer of Healing heals the group of the priest's target, so priests can heal any group." }
     end
     if has.SHAMAN then
-        buffs[#buffs + 1] = { icon = "Spell_Nature_ManaRegenTotem", name = "Shaman",
-            desc = "Windfury, Strength of Earth, Grace of Air and Flametongue Totem reach the whole raid in WoW Forever." }
+        buffs[#buffs + 1] = { icon = "Spell_Nature_Windfury", count = has.SHAMAN, name = "Shaman totems (party)",
+            desc = "All totems work only on the shaman's group: Windfury, Strength of Earth, Grace of Air (melee), Mana Spring, Tranquil Air (casters and healers), healing and resistance totems." }
+    end
+    if has.PALADIN then
+        buffs[#buffs + 1] = { icon = "Spell_Holy_DevotionAura", count = has.PALADIN, name = "Paladin aura (party)",
+            desc = "Devotion, Retribution and Concentration Aura work only on the paladin's group. Fire, Frost and Shadow Resistance Aura reach the whole raid." }
     end
     if has.WARLOCK then
-        buffs[#buffs + 1] = { icon = "Spell_Shadow_BloodBoil", name = "Warlock", desc = "Blood Pact (imp)." }
+        buffs[#buffs + 1] = { icon = "Spell_Shadow_BloodBoil", count = has.WARLOCK, name = "Warlock (party)", desc = "Blood Pact (imp) works only on the warlock's group." }
     end
-    if #members > 0 and not roles.HEAL then notes[#notes + 1] = "No healer - party heals won't reach this group." end
+    if #members > 0 and not roles.HEAL then notes[#notes + 1] = "No healer: no Tranquility or healing totems here." end
     if roles.TANK and not has.PALADIN and ctx and ctx.paladins then
-        -- v raide je paladin, ale nie pri tankoch: Devotion Aura je iba na skupinu
-        notes[#notes + 1] = "Tanks without a paladin - no Devotion Aura."
+        notes[#notes + 1] = "Tanks without a paladin: no Devotion Aura."
+    end
+    if melee >= 2 and not has.SHAMAN and ctx and ctx.shamans then
+        notes[#notes + 1] = "Melee without a shaman: no Windfury."
     end
     return buffs, notes
 end
