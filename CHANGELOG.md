@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.1 (in progress)
+
+- How To guide: new **Groups** page (your group, planning the groups, Auto, spec slots, Apply to raid, what the buff colors mean). Raider: the Your reserves list. Officer: Discord names, Auto lock SR, Edit on a planned raid (SR per player, +1 rule).
+
 ## v0.7.0
 
 - **Group builder** (new **Groups** tab): plan the 8 raid groups for a raid. Players come from the signups (Signed up, Tentative, Bench OK) and from the game raid. Drag a player into a group (or click the player, then the group; right-click sends them back to the list).
