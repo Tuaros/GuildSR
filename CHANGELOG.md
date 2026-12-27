@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.7.0 (in progress)
+## v0.7.0
 
 - **Group builder** (new **Groups** tab): plan the 8 raid groups for a raid. Players come from the signups (Signed up, Tentative, Bench OK) and from the game raid. Drag a player into a group (or click the player, then the group; right-click sends them back to the list).
   - **Auto** (Smart) builds the groups from the buffs that reach only the party in WoW Forever: tanks and melee with a paladin (Devotion / Retribution Aura), casters and hunters with a shaman (Mana Spring) and the shadow priest (Dark Inspiration, Vampiric Embrace), healers together with a shaman and a paladin (Mana Spring, Mana Tide, Concentration Aura). It tries many swaps and keeps the best result. **Ideas...** also has: Even (a healer in every group, like the guides' example layouts), By role, Tank group with extra healers. Bench and Tentative go last.
