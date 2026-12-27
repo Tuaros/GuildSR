@@ -952,7 +952,7 @@ end
 function ns.ServerOffset()
     if not GetGameTime then return nil end
     local ok, h, m = pcall(GetGameTime)
-    if not ok or type(h) ~= "number" or type(m) ~= "number" then return nil end
+    if not ok or (ns.IsSecret and (ns.IsSecret(h) or ns.IsSecret(m))) or type(h) ~= "number" or type(m) ~= "number" then return nil end
     local t = date("*t")
     local diff = (h * 60 + m) - (t.hour * 60 + t.min)
     if diff > 720 then diff = diff - 1440 elseif diff < -720 then diff = diff + 1440 end
@@ -1119,3 +1119,6 @@ do
         end)
     end)
 end
+
+-- menu nesmie v boji zachytávať kliknutia
+ns:On("PLAYER_REGEN_DISABLED", function() if UI.menu and UI.menu:IsShown() then UI:HideMenu() end end)

@@ -517,10 +517,26 @@ function UI:PlannedRaidMenu(anchor, r)
 end
 
 -- Presun raidu na iný deň (prihlášky a SR zostanú)
-function UI:RescheduleRaid(r, when)
+function UI:RescheduleRaid(r, when, confirmed)
     if not r or not when then return end
     if when < ns.Now() - 60 then ns:Print("The raid can't be moved into the past.", "important") return end
+    if not confirmed then
+        -- iný otvorený raid tej istej inštancie do 12 h: body by ich brali ako paralelné skupiny
+        for _, o in pairs(ns:S().raids) do
+            if o ~= r and o.status ~= "closed" and o.instance == r.instance and math.abs(ns.RaidDate(o) - when) < 12 * 3600 then
+                W.Confirm(string.format("There is already a %s raid on %s. Two raids of the same instance within 12 hours count as parallel groups (a player in one is excused in the other). Move anyway?",
+                    ns.Loot:InstanceName(o.instance), date("%a %d.%m. %H:%M", ns.RaidDate(o))), function() UI:RescheduleRaid(r, when, true) end)
+                return
+            end
+        end
+        if next(r.attendance or {}) then
+            W.Confirm("This raid already has attendance (players marked Present, Late...). It stays and counts when the raid is closed, and SRs stay locked. Move anyway?",
+                function() UI:RescheduleRaid(r, when, true) end)
+            return
+        end
+    end
     if ns:DoOp({ op = "reschedule", id = r.id, date = when }) then
+        ns:Print("If you made an in-game calendar event for this raid, move it in the calendar too.")
         local txt = string.format("[GuildSR] %s moved to %s. Signups and SRs stay - change yours if you can't come.",
             ns.Loot:InstanceName(r.instance), date("%A %d.%m. %H:%M", when))
         W.Confirm("Raid moved. Announce the new date in guild chat?\n\n" .. txt, function()

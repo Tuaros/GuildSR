@@ -432,7 +432,8 @@ function S:CreateCalendarEvent(raid)
         ns:Print("The in-game calendar is not available for addons in this client.", "important")
         return
     end
-    local t = date("*t", ns.RaidDate(raid))
+    -- herný kalendár beží v čase servera
+    local t = date("*t", ns.RaidDate(raid) + ((ns.ServerOffset and ns.ServerOffset()) or 0) * 60)
     local steps = {
         function() if C.OpenCalendar then C.OpenCalendar() end end,
         function() C.CloseEvent() end,
@@ -524,7 +525,8 @@ function S:SyncCalendar(raid, quiet)
         if not quiet then ns:Print("The in-game calendar is not available for addons in this client.", "important") end
         return
     end
-    local t = date("*t", ns.RaidDate(raid))
+    -- herný kalendár beží v čase servera
+    local t = date("*t", ns.RaidDate(raid) + ((ns.ServerOffset and ns.ServerOffset()) or 0) * 60)
     Try(C.OpenCalendar)
     Try(C.SetAbsMonth, t.month, t.year)
     C_Timer.After(1, function()
@@ -1117,15 +1119,17 @@ function S:AutoLock()
         local lockAt = math.max(start, planned + 30 * 60) + 120
         -- r.lockedAt = raid už niekedy bol zamknutý (ručne alebo automaticky, ktorýmkoľvek officerom):
         -- keď ho niekto znova otvoril, je to zámer - automaticky ho už nezamykať
-        if r.status == "open" and not r.lockedAt and not done.autoLocked[id] and now >= lockAt and now < start + 12 * 3600 then
-            done.autoLocked[id] = now
+        -- autoLocked si pamätá termín, pre ktorý už zamykal (presunutý raid sa zamkne znova v novom čase)
+        local doneFor = done.autoLocked[id]
+        if r.status == "open" and not r.lockedAt and doneFor ~= start and now >= lockAt and now < start + 12 * 3600 then
+            done.autoLocked[id] = start
             if ns:DoOp({ op = "status", id = id, status = "locked" }) then
                 ns:Print(string.format("SRs for %s %s are now locked (auto lock). Unlock SR in the Raid tab opens them again.",
                     ns.Loot:InstanceName(r.instance), date("%H:%M", start)), "important")
             end
         end
     end
-    for id, t in pairs(done.autoLocked) do if not st.raids[id] and now - t > 30 * 86400 then done.autoLocked[id] = nil end end
+    for id, t in pairs(done.autoLocked) do if not st.raids[id] and now - (tonumber(t) or 0) > 30 * 86400 then done.autoLocked[id] = nil end end
 end
 
 ns:On("GSR_READY", function()

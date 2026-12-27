@@ -629,11 +629,11 @@ function Ops.reschedule(st, op)
     if not when or when < ns.OpNow() - 600 or when > ns.OpNow() + 90 * 86400 then return false, "bad date" end
     local old = ns.RaidDate(r)
     r.date = math.floor(when)
-    if r.status == "locked" and #(r.awards or {}) == 0 then r.status = "open" end
-    r.lockedAt = nil
-    local done = ns:CharDB()
-    if type(done.autoLocked) == "table" then done.autoLocked[op.id] = nil end
-    if type(done.lootAsked) == "table" then done.lootAsked[op.id] = nil end -- pri novom termíne sa opýtať znova
+    r.dateAt = ns.OpNow() -- čas presunu: pri spájaní dát vyhrá novší termín
+    -- SR sa znova otvoria iba v raide, ktorý ešte nezačal (žiadna dochádzka, drop ani výhra)
+    local started = next(r.attendance or {}) or #(r.drops or {}) > 0 or #(r.awards or {}) > 0
+    if r.status == "locked" and not started then r.status = "open" end
+    if not started then r.lockedAt = nil end
     if ns.Loot and ns.Loot.InstanceName then
         ns:Print(string.format("%s moved from %s to %s.", ns.Loot:InstanceName(r.instance),
             date("%a %d.%m. %H:%M", old), date("%a %d.%m. %H:%M", r.date)), "important")

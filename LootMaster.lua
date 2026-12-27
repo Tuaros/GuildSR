@@ -435,16 +435,30 @@ end
 ---------------------------------------------------------------------------
 -- Začiatok raidu: raid leader si vyberie, ako sa bude rozdávať loot (master loot alebo collector)
 ---------------------------------------------------------------------------
--- raid, ktorý práve začal / beží (od času raidu do 3 h po ňom), ktorý smiem viesť
-function LM:StartingRaid()
-    local now, best, bd = ns.Now(), nil, nil
+-- raid, ktorý práve začal / beží (od času raidu do 3 h po ňom), ktorý smiem viesť a ktorý patrí mojej skupine:
+-- prednosť má raid, ktorý vediem (manager), potom raid v inštancii, kde som, potom ten s najviac prihlásenými zo skupiny
+function LM:StartingRaid(any)
+    local now = ns.Now()
+    local here = ns.Loot.CurrentInstance and ns.Loot:CurrentInstance()
+    local inGroup = {}
+    for _, m in ipairs(self:GroupMembers()) do inGroup[m.name] = true end
+    local best, bestScore
     for _, r in pairs(ns:S().raids) do
-        if r.status ~= "closed" then
-            local dd = now - (ns.RaidDate(r) or 0)
-            if dd >= 0 and dd < 3 * 3600 and (not bd or dd < bd) then best, bd = r, dd end
+        local dd = now - (ns.RaidDate(r) or 0)
+        if r.status ~= "closed" and dd >= 0 and dd < 3 * 3600 and ns:CanManage(r) then
+            local overlap = 0
+            for n in pairs(inGroup) do
+                local su = r.signups and r.signups[n]
+                if (su and su.status ~= "absent") or (r.sr and r.sr[n] and #r.sr[n] > 0) then overlap = overlap + 1 end
+            end
+            local mine = r.manager and ns.SameName(r.manager, ns.PlayerName())
+            local score = (mine and 1000 or 0) + ((here and r.instance == here) and 500 or 0) + overlap * 10 - dd / 3600
+            -- automaticky iba pre skupinu, ktorá k raidu patrí (nie cudzia partia / PUG v rovnakom čase)
+            local fits = any or mine or (here and r.instance == here) or overlap >= math.min(3, math.max(1, #self:GroupMembers() - 1))
+            if fits and (not bestScore or score > bestScore) then best, bestScore = r, score end
         end
     end
-    if best and ns:CanManage(best) then return best end
+    return best
 end
 
 function LM:SetMasterLoot(name)
@@ -466,7 +480,7 @@ end
 
 local anchor
 function LM:AskLootMode(raid, manual)
-    raid = raid or self:StartingRaid()
+    raid = raid or self:StartingRaid(manual)
     if not raid then
         if manual then ns:Print("No raid that starts now (or you can't run it).", "important") end
         return
@@ -500,7 +514,26 @@ function LM:AskLootMode(raid, manual)
     ns.UI:ShowMenu(anchor, entries)
 end
 
--- automaticky raz za raid, keď som raid leader v raide a raid začína
+-- automatická otázka: okno hry (neblokuje klikanie mimo neho, ako menu)
+StaticPopupDialogs["GUILDSR_LOOTMODE"] = {
+    text = "%s has started.\n\nHow do you hand out the loot?",
+    button1 = "Master loot (me)",
+    button2 = "Later",
+    button3 = "Collector...",
+    OnAccept = function(_, data)
+        local raid = data and ns:GetRaid(data.id)
+        if raid and raid.collector then ns:DoOp({ op = "collector", id = raid.id }) end
+        LM:SetMasterLoot(UnitName("player"))
+    end,
+    OnAlt = function(_, data)
+        local raid = data and ns:GetRaid(data.id)
+        if raid then C_Timer.After(0, function() LM:AskLootMode(raid, true) end) end
+    end,
+    OnCancel = function() ns:Print("Loot: choose later with /gsr loot (or Loot tab > Collector).") end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
+-- automaticky raz za termín raidu, keď vediem skupinu a raid začal
 local function Check()
     -- raid aj partia (napr. 5-10 man dungeon), vždy iba vedúci skupiny
     if InCombatLockdown() or not IsInGroup() or not UnitIsGroupLeader("player") then return end
@@ -508,10 +541,11 @@ local function Check()
     if not r then return end
     local db = ns:CharDB()
     db.lootAsked = type(db.lootAsked) == "table" and db.lootAsked or {}
-    if db.lootAsked[r.id] then return end
-    db.lootAsked[r.id] = ns.Now()
-    for id, t in pairs(db.lootAsked) do if ns.Now() - t > 30 * 86400 then db.lootAsked[id] = nil end end
-    LM:AskLootMode(r)
+    -- pamätá si termín, pre ktorý sa už pýtal (presunutý raid sa opýta znova v novom čase)
+    if db.lootAsked[r.id] == ns.RaidDate(r) then return end
+    db.lootAsked[r.id] = ns.RaidDate(r)
+    for id, t in pairs(db.lootAsked) do if ns.Now() - (tonumber(t) or 0) > 30 * 86400 then db.lootAsked[id] = nil end end
+    StaticPopup_Show("GUILDSR_LOOTMODE", ns:RaidLabel(r), nil, { id = r.id })
 end
 local pendingCheck
 local function CheckSoon()

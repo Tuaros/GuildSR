@@ -314,6 +314,10 @@ function ns.MergeRaid(o, r)
         base, other = r, o
     end
     if base.status ~= "closed" then
+        -- termín raidu: novší presun vyhrá (aj keď inú zmenu raidu urobil officer so staršou verziou)
+        if (tonumber(other.dateAt) or 0) > (tonumber(base.dateAt) or 0) then
+            base.date, base.dateAt = other.date, other.dateAt
+        end
         -- SR po hráčoch: novší výber vyhrá
         base.sr = type(base.sr) == "table" and base.sr or {}
         base.srAt = type(base.srAt) == "table" and base.srAt or {}
