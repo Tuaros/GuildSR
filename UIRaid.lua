@@ -105,6 +105,8 @@ function UI:BuildRaidPage(p)
         GameTooltip:Show()
     end)
     self.rManager:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.rMove = add("Move", 64, function(btn) UI:RescheduleMenu(btn, ns:GetRaid(UI.selectedRaid)) end)
+    W.Tip(self.rMove, "Move raid", "Moves the raid to another day or time (for example not enough players today). Signups and SRs stay; locked SRs open again and lock at the new time. You can announce the new date in guild chat.")
     self.rClose = add("Close raid", 110, function() UI:CloseRaid() end, "primary")
 
     self.rPage = p
@@ -253,7 +255,7 @@ function UI:RefreshRaid()
     for _, el in ipairs({ self.rBar, self.rInfo, self.rScroll, self.rNone }) do
         el:SetShown(hasRaid)
     end
-    for _, el in ipairs({ self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rManager, self.rClose }) do
+    for _, el in ipairs({ self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rManager, self.rMove, self.rClose }) do
         el:SetShown(hasRaid and officer)
     end
     -- bez tlačidiel posunúť zoznam vyššie
@@ -287,7 +289,7 @@ function UI:RefreshRaid()
     local section = (ns.LootData[raid.instance] and (ns.LootData[raid.instance].size or 0) >= 10) and "Raids" or "Dungeons"
     h.crumb:SetText(string.format("%s  >  %s  >  %s%s|r", section, ns.Loot:InstanceName(raid.instance), H.text, date("%a %d.%m. %H:%M", ns.RaidDate(raid))))
 
-    for _, b in ipairs({ self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rClose }) do
+    for _, b in ipairs({ self.rSync, self.rLoad, self.rLock, self.rAnnounce, self.rAdd, self.rApplySU, self.rMove, self.rClose }) do
         b:SetShown(not closed and officer)
         b:SetEnabled(canManage)
     end

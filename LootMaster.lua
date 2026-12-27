@@ -431,3 +431,95 @@ if HandleModifiedItemClick then
         if id then ns.Roll:Start(id, link) end
     end)
 end
+
+---------------------------------------------------------------------------
+-- Začiatok raidu: raid leader si vyberie, ako sa bude rozdávať loot (master loot alebo collector)
+---------------------------------------------------------------------------
+-- raid, ktorý práve začína / beží (od 30 min pred do 3 h po čase raidu), ktorý smiem viesť
+function LM:StartingRaid()
+    local now, best, bd = ns.Now(), nil, nil
+    for _, r in pairs(ns:S().raids) do
+        if r.status ~= "closed" then
+            local dd = now - (ns.RaidDate(r) or 0)
+            if dd > -30 * 60 and dd < 3 * 3600 and (not bd or math.abs(dd) < bd) then best, bd = r, math.abs(dd) end
+        end
+    end
+    if best and ns:CanManage(best) then return best end
+end
+
+function LM:SetMasterLoot(name)
+    name = name or UnitName("player")
+    local ok = false
+    if SetLootMethod then ok = pcall(SetLootMethod, "master", name) end
+    if not ok and C_PartyInfo and C_PartyInfo.SetLootMethod then
+        local ML = Enum and Enum.LootMethod and (Enum.LootMethod.Masterlooter or Enum.LootMethod.MasterLooter)
+        ok = ML ~= nil and pcall(C_PartyInfo.SetLootMethod, ML, name)
+    end
+    C_Timer.After(1.5, function()
+        if LM:IsMasterLoot() then
+            ns:Print("Loot: master loot (" .. name .. "). GuildSR gives the items to the winners when you open the boss loot.", "important")
+        else
+            ns:Print("Loot: couldn't switch to master loot - set it in the raid (right-click your portrait > Loot method).", "important")
+        end
+    end)
+end
+
+local anchor
+function LM:AskLootMode(raid, manual)
+    raid = raid or self:StartingRaid()
+    if not raid then
+        if manual then ns:Print("No raid that starts now (or you can't run it).", "important") end
+        return
+    end
+    if not anchor then
+        anchor = CreateFrame("Frame", nil, UIParent)
+        anchor:SetSize(1, 1)
+        anchor:SetPoint("CENTER", UIParent, "CENTER", -120, 80)
+    end
+    local me = ns.PlayerName()
+    local entries = {
+        { text = ns.UI.W.HEX.yellow .. "How do you hand out the loot?|r  " .. ns.UI.W.HEX.muted .. ns:RaidLabel(raid) .. "|r" },
+        { text = "Master loot - I loot the boss", checked = raid.collector == nil and self:IsMasterLoot(), fn = function()
+            if raid.collector then ns:DoOp({ op = "collector", id = raid.id }) end
+            LM:SetMasterLoot(UnitName("player"))
+        end },
+        { text = ns.UI.W.HEX.muted .. "Collector - one player loots everything and trades the winners:|r" },
+    }
+    local names = {}
+    for _, m in ipairs(self:GroupMembers()) do names[#names + 1] = m.name end
+    table.sort(names)
+    for _, n in ipairs(names) do
+        entries[#entries + 1] = { text = "   " .. ns:ClassColorName(n) .. (ns.SameName(n, me) and ns.UI.W.HEX.muted .. " (me)|r" or ""),
+            checked = raid.collector ~= nil and ns.SameName(raid.collector, n), fn = function()
+                if ns:DoOp({ op = "collector", id = raid.id, name = n }) then
+                    ns:Print("Loot: " .. n .. " is the collector. Players with GuildSR pass on loot rolls; the collector trades items to the winners.", "important")
+                end
+            end }
+    end
+    entries[#entries + 1] = { text = ns.UI.W.HEX.muted .. "Later (Loot tab > Collector, or /gsr loot)|r" }
+    ns.UI:ShowMenu(anchor, entries)
+end
+
+-- automaticky raz za raid, keď som raid leader v raide a raid začína
+local function Check()
+    if InCombatLockdown() or not IsInRaid() or not UnitIsGroupLeader("player") then return end
+    local r = LM:StartingRaid()
+    if not r then return end
+    local db = ns:CharDB()
+    db.lootAsked = type(db.lootAsked) == "table" and db.lootAsked or {}
+    if db.lootAsked[r.id] then return end
+    db.lootAsked[r.id] = ns.Now()
+    for id, t in pairs(db.lootAsked) do if ns.Now() - t > 30 * 86400 then db.lootAsked[id] = nil end end
+    LM:AskLootMode(r)
+end
+local pendingCheck
+local function CheckSoon()
+    if pendingCheck then return end
+    pendingCheck = true
+    C_Timer.After(3, function() pendingCheck = false pcall(Check) end)
+end
+ns:On("GROUP_ROSTER_UPDATE", CheckSoon)
+ns:On("PLAYER_REGEN_ENABLED", CheckSoon)
+ns:On("GSR_READY", function()
+    if C_Timer.NewTicker then C_Timer.NewTicker(60, CheckSoon) end
+end)

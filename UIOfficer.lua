@@ -505,7 +505,57 @@ function UI:PlannedRaidMenu(anchor, r)
         { text = "Guild rule (" .. (guild and "on" or "off") .. ")", checked = r.plusOne == nil, fn = function() plus(nil) end },
         { text = "On for this raid", checked = r.plusOne == 1, fn = function() plus(1) end },
         { text = "Off for this raid", checked = r.plusOne == 0, fn = function() plus(0) end },
+        { text = "Move to another day...", fn = function() C_Timer.After(0, function() UI:RescheduleMenu(anchor, r) end) end },
         { text = "Open in My SR", fn = function() UI:SelectRaid(id) UI.page = "sr" UI:Refresh() end },
+    })
+end
+
+-- Presun raidu na iný deň (prihlášky a SR zostanú)
+function UI:RescheduleRaid(r, when)
+    if not r or not when then return end
+    if when < ns.Now() - 60 then ns:Print("The raid can't be moved into the past.", "important") return end
+    if ns:DoOp({ op = "reschedule", id = r.id, date = when }) then
+        local txt = string.format("[GuildSR] %s moved to %s. Signups and SRs stay - change yours if you can't come.",
+            ns.Loot:InstanceName(r.instance), date("%A %d.%m. %H:%M", when))
+        W.Confirm("Raid moved. Announce the new date in guild chat?\n\n" .. txt, function()
+            if IsInGuild() then pcall(SendChatMessage, txt, "GUILD") end
+        end)
+        self:Refresh()
+    end
+end
+
+function UI:RescheduleMenu(anchor, r)
+    if not r then return end
+    if not ns:CanManage(r) then ns:Print("Only the data owner (or the officer who took over this raid) can move it.", "important") return end
+    local base = ns.RaidDate(r)
+    local function plusDays(n)
+        -- rovnaký čas o n dní (aj cez zmenu letného času); už prebehnutý raid: o n dní od dneška
+        local t = date("*t", base)
+        local at = time({ year = t.year, month = t.month, day = t.day + n, hour = t.hour, min = t.min, sec = 0 })
+        if at < ns.Now() then
+            local nt = date("*t", ns.Now())
+            at = time({ year = nt.year, month = nt.month, day = nt.day + n, hour = t.hour, min = t.min, sec = 0 })
+        end
+        return at
+    end
+    local function item(label, n)
+        local at = plusDays(n)
+        return { text = label .. H.muted .. "  (" .. date("%a %d.%m. %H:%M", at) .. ")|r", fn = function() UI:RescheduleRaid(r, at) end }
+    end
+    self:ShowMenu(anchor, {
+        { text = H.muted .. "Move " .. ns.Loot:InstanceName(r.instance) .. " " .. date("%a %d.%m. %H:%M", base) .. " to|r" },
+        item("Next day, same time", 1),
+        item("In 2 days, same time", 2),
+        item("In a week, same time", 7),
+        { text = "Other date and time...", fn = function()
+            W.Ask("New date and time (dd.mm. hh:mm), e.g. " .. date("%d.%m. %H:%M", plusDays(1)) .. ":", date("%d.%m. %H:%M", plusDays(1)), function(txt)
+                local d, t = strtrim(txt or ""):match("^(%d%d?%.%d%d?%.?)%s+(%d%d?:%d%d)$")
+                local when = d and UI:ParseRaidDate(d, t)
+                if not when then ns:Print("Write the date and time as dd.mm. hh:mm, e.g. 28.12. 20:00.", "important") return end
+                UI:RescheduleRaid(r, when)
+            end)
+        end },
+        { text = H.muted .. "Signups and SRs stay. Locked SRs open again and lock at the new time.|r" },
     })
 end
 

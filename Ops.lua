@@ -9,7 +9,7 @@ ns.Ops = Ops
 local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true, dname = true, groups = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true, dname = true, groups = true, reschedule = true,
     delitem = true, unaward = true, closesync = true, leader = true, raidsync = true,
     reset = true, resetpw = true,
 }
@@ -18,12 +18,12 @@ local OFFICER_ONLY = {
 -- čo smie zástupca (officer, ktorý prevzal raid ako manager, keď raid leader nemôže prísť)
 local SUBSTITUTE = {
     status = true, attend = true, attendBulk = true, award = true, unaward = true, drop = true,
-    dropset = true, dropdel = true, collector = true, rolltime = true, handed = true, plusone = true, srcount = true, groups = true,
+    dropset = true, dropdel = true, collector = true, rolltime = true, handed = true, plusone = true, srcount = true, groups = true, reschedule = true,
 }
 
 local MANAGED = {
     status = true, attend = true, attendBulk = true, close = true, award = true, delete = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true, groups = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true, groups = true, reschedule = true,
     unaward = true, closesync = true,
 }
 
@@ -616,6 +616,28 @@ function Ops.plusone(st, op)
     if r.status == "closed" then return false, "raid is closed" end
     local v = tonumber(op.value)
     r.plusOne = (v == 0 or v == 1) and v or nil
+    return true
+end
+
+-- presun raidu na iný deň / čas (napr. málo ľudí): prihlášky aj SR zostanú, zamknuté SR sa znova otvoria
+-- a automatické zamknutie prebehne až v novom čase
+function Ops.reschedule(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    if r.status == "closed" then return false, "raid is closed" end
+    local when = tonumber(op.date)
+    if not when or when < ns.OpNow() - 600 or when > ns.OpNow() + 90 * 86400 then return false, "bad date" end
+    local old = ns.RaidDate(r)
+    r.date = math.floor(when)
+    if r.status == "locked" and #(r.awards or {}) == 0 then r.status = "open" end
+    r.lockedAt = nil
+    local done = ns:CharDB()
+    if type(done.autoLocked) == "table" then done.autoLocked[op.id] = nil end
+    if type(done.lootAsked) == "table" then done.lootAsked[op.id] = nil end -- pri novom termíne sa opýtať znova
+    if ns.Loot and ns.Loot.InstanceName then
+        ns:Print(string.format("%s moved from %s to %s.", ns.Loot:InstanceName(r.instance),
+            date("%a %d.%m. %H:%M", old), date("%a %d.%m. %H:%M", r.date)), "important")
+    end
     return true
 end
 

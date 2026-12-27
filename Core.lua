@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 _G.GuildSR = ns
 
-ns.VERSION = "0.7.2"
+ns.VERSION = "0.7.3"
 ns.PROTOCOL = 2
 
 -- Predvolené nastavenia (officeri ich môžu meniť v záložke Officer)
@@ -965,6 +965,8 @@ SlashCmdList.GUILDSR = function(msg)
     cmd = (cmd or ""):lower()
     if cmd == "" then
         ns.UI:Toggle()
+    elseif cmd == "loot" or cmd == "lootmode" then
+        ns.LootMaster:AskLootMode(nil, true)
     elseif cmd == "cd" or cmd == "cooldowns" then
         if ns.Cooldowns then ns.Cooldowns:Toggle() end
     elseif cmd == "help" or cmd == "howto" or cmd == "guide" then

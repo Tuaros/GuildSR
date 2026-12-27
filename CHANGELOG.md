@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.3 (in progress)
+
+- **Move a raid to another day**: Raid tab -> Move (or Officer tab -> Planned raids -> Edit -> Move to another day): next day, in 2 days, in a week (same time) or any date and time. Signups and SRs stay, locked SRs open again and lock by themselves at the new time. The addon tells everyone in chat, and you can announce the new date in guild chat.
+- **Loot at the start of the raid**: when you lead the raid (raid leader) and the raid starts, GuildSR asks once how you hand out the loot: master loot (you loot the boss, GuildSR gives the items) or a collector (pick the player). /gsr loot asks again.
+
 ## v0.7.2
 
 - **Fewer and smarter addon messages** (tested with a simulated 40-man raid and 80-member guild):
