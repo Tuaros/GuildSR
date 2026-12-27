@@ -532,6 +532,7 @@ end
 function UI:RefreshDiscordNames()
     local f = self.dnFrame
     if not f or not f:IsShown() then return end
+    if not self.dnReconciled then self.dnReconciled = true S:ReconcileDiscord() end
     local map = S:DiscordNames()
     local list = {}
     for uid, rec in pairs(map) do list[#list + 1] = { uid = uid, rec = rec } end

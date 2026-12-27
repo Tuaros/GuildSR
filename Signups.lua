@@ -1061,7 +1061,12 @@ function S:PairDiscord(uid, char)
         rec.n, rec.manual = nil, nil
         return
     end
-    if not ns:IsSource() then return end
+    self:MoveDiscordSignups(rec, olds, char)
+end
+
+-- presunie signupy z iných mien (starý import, automaticky nájdený alt) na spárovanú postavu
+function S:MoveDiscordSignups(rec, olds, char)
+    if not ns:IsSource() or not char then return 0 end
     local moved = 0
     for _, old in ipairs(olds) do
       if old ~= char then
@@ -1080,7 +1085,19 @@ function S:PairDiscord(uid, char)
         end
       end
     end
-    if moved > 0 then ns:Print(string.format("%s is now %s (signup moved in %d raid%s).", rec.d, char, moved, moved == 1 and "" or "s")) end
+    if moved > 0 then ns:Print(string.format("%s is now %s (signup moved in %d raid%s).", rec.d or "?", char, moved, moved == 1 and "" or "s")) end
+    return moved
+end
+
+-- už spárovaní hráči, ktorých signup ostal pod automaticky nájdeným altom (staršia verzia): opraviť
+function S:ReconcileDiscord()
+    if not ns:IsSource() then return end
+    for _, rec in pairs(self:DiscordNames()) do
+        if rec.manual and rec.n and rec.d then
+            local auto = MatchName(rec.d)
+            if auto and auto ~= rec.n then self:MoveDiscordSignups(rec, { auto }, rec.n) end
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1114,4 +1131,8 @@ end
 ns:On("GSR_READY", function()
     if not C_Timer.NewTicker then return end
     C_Timer.NewTicker(30, function() S:AutoLock() end)
+end)
+
+ns:On("GSR_READY", function()
+    C_Timer.After(40, function() S:ReconcileDiscord() end)
 end)
