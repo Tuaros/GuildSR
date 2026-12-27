@@ -80,6 +80,7 @@ function UI:BuildRaidPage(p)
         local r = ns:GetRaid(UI.selectedRaid)
         if r then ns:DoOp({ op = "status", id = r.id, status = r.status == "open" and "locked" or "open" }) end
     end)
+    W.Tip(self.rLock, "Lock / Unlock SR", "Locked SRs can't be changed by players (officers can still edit them).\n\nAuto lock: with the rule \"Auto lock SR\" on (Officer tab), the data owner's addon locks the SRs by itself 2 minutes after the raid start time. Each raid is locked only once - if you unlock it here, it stays open.")
     self.rAnnounce = add("Announce SR", 106, function() ns.Whisper:Announce(ns:GetRaid(UI.selectedRaid)) end)
     self.rAdd = add("Add player", 96, function()
         W.Ask("Player name (added as Present):", "", function(txt)

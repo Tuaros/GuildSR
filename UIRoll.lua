@@ -63,6 +63,27 @@ function UI:CreateRollFrame()
         r.bar.wantWidth = 128
         r.val = W.Label(r, "", "GameFontHighlightSmall")
         r.val:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+        -- vysvetlivka k riadku (druh rollu, +1 MS)
+        r:EnableMouse(true)
+        r:SetScript("OnEnter", function(self)
+            local tips = {
+                SR = "Soft reserve: roll + bonus. SR rolls win before everyone else.",
+                MS = "Main spec (/roll 100). Wins after SR.",
+                OS = "Off spec (/roll 99). Wins only if nobody rolled SR or main spec.",
+                Gold = "Gold (/roll 98) - only wants to sell the item. Lowest priority.",
+            }
+            local t = self.pending and "Has an SR on this item but has not rolled yet." or tips[self.kind or ""]
+            if not t then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.kind == "MS" and self.plus and "Main spec +1" or (self.kind or "SR"), 1, 1, 1)
+            GameTooltip:AddLine(t, nil, nil, nil, true)
+            if self.plus then
+                GameTooltip:AddLine(string.format("+1 rule: already won %d item%s with a main spec roll in this raid, so this roll comes after the other main spec rolls (still before off spec and gold).",
+                    self.plus, self.plus == 1 and "" or "s"), 1, 0.82, 0, true)
+            end
+            GameTooltip:Show()
+        end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
         f.rows[i] = r
     end
     f.waiting = W.Label(f, "Waiting for rolls...", "GameFontHighlightSmall", C.muted)
@@ -227,6 +248,7 @@ function UI:RefreshRoll()
         local cc = W.ClassColor(name)
         local isWin = winnerName == name
         local nRolls = c.multi and c.multi[name] or 1
+        r.kind, r.plus, r.pending = kind or "SR", plus, pending
         r.name:SetText((isWin and "> " or "") .. name .. (nRolls > 1 and (" " .. H.muted .. nRolls .. "x|r") or ""))
         if eligible then r.name:SetTextColor(cc[1], cc[2], cc[3]) else r.name:SetTextColor(0.45, 0.45, 0.45) end
         if pending then
