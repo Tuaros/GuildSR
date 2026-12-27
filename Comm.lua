@@ -128,7 +128,7 @@ local function pickBulk()
     return best
 end
 
-function pump()
+local function pumpInner()
     refill()
     local q = (#urgent > 0 and urgent) or (#normal > 0 and normal) or nil
     if q then
@@ -159,18 +159,21 @@ function pump()
     end
     -- veľké správy
     if #bulk == 0 then sending = false return end
-    if tokens < RESERVE + 1 then return later(RESERVE + 1 - tokens) end
+    if tokens < RESERVE + 1 then return later(math.min(1, RESERVE + 1 - tokens)) end -- nové urgentné správy nečakajú dlho
     local m = pickBulk()
     if not m then sending = false return end
     if InCombatLockdown() then
-        -- počas boja počkajú; rozposielanú veľkú správu po 2 min zahodiť (príjemca by ju aj tak zahodil)
-        if m.parts and m.pos > 1 then
-            m.pausedAt = m.pausedAt or GetTime()
-            if GetTime() - m.pausedAt > 120 then removeBulk(m, false) end
+        -- počas boja počkajú; rozposielané veľké správy po 2 min zahodiť (príjemca by ich aj tak zahodil)
+        for i = #bulk, 1, -1 do
+            local x = bulk[i]
+            if x and x.parts and x.pos > 1 then
+                x.pausedAt = x.pausedAt or GetTime()
+                if GetTime() - x.pausedAt > 120 then removeBulk(x, false) end
+            end
         end
         return later(0.5)
     end
-    m.pausedAt = nil
+    for _, x in ipairs(bulk) do x.pausedAt = nil end
     if not m.parts then
         local okb, data = pcall(m.lazy)
         if not okb or data == nil then removeBulk(m, false) return pump() end
@@ -181,6 +184,7 @@ function pump()
     local r = handleResult(rawSend(item.text, item.channel, item.target), m, item.channel == "WHISPER")
     if r == "ok" then
         m.pos = m.pos + 1
+        m.tries, m.thr = 0, 0 -- počítadlá pokusov platia pre jednu časť
         if #m.parts > SMALL_BULK and not bulkCur then bulkCur = m end
         if m.pos > #m.parts then removeBulk(m, true) end
         return later(0.1)
@@ -189,6 +193,17 @@ function pump()
     end
     removeBulk(m, false)
     return later(0.1)
+end
+
+-- chyba v jednej správe nesmie zastaviť posielanie všetkých ďalších (inak až /reload)
+function pump()
+    local ok, err = pcall(pumpInner)
+    if ok then return end
+    if #urgent > 0 then table.remove(urgent, 1)
+    elseif #normal > 0 then table.remove(normal, 1)
+    elseif #bulk > 0 then removeBulk(pickBulk() or bulk[1], false) end
+    ns:Print("Message send error (dropped one message): " .. tostring(err))
+    later(1)
 end
 
 -- zakódovať (a pri veľkých správach skomprimovať) celú správu
@@ -531,7 +546,8 @@ handlers.REQSR = function(d, sender)
     for _, r in ipairs(ns:OpenRaids()) do
         local items = pending[r.id] or r.sr[me]
         -- už potvrdené SR (nič nečaká na potvrdenie) netreba posielať znova: menej správ a potvrdení
-        local confirmed = not pending[r.id] and acked[r.id]
+        -- (iba ak ich potvrdil práve ten, kto žiada - napr. zástupca môže SR chýbať)
+        local confirmed = not pending[r.id] and acked[r.id] and ns.SameName(acked[r.id], sender)
         if items and #items > 0 and r.status == "open" and not confirmed then
             local at = (ns:CharDB().pendingSRAt or {})[r.id] or 0
             if ns:DoOp({ op = "sr", id = r.id, name = me, items = ns.DeepCopy(items), at = at }) then
@@ -696,7 +712,7 @@ function Comm:BroadcastFull(force, target, fix, handover, onDone)
             local payload = Comm:FullPayload(fix, handover)
             -- staršie verzie (do 0.7.1) neposkladajú správu, ktorá prichádza dlhšie ako 5 minút (~290 častí)
             local v = Comm.versions[ns.Short(target)]
-            if v and ns.VersionLess(v, "0.7.2") and Comm.PartCount(payload) > 290 then
+            if v and ns.VersionLess(v, "0.7.2") and Comm.PartCount(payload) > 200 then
                 ns:Print("Data for " .. tostring(target) .. " not sent: too big for their GuildSR v" .. v .. " (they need v0.7.2+).")
                 Comm.tooBig[ns.Short(target)] = GetTime()
                 return nil
@@ -883,7 +899,8 @@ local freshLast, freshQueue, freshRunning = 0, {}, false
 local function FreshRun(tries)
     -- počas boja alebo rollu (aj skončeného, kým nie je predmet pridelený) počkať, najviac ~5 minút
     local cur = ns.Roll and ns.Roll.current
-    local busy = InCombatLockdown() or (cur and (not cur.finished or (cur.master and ns.SameName(cur.master, ns.PlayerName()))))
+    local busy = InCombatLockdown() or (cur and (not cur.finished
+        or (cur.master and ns.SameName(cur.master, ns.PlayerName()) and GetTime() - (cur.endsAt or 0) < 60)))
     if busy and tries < 30 then C_Timer.After(10, function() FreshRun(tries + 1) end) return end
     freshLast = GetTime()
     Comm:RequestSR()
@@ -1018,6 +1035,8 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     -- odovzdanie data ownera: nový data owner prevezme dáta súčasného celé
     local handover = d.handover and channel == "WHISPER" and ns:Leader() and ns.SameName(sender, ns:Leader())
     local force = (d.force and channel == "GUILD" and ns:CanForceSync(sender)) or reset or handover
+    -- prepísané dáta (obnova zálohy / reset / odovzdanie): potvrdenia SR už nemusia platiť -> pri Sync SRs poslať znova
+    if force then ns:CharDB().ackSR = {} end
     local theirHash = ns:StateHash(new)
     local freshFromOwner = Comm.freshAsked and ns:Leader() and ns.SameName(sender, ns:Leader())
     if not force and theirHash == ns:StateHash(mine) then -- rovnaké dáta
