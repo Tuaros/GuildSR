@@ -1000,6 +1000,52 @@ end
 
 -- Okno vedľa hlavného okna: vpravo, ak sa zmestí, inak vľavo, inak v strede obrazovky.
 -- vertical = "TOP" (zarovnať hore) alebo "BOTTOM"
+---------------------------------------------------------------------------
+-- Polohy HUD prvkov (raid control, break bar, raid cooldowns) podľa layoutu Edit Mode.
+-- Každý layout má svoje polohy; prvé otvorenie layoutu prevezme doterajšiu polohu.
+---------------------------------------------------------------------------
+local POS_KEYS = { "leaderBarSide", "leaderBarX", "leaderBarY", "leaderBarAlong", "breakBarPos", "cdPos" }
+
+function UI:LayoutKey()
+    local ok, info = pcall(function()
+        if type(EditModeManagerFrame) == "table" and EditModeManagerFrame.GetActiveLayoutInfo then
+            return EditModeManagerFrame:GetActiveLayoutInfo()
+        end
+    end)
+    if ok and type(info) == "table" and type(info.layoutName) == "string" then
+        return (tostring(info.layoutType or "") .. ":" .. info.layoutName)
+    end
+    ok, info = pcall(function() return C_EditMode and C_EditMode.GetLayouts and C_EditMode.GetLayouts() end)
+    if ok and type(info) == "table" and info.activeLayout then
+        local preset = 2
+        local l = type(info.layouts) == "table" and info.layouts[info.activeLayout - preset]
+        if l and type(l.layoutName) == "string" then return "1:" .. l.layoutName end
+        return "0:" .. tostring(info.activeLayout)
+    end
+    return "default"
+end
+
+-- tabuľka polôh aktuálneho layoutu
+function UI:LayoutPos()
+    local ui = GuildSRDB.ui
+    ui.layoutPos = type(ui.layoutPos) == "table" and ui.layoutPos or {}
+    local key = self:LayoutKey()
+    local t = ui.layoutPos[key]
+    if type(t) ~= "table" then
+        t = {}
+        -- nový layout: prevezme polohu z naposledy použitého layoutu (alebo starú spoločnú)
+        local from = ui.layoutPos[ui.lastLayout or ""] or ui
+        for _, k in ipairs(POS_KEYS) do
+            local v = from[k]
+            if type(v) == "table" then local c = {} for i, x in pairs(v) do c[i] = x end v = c end
+            t[k] = v
+        end
+        ui.layoutPos[key] = t
+    end
+    ui.lastLayout = key
+    return t
+end
+
 function UI:DockBeside(f, vertical)
     local main = self.frame
     f:ClearAllPoints()
@@ -1018,4 +1064,20 @@ function UI:DockBeside(f, vertical)
     else
         f:SetPoint("CENTER", UIParent, "CENTER")
     end
+end
+
+-- zmena layoutu v Edit Mode: všetko na polohy nového layoutu
+do
+    local lf = CreateFrame("Frame")
+    pcall(lf.RegisterEvent, lf, "EDIT_MODE_LAYOUTS_UPDATED")
+    lf:SetScript("OnEvent", function()
+        C_Timer.After(0.2, function()
+            if not GuildSRDB or not GuildSRDB.ui then return end
+            if ns.RaidCheck then
+                if ns.RaidCheck.bar then pcall(ns.RaidCheck.PlaceBar, ns.RaidCheck) end
+                if ns.RaidCheck.PlaceBreakBar then pcall(ns.RaidCheck.PlaceBreakBar, ns.RaidCheck) end
+            end
+            if ns.Cooldowns and ns.Cooldowns.Place then pcall(ns.Cooldowns.Place, ns.Cooldowns) end
+        end)
+    end)
 end

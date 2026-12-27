@@ -518,6 +518,7 @@ function RC:BarButtons()
     }
 end
 
+local BarSide
 local function IconButton(parent, d)
     local W = ns.UI.W
     local bt = CreateFrame("Button", nil, parent)
@@ -557,7 +558,7 @@ local function IconButton(parent, d)
     end
     bt:SetScript("OnClick", d[2])
     bt:SetScript("OnEnter", function(self)
-        local sd = GuildSRDB.ui.leaderBarSide
+        local sd = BarSide()
         GameTooltip:SetOwner(self, sd == "LEFT" and "ANCHOR_RIGHT" or sd == "TOP" and "ANCHOR_BOTTOM" or sd == "BOTTOM" and "ANCHOR_TOP" or "ANCHOR_LEFT")
         GameTooltip:SetText(d[1])
         GameTooltip:AddLine(d[4], 1, 1, 1, true)
@@ -568,8 +569,8 @@ local function IconButton(parent, d)
 end
 
 -- strana: LEFT / RIGHT (ikonky pod sebou) alebo TOP / BOTTOM (ikonky vedľa seba)
-local function BarSide()
-    local sd = GuildSRDB.ui.leaderBarSide
+BarSide = function()
+    local sd = ns.UI:LayoutPos().leaderBarSide
     return (sd == "LEFT" or sd == "TOP" or sd == "BOTTOM") and sd or "RIGHT"
 end
 local OPP = { LEFT = "RIGHT", RIGHT = "LEFT", TOP = "BOTTOM", BOTTOM = "TOP" }
@@ -580,10 +581,11 @@ function RC:PlaceBar()
     if InCombatLockdown() then self.placePending = true return end
     self.placePending = nil
     local ui = GuildSRDB.ui
+    local lp = ns.UI:LayoutPos()
     local side = BarSide()
     local horiz = side == "TOP" or side == "BOTTOM"
-    local dist = tonumber(ui.leaderBarX) or 0 -- odstup od okraja
-    local along = tonumber(horiz and ui.leaderBarAlong or ui.leaderBarY) or 0 -- posun pozdĺž okraja
+    local dist = tonumber(lp.leaderBarX) or 0 -- odstup od okraja
+    local along = tonumber(horiz and lp.leaderBarAlong or lp.leaderBarY) or 0 -- posun pozdĺž okraja
     local collapsed = ui.leaderBarCollapsed and not RC.editMode
     local n = #b.btns
     local tabW, tabH = horiz and 70 or 22, horiz and 22 or 70
@@ -794,14 +796,17 @@ function RC:CreateBar()
     tab:RegisterForDrag("LeftButton")
     tab:SetScript("OnClick", function(_, mouse)
         if mouse == "RightButton" then
-            ns.UI:ShowMenu(tab, {
-                { text = W.HEX.muted .. "Raid control|r" },
-                { text = "Dock left", checked = BarSide() == "LEFT", fn = function() GuildSRDB.ui.leaderBarSide = "LEFT" RC:PlaceBar() end },
-                { text = "Dock right", checked = BarSide() == "RIGHT", fn = function() GuildSRDB.ui.leaderBarSide = "RIGHT" RC:PlaceBar() end },
-                { text = "Dock top", checked = BarSide() == "TOP", fn = function() GuildSRDB.ui.leaderBarSide = "TOP" RC:PlaceBar() end },
-                { text = "Dock bottom", checked = BarSide() == "BOTTOM", fn = function() GuildSRDB.ui.leaderBarSide = "BOTTOM" RC:PlaceBar() end },
-                { text = "Turn off (Settings to turn it on)", fn = function() GuildSRDB.ui.leaderBar = false RC:UpdateBar() end },
-            })
+            local items = { { text = W.HEX.muted .. "Raid control|r" } }
+            if RC.editMode then
+                for _, sd in ipairs({ "LEFT", "RIGHT", "TOP", "BOTTOM" }) do
+                    items[#items + 1] = { text = "Dock " .. sd:lower(), checked = BarSide() == sd,
+                        fn = function() ns.UI:LayoutPos().leaderBarSide = sd RC:PlaceBar() end }
+                end
+            else
+                items[#items + 1] = { text = W.HEX.muted .. "Move it in the game's Edit Mode|r" }
+            end
+            items[#items + 1] = { text = "Turn off (Settings to turn it on)", fn = function() GuildSRDB.ui.leaderBar = false RC:UpdateBar() end }
+            ns.UI:ShowMenu(tab, items)
             return
         end
         if InCombatLockdown() then ns:Print("Can't change the panel in combat.", "important") return end
@@ -810,6 +815,7 @@ function RC:CreateBar()
     end)
     -- ťahanie jazýčka: iba hore / dole pozdĺž okraja
     tab:SetScript("OnDragStart", function()
+        if not RC.editMode then return end
         tab.dragging = true
         tab:SetScript("OnUpdate", function()
             local cx, cy = GetCursorPosition()
@@ -818,10 +824,10 @@ function RC:CreateBar()
             local side = BarSide()
             if side == "TOP" or side == "BOTTOM" then
                 local half = UIParent:GetWidth() * us / scale / 2
-                GuildSRDB.ui.leaderBarAlong = math.floor(math.max(-half + 40, math.min(half - 40, cx / scale - half)))
+                ns.UI:LayoutPos().leaderBarAlong = math.floor(math.max(-half + 40, math.min(half - 40, cx / scale - half)))
             else
                 local half = UIParent:GetHeight() * us / scale / 2
-                GuildSRDB.ui.leaderBarY = math.floor(math.max(-half + 40, math.min(half - 40, cy / scale - half)))
+                ns.UI:LayoutPos().leaderBarY = math.floor(math.max(-half + 40, math.min(half - 40, cy / scale - half)))
             end
             RC:PlaceBar()
         end)
@@ -830,7 +836,7 @@ function RC:CreateBar()
     tab:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("GuildSR raid control")
-        GameTooltip:AddLine("Click: open / hide.  Drag: move along the edge.  Right-click: left / right / top / bottom or turn off.  In Edit Mode drag it to any edge: at the top or bottom the icons are side by side.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click: open / hide.  Right-click: turn off.  To move it open the game's Edit Mode: drag it to any edge (at the top or bottom the icons are side by side). Each Edit Mode layout keeps its own position.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -881,11 +887,20 @@ function RC:SaveBarPos()
     local d = { LEFT = l, RIGHT = sw - r, TOP = sh - t, BOTTOM = bo }
     local side, best = "RIGHT", math.huge
     for k, v in pairs(d) do if v < best then side, best = k, v end end
-    local ui = GuildSRDB.ui
+    local ui = ns.UI:LayoutPos()
     ui.leaderBarSide = side
     ui.leaderBarX = math.max(0, math.floor(best))
     if side == "TOP" or side == "BOTTOM" then ui.leaderBarAlong = math.floor(cx - sw / 2)
     else ui.leaderBarY = math.floor(cy - sh / 2) end
+end
+
+function RC:PlaceBreakBar()
+    local f = self.breakBar
+    if not f then return end
+    f:ClearAllPoints()
+    local pos = ns.UI:LayoutPos().breakBarPos
+    if type(pos) == "table" and pos[1] then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else f:SetPoint("TOP", UIParent, "TOP", 0, -180) end
 end
 
 function RC:SetEditMode(on)
@@ -901,7 +916,7 @@ end
 
 ---------------------------------------------------------------------------
 -- Prestávka: leader / asistent zadá minúty, všetci s GuildSR v skupine vidia odpočet.
--- Lištu presunieš v Edit Mode (modrý rámček) alebo so Shift + ťahaním.
+-- Lištu presunieš iba v Edit Mode (modrý rámček); poloha sa pamätá podľa layoutu.
 ---------------------------------------------------------------------------
 function RC:AskBreak()
     if not IsInGroup() then ns:Print("You are not in a group.", "important") return end
@@ -949,9 +964,8 @@ function RC:CreateBreakBar()
     f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
-    local pos = GuildSRDB.ui.breakBarPos
-    if type(pos) == "table" and pos[1] then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else f:SetPoint("TOP", UIParent, "TOP", 0, -180) end
+    self.breakBar = f
+    self:PlaceBreakBar()
     f.bar = CreateFrame("StatusBar", nil, f)
     f.bar:SetPoint("TOPLEFT", 3, -3)
     f.bar:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -963,17 +977,17 @@ function RC:CreateBreakBar()
     local function save()
         f:StopMovingOrSizing()
         local p, _, rp, x, y = f:GetPoint()
-        GuildSRDB.ui.breakBarPos = { p, rp, x, y }
+        ns.UI:LayoutPos().breakBarPos = { p, rp, x, y }
     end
-    -- Shift + ťahanie: presun aj mimo Edit Mode
+    -- presun iba v Edit Mode
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function() if IsShiftKeyDown() or RC.editMode then f:StartMoving() end end)
+    f:SetScript("OnDragStart", function() if RC.editMode then f:StartMoving() end end)
     f:SetScript("OnDragStop", save)
     f:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Break" .. (RC.breakBy and (" - " .. RC.breakBy) or ""))
-        GameTooltip:AddLine("Shift + drag to move (or the game's Edit Mode). The leader can change or cancel it with the Break button.", 1, 1, 1, true)
+        GameTooltip:AddLine("Move it in the game's Edit Mode. The leader can change or cancel it with the Break button.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1186,7 +1200,7 @@ function RC:ToggleBarCommand()
     if b and b:IsShown() then
         local x, y = b:GetCenter()
         ns:Print(string.format("Raid control panel shown at the %s edge (center %d, %d; screen %d x %d).",
-            GuildSRDB.ui.leaderBarSide == "LEFT" and "left" or "right", math.floor(x or -1), math.floor(y or -1),
+            BarSide():lower(), math.floor(x or -1), math.floor(y or -1),
             math.floor(UIParent:GetWidth()), math.floor(UIParent:GetHeight())), "important")
     else
         ns:Print("Raid control panel hidden.", "important")

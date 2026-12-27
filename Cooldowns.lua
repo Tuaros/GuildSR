@@ -162,14 +162,15 @@ function CD:Create()
     f:EnableMouse(true)
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
+    -- presun iba v Edit Mode hry; poloha sa pamätá podľa layoutu Edit Mode
+    f:SetScript("OnDragStart", function(self) if CD.editMode then self:StartMoving() end end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local p, _, rp, x, y = self:GetPoint()
-        GuildSRDB.ui.cdPos = { p, rp, x, y }
+        ns.UI:LayoutPos().cdPos = { p, rp, x, y }
     end)
-    local pos = GuildSRDB.ui.cdPos
-    if type(pos) == "table" then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("LEFT", UIParent, "LEFT", 260, 80) end
+    self.frame = f
+    self:Place()
     f.title = W.Label(f, "RAID COOLDOWNS", "GameFontNormalSmall", C.muted)
     f.title:SetPoint("TOPLEFT", 8, -6)
     f.close = CreateFrame("Button", nil, f)
@@ -190,6 +191,15 @@ function CD:Create()
     end)
     f:Hide()
     self.frame = f
+end
+
+function CD:Place()
+    local f = self.frame
+    if not f then return end
+    f:ClearAllPoints()
+    local pos = ns.UI:LayoutPos().cdPos
+    if type(pos) == "table" and pos[1] then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else f:SetPoint("LEFT", UIParent, "LEFT", 260, 80) end
 end
 
 -- nastavenie (Settings): okno sa ukazuje v skupine; v Edit Mode vždy (aby sa dalo presunúť)
