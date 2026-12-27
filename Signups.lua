@@ -907,6 +907,11 @@ local function MatchName(raw)
     return ns.Short(first ~= "" and first or raw), false
 end
 
+-- signup, ktorý si hráč urobil sám (v addone, šepotom, v kalendári) - import / párovanie ho nemaže
+local function OwnSignup(su, name)
+    return su and su.by and ns.SameName(su.by, name) or false
+end
+
 -- vráti počty alebo nil, chyba
 function S:ImportRaidHelper(d, inst)
     if not ns:IsSource() then return nil, "Only the data owner can import signups (officers when no data owner is set)." end
@@ -959,9 +964,14 @@ function S:ImportRaidHelper(d, inst)
         if uid ~= "" then
             rec = rec or {}
             -- ten istý hráč bol predtým pod iným menom (zmena prezývky, roster ešte nebol načítaný): starý signup zmazať
-            local oldRaw = rec.raw
-            if oldRaw and oldRaw ~= name and raid.signups and raid.signups[oldRaw] and not RosterName(oldRaw) then
-                ns:DoOp({ op = "signup", id = raid.id, name = oldRaw, u = ns.Now() })
+            -- ten istý Discord hráč bol predtým pod iným menom (zmena prezývky, iné párovanie, automaticky
+            -- nájdený alt): ten starý signup zmazať, ak si ho ten hráč neurobil sám
+            local olds = { rec.raw, (MatchName(e.name)) }
+            for _, oldRaw in ipairs(olds) do
+                local su = oldRaw and oldRaw ~= name and raid.signups and raid.signups[oldRaw]
+                if su and not OwnSignup(su, oldRaw) then
+                    ns:DoOp({ op = "signup", id = raid.id, name = oldRaw, u = ns.Now() })
+                end
             end
             rec.d, rec.t = tostring(e.name), ns.Now()
             rec.class = class or rec.class
@@ -1041,18 +1051,23 @@ function S:PairDiscord(uid, char)
     if not rec then return end
     -- zdieľať s officermi (uloží sa do dát guildy, ako ostatné zmeny data ownera)
     if not ns:DoOp({ op = "dname", uid2 = uid, d = rec.d, n = char, class = rec.class }) then return end
-    local old = rec.raw
+    -- mená, pod ktorými môže byť jeho signup: posledné z importu a automaticky nájdená postava (napr. alt)
+    local olds = { rec.raw }
+    local auto = rec.d and MatchName(rec.d)
+    if auto and auto ~= rec.raw then olds[#olds + 1] = auto end
     if char then
         rec.n, rec.manual, rec.raw = char, true, char
     else
         rec.n, rec.manual = nil, nil
         return
     end
-    if not old or old == char or not ns:IsSource() or RosterName(old) then return end
+    if not ns:IsSource() then return end
     local moved = 0
-    for _, r in pairs(ns:S().raids) do
+    for _, old in ipairs(olds) do
+      if old ~= char then
+        for _, r in pairs(ns:S().raids) do
         local su = r.status ~= "closed" and r.signups and r.signups[old]
-        if su then
+        if su and not OwnSignup(su, old) then
             local now = ns.Now()
             -- postava už má vlastný signup (prihlásila sa aj v addone): ten ostane, starý pod Discord menom zmizne
             local ok = r.signups[char] ~= nil or ns:DoOp({ op = "signup", id = r.id, name = char, status = su.status, role = su.role,
@@ -1062,6 +1077,8 @@ function S:PairDiscord(uid, char)
                 moved = moved + 1
             end
         end
+        end
+      end
     end
     if moved > 0 then ns:Print(string.format("%s is now %s (signup moved in %d raid%s).", rec.d, char, moved, moved == 1 and "" or "s")) end
 end
