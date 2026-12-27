@@ -117,7 +117,7 @@ H.TOPICS = {
         "",
         Y .. "During the raid" .. E,
         btn("Group = Present") .. " marks everyone in your group. Signups tab -> " .. btn("Apply to attendance") .. ". Set Late, Bench and No-show by hand.",
-        "When you lead the raid and it starts, GuildSR asks how you hand out the loot: master loot (you) or a collector (" .. btn("/gsr loot") .. " asks again).",
+        "When you lead the raid and its start time comes, GuildSR asks how you hand out the loot: master loot (you) or a collector (" .. btn("/gsr loot") .. " asks again).",
         "Loot tab: pick a " .. btn("Collector") .. " (or none for need / greed) and the roll time. Try " .. btn("Test roll") .. " first - nothing is posted or changed.",
         "Roll items from the loot list or with Alt+click, then " .. btn("Award") .. ".",
         "",

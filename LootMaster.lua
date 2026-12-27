@@ -435,13 +435,13 @@ end
 ---------------------------------------------------------------------------
 -- Začiatok raidu: raid leader si vyberie, ako sa bude rozdávať loot (master loot alebo collector)
 ---------------------------------------------------------------------------
--- raid, ktorý práve začína / beží (od 30 min pred do 3 h po čase raidu), ktorý smiem viesť
+-- raid, ktorý práve začal / beží (od času raidu do 3 h po ňom), ktorý smiem viesť
 function LM:StartingRaid()
     local now, best, bd = ns.Now(), nil, nil
     for _, r in pairs(ns:S().raids) do
         if r.status ~= "closed" then
             local dd = now - (ns.RaidDate(r) or 0)
-            if dd > -30 * 60 and dd < 3 * 3600 and (not bd or math.abs(dd) < bd) then best, bd = r, math.abs(dd) end
+            if dd >= 0 and dd < 3 * 3600 and (not bd or dd < bd) then best, bd = r, dd end
         end
     end
     if best and ns:CanManage(best) then return best end

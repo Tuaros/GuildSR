@@ -948,6 +948,24 @@ function UI:ParseRaidDate(dayText, timeText)
 end
 
 -- Termín z políčok Date / Time: prázdny dátum = dnes, prázdny čas = aktuálny čas
+-- Rozdiel času servera (realm) oproti času tohto počítača v minútach (napr. UK hráč na serveri v CET: +60)
+function ns.ServerOffset()
+    if not GetGameTime then return nil end
+    local ok, h, m = pcall(GetGameTime)
+    if not ok or type(h) ~= "number" or type(m) ~= "number" then return nil end
+    local t = date("*t")
+    local diff = (h * 60 + m) - (t.hour * 60 + t.min)
+    if diff > 720 then diff = diff - 1440 elseif diff < -720 then diff = diff + 1440 end
+    return math.floor(diff / 15 + 0.5) * 15
+end
+
+-- čas raidu v čase servera (text), ak sa líši od času počítača
+function ns.ServerTimeText(when)
+    local off = ns.ServerOffset()
+    if not off or off == 0 then return nil end
+    return date("%H:%M", when + off * 60)
+end
+
 function UI:RaidDateFromInput(day, tm)
     local now = ns.Now()
     if day == "" then day = date("%d.%m.", now) end

@@ -109,7 +109,7 @@ function UI:BuildOfficerPage(p)
     end
     W.Tip(self.oInst, "Instance", "The instance of the raid you plan. It also picks the loot table for Add / Remove item.")
     W.Tip(self.oDay, "Date", "Day of the raid as dd.mm., e.g. 24.12. Empty = today. A raid can't be planned in the past.")
-    W.Tip(self.oTime, "Time", "Start time as hh:mm, e.g. 20:00. Empty = the current time. A raid can't be planned in the past.")
+    W.Tip(self.oTime, "Time", "Start time as hh:mm in YOUR computer's time, e.g. 20:00. Empty = the current time. A raid can't be planned in the past.\n\nEveryone sees the raid in their own time: planned for 20:00 in the UK, players in Slovakia see 21:00. The server time is shown below for comparison.")
     W.Tip(self.oSR, "SR per player", "How many items each player can soft-reserve in this raid, 1 to 20. Empty = the value of 'SR per raid' in the point rules (default 2).")
     for _, qb in pairs(self.oQuick) do W.Tip(qb, "Quick date", "Puts this day into Date (and 20:00 into Time if it is empty).") end
     W.Tip(self.oCreate, "Create raid", "Creates the raid for the whole guild. Players can then sign up (Signups tab) and set their SRs (My SR tab).")
@@ -266,7 +266,10 @@ function UI:UpdateRaidPreview()
     if ok and when < math.floor(ns.Now() / 60) * 60 then
         self.oPreview:SetText(H.red .. "This date and time is in the past|r")
     elseif ok then
-        self.oPreview:SetText(string.format("%s%s|r  ·  %s", H.white, ns.Loot:InstanceName(self.newInst), date("%A %d.%m.%Y  %H:%M", when)))
+        -- čas sa zadáva aj ukazuje v čase tohto počítača; každý hráč ho vidí vo svojom čase
+        local srv = ns.ServerTimeText(when)
+        self.oPreview:SetText(string.format("%s%s|r  ·  %s%s", H.white, ns.Loot:InstanceName(self.newInst), date("%A %d.%m.%Y  %H:%M", when),
+            srv and (H.muted .. "  (your time; server " .. srv .. ")|r") or H.muted .. "  (your time)|r"))
     else
         self.oPreview:SetText(H.red .. "Invalid date or time (use 24.12. and 20:00)|r")
     end
