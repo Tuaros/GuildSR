@@ -502,7 +502,8 @@ end
 
 -- automaticky raz za raid, keď som raid leader v raide a raid začína
 local function Check()
-    if InCombatLockdown() or not IsInRaid() or not UnitIsGroupLeader("player") then return end
+    -- raid aj partia (napr. 5-10 man dungeon), vždy iba vedúci skupiny
+    if InCombatLockdown() or not IsInGroup() or not UnitIsGroupLeader("player") then return end
     local r = LM:StartingRaid()
     if not r then return end
     local db = ns:CharDB()

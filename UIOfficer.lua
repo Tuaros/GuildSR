@@ -84,6 +84,9 @@ function UI:BuildOfficerPage(p)
     end
     self.oPreview = W.Label(s1, "", "GameFontHighlightSmall")
     self.oPreview:SetPoint("BOTTOMLEFT", s1, "BOTTOMLEFT", 16, 22)
+    self.oPreview:SetWidth(400) -- nesmie zasahovať pod tlačidlo Create raid
+    self.oPreview:SetJustifyH("LEFT")
+    self.oPreview:SetWordWrap(false)
     self.oCreate = W.Btn(s1, "Create raid", 130, function()
         local day, tm = strtrim(UI.oDay:GetText() or ""), strtrim(UI.oTime:GetText() or "")
         local when = UI:RaidDateFromInput(day, tm)
@@ -268,8 +271,8 @@ function UI:UpdateRaidPreview()
     elseif ok then
         -- čas sa zadáva aj ukazuje v čase tohto počítača; každý hráč ho vidí vo svojom čase
         local srv = ns.ServerTimeText(when)
-        self.oPreview:SetText(string.format("%s%s|r  ·  %s%s", H.white, ns.Loot:InstanceName(self.newInst), date("%A %d.%m.%Y  %H:%M", when),
-            srv and (H.muted .. "  (your time; server " .. srv .. ")|r") or H.muted .. "  (your time)|r"))
+        self.oPreview:SetText(string.format("%s%s|r  ·  %s%s", H.white, ns.Loot:InstanceName(self.newInst), date("%a %d.%m. %H:%M", when),
+            srv and (H.muted .. "  ·  server " .. srv .. "|r") or ""))
     else
         self.oPreview:SetText(H.red .. "Invalid date or time (use 24.12. and 20:00)|r")
     end
