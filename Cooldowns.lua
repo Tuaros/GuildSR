@@ -10,10 +10,18 @@ CD.data = {}   -- [meno] = { [kľúč] = { r = zostáva sekúnd, t = GetTime() p
 
 CD.LIST = {
     { key = "rebirth", class = "DRUID", name = "Rebirth", icon = "Interface\\Icons\\Spell_Nature_Reincarnation", spell = { 20484, 20739, 20742, 20747, 20748 } },
-    { key = "ankh", class = "SHAMAN", name = "Reincarnation", icon = "Interface\\Icons\\Spell_Nature_Reincarnation", spell = { 20608 }, reagent = { 17030 } },
+    { key = "ankh", class = "SHAMAN", name = "Reincarnation", icon = "Interface\\Icons\\INV_Jewelry_Talisman_06", spell = { 20608 }, reagent = { 17030 } },
     { key = "soulstone", class = "WARLOCK", name = "Soulstone", icon = "Interface\\Icons\\Spell_Shadow_SoulGem", items = { 5232, 16892, 16893, 16895, 16896 } },
     { key = "di", class = "PALADIN", name = "Divine Intervention", icon = "Interface\\Icons\\Spell_Nature_TimeStop", spell = { 19752 } },
 }
+-- Ankh: ikonka priamo z predmetu (17030), ak ju hra vie dať; inak Talisman_06
+do
+    local ok, ic = pcall(function()
+        return (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(17030)) or (GetItemIcon and GetItemIcon(17030))
+    end)
+    if ok and ic and (type(ic) == "number" or type(ic) == "string") then CD.LIST[2].icon = ic end
+end
+
 local BY_CLASS = {}
 for _, e in ipairs(CD.LIST) do BY_CLASS[e.class] = e end
 -- dĺžka cooldownu podľa combat logu (presnú posiela GuildSR hráča)
@@ -215,7 +223,7 @@ function CD:Create()
         local items = { { text = W.HEX.muted .. "Track these cooldowns|r" } }
         for _, e in ipairs(CD.LIST) do
             local on = not (type(GuildSRDB.ui.cdOff) == "table" and GuildSRDB.ui.cdOff[e.key])
-            items[#items + 1] = { text = "|T" .. e.icon .. ":14:14|t " .. e.name, checked = on,
+            items[#items + 1] = { text = "|T" .. tostring(e.icon) .. ":14:14|t " .. e.name, checked = on,
                 fn = function() CD:SetTracked(e.key, not on) end }
         end
         ns.UI:ShowMenu(btn, items)
