@@ -114,8 +114,25 @@ function CD:Report(force)
     self:OnInfo({ k = e.key, r = st.r, no = st.no }, ns.PlayerName())
 end
 
+-- sleduje sa daný cooldown? (okno zapnuté v Settings a typ zapnutý v malom menu okna)
+function CD:Tracked(key)
+    local ui = GuildSRDB.ui
+    return ui.cdShown and not (type(ui.cdOff) == "table" and ui.cdOff[key]) and true or false
+end
+
+function CD:SetTracked(key, on)
+    local ui = GuildSRDB.ui
+    ui.cdOff = type(ui.cdOff) == "table" and ui.cdOff or {}
+    ui.cdOff[key] = (not on) and true or nil
+    if not on then for _, v in pairs(self.data) do v[key] = nil end end
+    if on then self:Request() end
+    self:Refresh()
+end
+
 function CD:OnInfo(d, sender)
     if type(d) ~= "table" or type(d.k) ~= "string" then return end
+    -- vypnuté okno alebo vypnutý typ: správy ostatných ignorujeme
+    if not self:Tracked(d.k) then return end
     local name = ns.Short(sender)
     if not name then return end
     self.data[name] = self.data[name] or {}
@@ -132,7 +149,7 @@ function CD:OnLog(sub, srcName, srcFlags, spellName)
         + (tonumber(COMBATLOG_OBJECT_AFFILIATION_RAID) or 4)
     if tonumber(srcFlags) and type(bit) == "table" and bit.band(srcFlags, grp) == 0 then return end
     local name = ns.Short(srcName)
-    if not name then return end
+    if not name or not self:Tracked(l.key) then return end
     self.data[name] = self.data[name] or {}
     local cur = self.data[name][l.key]
     -- presné hlásenie od jeho GuildSR z posledných pár sekúnd má prednosť
@@ -180,8 +197,26 @@ function CD:Create()
     f.close.t:SetPoint("CENTER")
     f.close:SetScript("OnClick", function() CD:SetEnabled(false) end)
     W.Tip(f.close, "Hide", "Hides the raid cooldowns window. Turn it on again in Settings or with the button on the raid control panel.")
+    -- malé nastavenia: ktoré cooldowny sledovať
+    f.opt = CreateFrame("Button", nil, f)
+    f.opt:SetSize(16, 16)
+    f.opt:SetPoint("RIGHT", f.close, "LEFT", -2, 0)
+    f.opt.t = f.opt:CreateTexture(nil, "ARTWORK")
+    f.opt.t:SetAllPoints()
+    f.opt.t:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+    f.opt.t:SetVertexColor(0.75, 0.75, 0.75)
+    f.opt:SetScript("OnClick", function(btn)
+        local items = { { text = W.HEX.muted .. "Track these cooldowns|r" } }
+        for _, e in ipairs(CD.LIST) do
+            local on = not (type(GuildSRDB.ui.cdOff) == "table" and GuildSRDB.ui.cdOff[e.key])
+            items[#items + 1] = { text = "|T" .. e.icon .. ":14:14|t " .. e.name, checked = on,
+                fn = function() CD:SetTracked(e.key, not on) end }
+        end
+        ns.UI:ShowMenu(btn, items)
+    end)
+    W.Tip(f.opt, "Cooldowns to track", "Choose which cooldowns this window shows. Turned-off ones (and the whole window turned off in Settings) ignore the messages from the others.")
     f.rows = {}
-    f.empty = W.Label(f, "No druid, shaman, warlock or paladin in the group.", "GameFontHighlightSmall", C.muted)
+    f.empty = W.Label(f, "Nobody in the group has a tracked cooldown.", "GameFontHighlightSmall", C.muted)
     f.empty:SetPoint("TOPLEFT", 8, -26)
     f.empty:SetWidth(204)
     f.empty:SetJustifyH("LEFT")
@@ -205,6 +240,7 @@ end
 -- nastavenie (Settings): okno sa ukazuje v skupine; v Edit Mode vždy (aby sa dalo presunúť)
 function CD:SetEnabled(on)
     GuildSRDB.ui.cdShown = on and true or nil
+    if not on then self.data = {} end
     self:UpdateShown()
     if ns.UI and ns.UI.RefreshSettings then pcall(ns.UI.RefreshSettings, ns.UI) end
 end
@@ -237,7 +273,7 @@ local function Members()
         for i = 1, GetNumGroupMembers() do
             local raw, _, _, _, _, cls = GetRaidRosterInfo(i)
             local name = raw and ns.Short(raw)
-            if name and not ns.IsSecret(name) and BY_CLASS[cls or ""] then out[#out + 1] = { name = name, class = cls } end
+            if name and not ns.IsSecret(name) and BY_CLASS[cls or ""] and CD:Tracked(BY_CLASS[cls].key) then out[#out + 1] = { name = name, class = cls } end
         end
     else
         for _, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
@@ -245,7 +281,7 @@ local function Members()
                 local raw = GetUnitName(unit, true)
                 local _, cls = UnitClass(unit)
                 local name = raw and ns.Short(raw)
-                if name and not ns.IsSecret(name) and BY_CLASS[cls or ""] then out[#out + 1] = { name = name, class = cls } end
+                if name and not ns.IsSecret(name) and BY_CLASS[cls or ""] and CD:Tracked(BY_CLASS[cls].key) then out[#out + 1] = { name = name, class = cls } end
             end
         end
     end
