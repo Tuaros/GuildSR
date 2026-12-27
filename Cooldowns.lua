@@ -199,12 +199,18 @@ function CD:Create()
     W.Tip(f.close, "Hide", "Hides the raid cooldowns window. Turn it on again in Settings or with the button on the raid control panel.")
     -- malé nastavenia: ktoré cooldowny sledovať
     f.opt = CreateFrame("Button", nil, f)
-    f.opt:SetSize(16, 16)
-    f.opt:SetPoint("RIGHT", f.close, "LEFT", -2, 0)
+    -- koliesko v tlmenej farbe ako "x" (bez zlatej), pri prejdení myšou svetlejšie
+    f.opt:SetSize(18, 18)
+    f.opt:SetPoint("RIGHT", f.close, "LEFT", 0, 0)
     f.opt.t = f.opt:CreateTexture(nil, "ARTWORK")
-    f.opt.t:SetAllPoints()
+    f.opt.t:SetSize(11, 11)
+    f.opt.t:SetPoint("CENTER", 0, 0)
     f.opt.t:SetTexture("Interface\\Buttons\\UI-OptionsButton")
-    f.opt.t:SetVertexColor(0.75, 0.75, 0.75)
+    f.opt.t:SetDesaturated(true)
+    local m = C.muted or { 0.6, 0.6, 0.6 }
+    f.opt.t:SetVertexColor(m[1], m[2], m[3])
+    f.opt:HookScript("OnEnter", function() f.opt.t:SetVertexColor(1, 1, 1) end)
+    f.opt:HookScript("OnLeave", function() f.opt.t:SetVertexColor(m[1], m[2], m[3]) end)
     f.opt:SetScript("OnClick", function(btn)
         local items = { { text = W.HEX.muted .. "Track these cooldowns|r" } }
         for _, e in ipairs(CD.LIST) do
