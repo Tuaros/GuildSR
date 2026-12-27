@@ -172,13 +172,7 @@ end
 
 -- pri otvorení: vpravo vedľa hlavného okna (zarovnané dole), inak v strede obrazovky
 function H:Place()
-    local f, main = self.frame, ns.UI.frame
-    f:ClearAllPoints()
-    if main and main:IsShown() then
-        f:SetPoint("BOTTOMLEFT", main, "BOTTOMRIGHT", 4, 0)
-    else
-        f:SetPoint("CENTER", UIParent, "CENTER")
-    end
+    ns.UI:DockBeside(self.frame, "BOTTOM")
 end
 
 function H:Index(key)

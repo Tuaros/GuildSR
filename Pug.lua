@@ -534,6 +534,8 @@ local function JsonDecode(str)
             local num = str:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
             if not num or num == "" then err("unexpected character") end
             pos = pos + #num
+            -- veľké celé čísla (Discord ID) ako text: Lua 5.1 by ich zaokrúhlil
+            if #num >= 15 and num:match("^%-?%d+$") then return num end
             return tonumber(num)
         end
     end

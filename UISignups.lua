@@ -446,19 +446,36 @@ function UI:ShowRaidHelperImport()
         f.status:SetJustifyH("LEFT")
         f.status:SetHeight(36)
         f.status:SetJustifyV("MIDDLE")
-        local function run(d, inst)
-            local res, err = S:ImportRaidHelper(d, inst)
-            if not res and err == "pick" then
-                f.status:SetText(H.yellow .. "Which instance is \"" .. tostring(d.displayTitle or d.title or "?") .. "\"? Pick it from the menu.|r")
-                UI:InstanceMenu(f.go, nil, function(key) run(d, key) end)
+        local run
+        local function pickInstance(d)
+            f.status:SetText(H.yellow .. "Which instance is \"" .. tostring(d.displayTitle or d.title or "?") .. "\"? Pick it from the menu.|r")
+            UI:InstanceMenu(f.go, nil, function(key) run(d, key, true) end)
+        end
+        function run(d, inst, confirmed)
+            if not ns:IsSource() then f.status:SetText(H.red .. "Only the data owner can import signups.|r") return end
+            inst = inst or S:RaidHelperInstance(d)
+            if not inst then return pickInstance(d) end
+            -- nový raid: najprv potvrdiť inštanciu a čas (názov eventu nemusí sedieť)
+            if not confirmed and not S:RaidHelperRaid(d, inst) then
+                local when = tonumber(d.unixtime) or 0
+                local n = 0
+                for _, e in ipairs(d.signups or {}) do if type(e) == "table" then n = n + 1 end end
+                f.status:SetText(H.yellow .. "No raid at that time yet - confirm the instance in the menu.|r")
+                UI:ShowMenu(f.go, {
+                    { text = H.muted .. "Plan a new raid from \"" .. tostring(d.displayTitle or d.title or "?") .. "\" (" .. n .. " signups)|r" },
+                    { text = "Plan " .. ns.Loot:InstanceName(inst) .. "  " .. date("%a %d.%m. %H:%M", when), fn = function() run(d, inst, true) end },
+                    { text = "Another instance...", fn = function() pickInstance(d) end },
+                })
                 return
             end
+            local res, err = S:ImportRaidHelper(d, inst)
             if not res then f.status:SetText(H.red .. tostring(err) .. "|r") return end
             local r = res.raid
             local msg = string.format("Raid-Helper: %s %s%s - %d added, %d updated, %d unchanged",
                 ns.Loot:InstanceName(r.instance), date("%a %d.%m. %H:%M", ns.RaidDate(r)), res.created and " (raid planned)" or "",
                 res.added, res.changed, res.same)
             if res.skipped > 0 then msg = msg .. string.format(", %d skipped (removed in GuildSR)", res.skipped) end
+            if res.kept > 0 then msg = msg .. string.format(", %d kept (the player changed it in GuildSR later)", res.kept) end
             if #res.notGuild > 0 then msg = msg .. ". Not found in the guild: " .. table.concat(res.notGuild, ", ") .. " - pair them in Discord names" end
             ns:Print(msg .. ".", "important")
             if #res.notGuild > 0 then C_Timer.After(0, function() UI:ToggleDiscordNames(true) end) end
@@ -507,8 +524,7 @@ function UI:ToggleDiscordNames(show)
     local f = self.dnFrame
     if show == nil then show = not f:IsShown() end
     if not show then f:Hide() return end
-    f:ClearAllPoints()
-    if self.frame and self.frame:IsShown() then f:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 4, 0) else f:SetPoint("CENTER") end
+    self:DockBeside(f, "TOP")
     f:Show()
     self:RefreshDiscordNames()
 end

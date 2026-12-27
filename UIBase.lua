@@ -997,3 +997,25 @@ function UI:ChangeScale(delta)
     self:ApplyScale()
     if self.RefreshSettings then self:RefreshSettings() end
 end
+
+-- Okno vedľa hlavného okna: vpravo, ak sa zmestí, inak vľavo, inak v strede obrazovky.
+-- vertical = "TOP" (zarovnať hore) alebo "BOTTOM"
+function UI:DockBeside(f, vertical)
+    local main = self.frame
+    f:ClearAllPoints()
+    if not (main and main:IsShown() and main:GetRight() and main:GetLeft()) then
+        f:SetPoint("CENTER", UIParent, "CENTER")
+        return
+    end
+    local ms, fs, us = main:GetEffectiveScale(), f:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local screenW = UIParent:GetRight() * us
+    local fw = f:GetWidth() * fs
+    local v = vertical == "BOTTOM" and "BOTTOM" or "TOP"
+    if main:GetRight() * ms + 4 + fw <= screenW then
+        f:SetPoint(v .. "LEFT", main, v .. "RIGHT", 4, 0)
+    elseif main:GetLeft() * ms - 4 - fw >= 0 then
+        f:SetPoint(v .. "RIGHT", main, v .. "LEFT", -4, 0)
+    else
+        f:SetPoint("CENTER", UIParent, "CENTER")
+    end
+end

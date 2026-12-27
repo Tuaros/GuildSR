@@ -841,21 +841,45 @@ function S:ParseRaidHelper(text)
     return d
 end
 
--- inštancia podľa názvu eventu ("Barrows" -> The Barrow Deeps)
+-- inštancia podľa názvu eventu ("Barrows" -> The Barrow Deeps). Body = súčet dĺžok slov, ktoré sedia;
+-- skratky (ony, brd ...) majú prednosť. Nejednoznačné -> nil (hráč vyberie z menu).
 function S:RaidHelperInstance(d)
     local title = ((d.displayTitle or "") .. " " .. (d.title or "")):lower()
+    local score = {}
     for w in title:gmatch("%a+") do
-        if RH_ALIAS[w] and ns.LootData[RH_ALIAS[w]] then return RH_ALIAS[w] end
+        local a = RH_ALIAS[w]
+        if a and ns.LootData[a] then score[a] = (score[a] or 0) + 100 end
     end
-    local best, bestLen
     for _, key in ipairs(ns.Loot:Instances()) do
         local name = (ns.Loot:InstanceName(key) or ""):lower()
+        local seen = {}
         for w in title:gmatch("%a+") do
             local stem = w:gsub("s$", "")
-            if #stem >= 4 and name:find(stem, 1, true) and (not bestLen or #stem > bestLen) then best, bestLen = key, #stem end
+            if #stem >= 4 and not seen[stem] and name:find(stem, 1, true) then
+                seen[stem] = true
+                score[key] = (score[key] or 0) + #stem
+            end
         end
     end
+    local best, bestScore, tie
+    for key, sc in pairs(score) do
+        if not bestScore or sc > bestScore then best, bestScore, tie = key, sc, false
+        elseif sc == bestScore then tie = true end
+    end
+    if tie then return nil end
     return best
+end
+
+-- existujúci (neuzavretý) raid tej istej inštancie do 3 h od času eventu
+function S:RaidHelperRaid(d, inst)
+    local when = tonumber(d.unixtime)
+    if not when or not inst then return nil end
+    local raid, diff
+    for _, r in pairs(ns:S().raids) do
+        local dd = math.abs((ns.RaidDate(r) or 0) - when)
+        if r.instance == inst and r.status ~= "closed" and dd <= 3 * 3600 and (not diff or dd < diff) then raid, diff = r, dd end
+    end
+    return raid
 end
 
 local function RosterName(n)
@@ -891,12 +915,7 @@ function S:ImportRaidHelper(d, inst)
     inst = inst or self:RaidHelperInstance(d)
     if not inst then return nil, "pick" end
     local st = ns:S()
-    -- existujúci raid tej istej inštancie do 3 h od času eventu
-    local raid, diff
-    for _, r in pairs(st.raids) do
-        local dd = math.abs((ns.RaidDate(r) or 0) - when)
-        if r.instance == inst and r.status ~= "closed" and dd <= 3 * 3600 and (not diff or dd < diff) then raid, diff = r, dd end
-    end
+    local raid = self:RaidHelperRaid(d, inst)
     local created = false
     if not raid then
         local now = ns.Now()
@@ -915,7 +934,7 @@ function S:ImportRaidHelper(d, inst)
         if not raid then return nil, "Could not create the raid." end
     end
     if raid.status == "closed" then return nil, "That raid is already closed." end
-    local added, changed, same, skipped, notGuild = 0, 0, 0, 0, {}
+    local added, changed, same, skipped, kept, notGuild = 0, 0, 0, 0, 0, {}
     local list = {}
     for _, e in ipairs(d.signups) do if type(e) == "table" and e.name then list[#list + 1] = e end end
     table.sort(list, function(a, b) return (tonumber(a.position) or 999) < (tonumber(b.position) or 999) end)
@@ -939,6 +958,11 @@ function S:ImportRaidHelper(d, inst)
         -- zapamätať Discord meno -> postava (panel Discord names; ručné spárovanie sa neprepíše)
         if uid ~= "" then
             rec = rec or {}
+            -- ten istý hráč bol predtým pod iným menom (zmena prezývky, roster ešte nebol načítaný): starý signup zmazať
+            local oldRaw = rec.raw
+            if oldRaw and oldRaw ~= name and raid.signups and raid.signups[oldRaw] and not RosterName(oldRaw) then
+                ns:DoOp({ op = "signup", id = raid.id, name = oldRaw, u = ns.Now() })
+            end
             rec.d, rec.t = tostring(e.name), ns.Now()
             rec.class = class or rec.class
             rec.raw = name -- meno, pod ktorým je signup v addone
@@ -956,7 +980,10 @@ function S:ImportRaidHelper(d, inst)
         local stime = tonumber(e.entryTime) or tonumber(e.signuptime) or ns.Now()
         if del and del >= stime then
             skipped = skipped + 1 -- v addone odstránený po prihlásení v Raid-Helperi
-        elseif cur and cur.status == status and (not role or cur.role == role) and (not spec or cur.spec == spec) then
+        elseif cur and cur.by and ns.SameName(cur.by, name) and not ns.SameName(name, ns.PlayerName()) and (tonumber(cur.u) or 0) > stime then
+            kept = kept + 1 -- hráč si to v GuildSR (alebo v kalendári) zmenil neskôr: jeho voľba platí
+        elseif cur and cur.status == status and (not role or cur.role == role) and (not spec or cur.spec == spec)
+            and (cur.note or "") == (note or "") then
             same = same + 1
         else
             local t = math.max(stime, (tonumber(raid.created) or 0) + i) -- poradie z Raid-Helperu
@@ -971,7 +998,7 @@ function S:ImportRaidHelper(d, inst)
             end
         end
     end
-    return { raid = raid, created = created, added = added, changed = changed, same = same, skipped = skipped, notGuild = notGuild }
+    return { raid = raid, created = created, added = added, changed = changed, same = same, skipped = skipped, kept = kept, notGuild = notGuild }
 end
 
 ---------------------------------------------------------------------------
@@ -1021,14 +1048,16 @@ function S:PairDiscord(uid, char)
         rec.n, rec.manual = nil, nil
         return
     end
-    if not old or old == char or not ns:IsSource() then return end
+    if not old or old == char or not ns:IsSource() or RosterName(old) then return end
     local moved = 0
     for _, r in pairs(ns:S().raids) do
         local su = r.status ~= "closed" and r.signups and r.signups[old]
-        if su and not (r.signups[char]) then
+        if su then
             local now = ns.Now()
-            if ns:DoOp({ op = "signup", id = r.id, name = char, status = su.status, role = su.role, spec = su.spec,
-                class = su.class, note = su.note, t = su.t, u = now }) then
+            -- postava už má vlastný signup (prihlásila sa aj v addone): ten ostane, starý pod Discord menom zmizne
+            local ok = r.signups[char] ~= nil or ns:DoOp({ op = "signup", id = r.id, name = char, status = su.status, role = su.role,
+                spec = su.spec, class = su.class, note = su.note, t = su.t, u = now })
+            if ok then
                 ns:DoOp({ op = "signup", id = r.id, name = old, u = now })
                 moved = moved + 1
             end
@@ -1049,17 +1078,19 @@ function S:AutoLock()
     local now = ns.Now()
     for id, r in pairs(st.raids) do
         local start = ns.RaidDate(r) or 0
-        if r.status == "open" and not done.autoLocked[id] and now >= start + 120 and now < start + 12 * 3600 then
+        -- raid naplánovaný tesne pred / po začiatku: hráči majú aspoň 30 min na SR
+        local planned = tonumber(r.plannedAt) or tonumber(r.created) or 0
+        local lockAt = math.max(start, planned + 30 * 60) + 120
+        -- r.lockedAt = raid už niekedy bol zamknutý (ručne alebo automaticky, ktorýmkoľvek officerom):
+        -- keď ho niekto znova otvoril, je to zámer - automaticky ho už nezamykať
+        if r.status == "open" and not r.lockedAt and not done.autoLocked[id] and now >= lockAt and now < start + 12 * 3600 then
             done.autoLocked[id] = now
             if ns:DoOp({ op = "status", id = id, status = "locked" }) then
-                ns:Print(string.format("SRs for %s %s are now locked (2 min after the start). Unlock SR in the Raid tab opens them again.",
+                ns:Print(string.format("SRs for %s %s are now locked (auto lock). Unlock SR in the Raid tab opens them again.",
                     ns.Loot:InstanceName(r.instance), date("%H:%M", start)), "important")
             end
-        elseif r.status ~= "open" and not done.autoLocked[id] and now >= start + 120 then
-            done.autoLocked[id] = now -- už zamknutý ručne: neskôr ho znova nezamykať
         end
     end
-    -- staré záznamy prečistiť
     for id, t in pairs(done.autoLocked) do if not st.raids[id] and now - t > 30 * 86400 then done.autoLocked[id] = nil end end
 end
 

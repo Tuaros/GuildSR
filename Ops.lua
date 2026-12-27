@@ -18,7 +18,7 @@ local OFFICER_ONLY = {
 -- čo smie zástupca (officer, ktorý prevzal raid ako manager, keď raid leader nemôže prísť)
 local SUBSTITUTE = {
     status = true, attend = true, attendBulk = true, award = true, unaward = true, drop = true,
-    dropset = true, dropdel = true, collector = true, rolltime = true, handed = true, plusone = true,
+    dropset = true, dropdel = true, collector = true, rolltime = true, handed = true, plusone = true, srcount = true,
 }
 
 local MANAGED = {
@@ -190,6 +190,9 @@ function Ops.create(st, op, sender)
         status = "open", created = tonumber(op.created) or ns.OpNow(), createdBy = sender,
         date = tonumber(op.date) or tonumber(op.created) or ns.OpNow(),
         plusOne = (tonumber(op.plusOne) == 0 or tonumber(op.plusOne) == 1) and tonumber(op.plusOne) or nil,
+        plannedAt = ns.OpNow(), -- skutočný čas naplánovania (created môže byť skôr pri importe)
+        -- o sekundu novšie: pri spájaní s kópiou zo staršej verzie (bez plusOne / plannedAt) vyhrá táto
+        mt = ns.OpNow() + 1,
         sr = {}, attendance = {}, awards = {}, awarded = {},
     }
     table.insert(st.raidOrder, op.id)

@@ -409,6 +409,16 @@ function ns:MergeStates(mine, new)
         out.config, out.customItems, out.hiddenItems = mine.config, mine.customItems, mine.hiddenItems
         out.cfgT, out.rankSet = mine.cfgT, mine.rankSet
     end
+    -- párovanie Discord mien (v nastaveniach): spojiť po zázname, novší vyhrá (nastavenia sa inak berú celé)
+    local dn = {}
+    for _, src in ipairs({ type(new.config) == "table" and new.config.dnames, type(mine.config) == "table" and mine.config.dnames }) do
+        if type(src) == "table" then
+            for uid, e in pairs(src) do
+                if type(e) == "table" and (not dn[uid] or (tonumber(e.t) or 0) > (tonumber(dn[uid].t) or 0)) then dn[uid] = e end
+            end
+        end
+    end
+    if next(dn) and type(out.config) == "table" then out.config.dnames = dn end
     -- heslo na reset guildy: novšie nastavenie
     local mp, np = type(mine.resetPw) == "table" and mine.resetPw or nil, type(new.resetPw) == "table" and new.resetPw or nil
     if mp and (not np or (tonumber(mp.t) or 0) > (tonumber(np.t) or 0)) then out.resetPw = mp end
