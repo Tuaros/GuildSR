@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.6.1 (in progress)
+## v0.6.1
 
 - **New version notice**: the window comes only once for each new version (after that a line in chat and the red text in the GuildSR window), it says where to update, and the addon remembers the newest version it has seen - you get the reminder after login even when nobody else is online. After updating you get a short "GuildSR updated" message. Officers see "X uses an old GuildSR" at most once in 12 hours per player instead of at every login.
 - Officer tab, Point rules: Buff check for officers, +1 main spec rule and Auto lock SR are On / Off buttons instead of 0 / 1 (click, then Save rules).
