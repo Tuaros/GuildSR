@@ -34,7 +34,12 @@ local function PlayerButton(parent)
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnClick", function(self, btn)
         if not UI:GBCanEdit() then return end
-        if btn == "RightButton" then UI:GBAssign(self.player, nil) return end
+        if btn == "RightButton" then
+            local d = UI:GBDraft()
+            if self.info and self.info.placeholder and d and not d.map[self.player] then UI:GBRemovePlaceholder(self.player) return end
+            UI:GBAssign(self.player, nil)
+            return
+        end
         UI.gbSel = UI.gbSel ~= self.player and self.player or nil
         UI:RefreshGroups()
     end)
@@ -46,7 +51,7 @@ local function PlayerButton(parent)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.player, 1, 1, 1)
         GameTooltip:AddLine((ROLE_NAME[p.role] or "?") .. (p.spec and (" - " .. p.spec) or ""), 0.8, 0.8, 0.8)
-        local st = p.status == "signed" and "Signed up" or p.status == "tentative" and "Tentative" or p.status == "bench" and "Bench OK"
+        local st = p.placeholder and "Spec without a player (planning slot)" or p.status == "signed" and "Signed up" or p.status == "tentative" and "Tentative" or p.status == "bench" and "Bench OK"
             or p.status == "raid" and "In the raid (no signup)" or nil
         if st then GameTooltip:AddLine(st, 0.6, 0.6, 0.6) end
         if p.inRaid then GameTooltip:AddLine("In the raid now: group " .. tostring(p.sub), 0.4, 0.8, 1) end
@@ -67,6 +72,15 @@ local function SetPlayer(b, name, info)
         b.cls:SetVertexColor(1, 1, 1)
     else
         W.SetClassIcon(b.cls, name)
+    end
+    if info and info.placeholder then
+        local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[info.class or ""]
+        local hex = cc and string.format("|cff%02x%02x%02x", math.floor(cc.r * 255), math.floor(cc.g * 255), math.floor(cc.b * 255)) or ""
+        b.name:SetText(hex .. name .. "|r" .. H.muted .. " (slot)|r")
+        b.role:SetText(ROLE_TAG[info.role or ""] or "")
+        W.SetBorderColor(b, UI.gbSel == name and UI:Accent() or { 0.35, 0.35, 0.45, 1 })
+        b:Show()
+        return
     end
     b.name:SetText(ns:ClassColorName(name) .. ((info and info.status == "bench") and (H.muted .. " (bench)|r")
         or (info and info.status == "tentative") and (H.muted .. " (tent.)|r") or ""))
@@ -208,6 +222,9 @@ function UI:BuildGroupsPage(p)
     self.gbSave = add("Save & share", 120, function() UI:GBSave() end, "primary", "Save & share",
         "Saves the plan for this raid and sends it to the guild. Every player sees their group in this tab and gets a message.")
     self.gbRevert = add("Revert", 70, function() UI:GBRevert() end, nil, "Revert", "Throws away your unsaved changes.")
+    self.gbAddSpec = W.Btn(p, "+ Add spec", 120, function(btn) UI:GBSpecMenu(btn) end, nil, 26)
+    self.gbAddSpec:SetPoint("TOPRIGHT", p, "TOPRIGHT", -40, -52)
+    W.Tip(self.gbAddSpec, "Add spec", "Adds a spec without a player (for example Holy Paladin) to plan the comp before everyone has signed up. Drag it into a group like a player; right-click it in the list to remove it. Apply to raid skips them.")
     self.gbApply = W.Btn(p, "Apply to raid", 130, function() UI:GBApply() end, "success", 30)
     self.gbApply:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16, 22)
     W.Tip(self.gbApply, "Apply to raid", "Moves the players in your game raid into their planned groups (raid leader or assistant, not in combat). Players who are not in the raid are skipped.")
@@ -232,7 +249,7 @@ function UI:GBDraft()
     if not r then self.gbDraft = nil return nil end
     local d = self.gbDraft
     if not d or d.raidId ~= r.id or (not d.dirty and d.t ~= r.groupsT) then
-        d = { raidId = r.id, map = ns.DeepCopy(r.groups or {}), t = r.groupsT, dirty = false }
+        d = { raidId = r.id, map = ns.DeepCopy(r.groups or {}), ph = ns.DeepCopy(r.groupsPh or {}), t = r.groupsT, dirty = false }
         self.gbDraft = d
     end
     return d
@@ -257,11 +274,20 @@ function UI:GBAssign(name, g)
     self:RefreshGroups()
 end
 
+-- hráči + náhradníci (spek bez hráča)
+function UI:GBPlayers(r, d)
+    local list = r and G:Players(r) or {}
+    for name, e in pairs(d and d.ph or {}) do
+        list[#list + 1] = { name = name, class = e.class, spec = e.spec, role = e.role or "MDPS", status = "signed", placeholder = true }
+    end
+    return list
+end
+
 function UI:GBUsePreset(key)
     local d, r = self:GBDraft(), self:GBRaid()
     local preset = G:Preset(key)
     if not d or not preset then return end
-    d.map = preset.run(G:Players(r))
+    d.map = preset.run(self:GBPlayers(r, d))
     d.dirty = true
     self.gbNote = H.yellow .. preset.name .. ":|r " .. preset.desc
     self:RefreshGroups()
@@ -280,6 +306,7 @@ function UI:GBFromRaid()
     if not d then return end
     if not IsInRaid() then ns:Print("You are not in a raid group.", "important") return end
     d.map = G:FromRaid(G:Players(r))
+    for name in pairs(d.ph or {}) do d.map[name] = nil end
     d.dirty = true
     self.gbNote = "Groups taken from the game raid."
     self:RefreshGroups()
@@ -301,7 +328,7 @@ end
 function UI:GBSave()
     local d, r = self:GBDraft(), self:GBRaid()
     if not d or not r then return end
-    if ns:DoOp({ op = "groups", id = r.id, map = d.map }) then
+    if ns:DoOp({ op = "groups", id = r.id, map = d.map, ph = d.ph }) then
         d.dirty, d.t = false, r.groupsT
         ns:Print("Raid groups saved and shared.", "important")
     end
@@ -313,6 +340,53 @@ function UI:GBApply()
     if not d then return end
     if not next(d.map) then ns:Print("The plan is empty - put players into groups first.", "important") return end
     G:Apply(d.map)
+end
+
+-- náhradník: spek bez hráča (napr. "Holy Paladin"), aby sa dal plánovať aj kým nie sú všetci prihlásení
+function UI:GBAddPlaceholder(class, spec, role)
+    local d = self:GBDraft()
+    if not d then return end
+    d.ph = d.ph or {}
+    local cname = (type(LOCALIZED_CLASS_NAMES_MALE) == "table" and LOCALIZED_CLASS_NAMES_MALE[class]) or (class:sub(1, 1) .. class:sub(2):lower())
+    local base = spec .. " " .. cname
+    local name, i = base, 1
+    while d.ph[name] or ns.roster[name] do i = i + 1 name = base .. " " .. i end
+    d.ph[name] = { class = class, spec = spec, role = role }
+    -- rovno do označenej / prvej voľnej skupiny nie: ide do zoznamu, odtiaľ sa ťahá
+    d.dirty = true
+    self:RefreshGroups()
+end
+
+function UI:GBRemovePlaceholder(name)
+    local d = self:GBDraft()
+    if not d or not d.ph or not d.ph[name] then return end
+    d.ph[name], d.map[name] = nil, nil
+    d.dirty = true
+    self:RefreshGroups()
+end
+
+function UI:GBSpecMenu(anchor)
+    local entries = { { text = H.muted .. "Add a spec without a player (plan the comp before everyone signs up)|r" } }
+    local order = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+    for _, cls in ipairs(order) do
+        local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+        local hex = cc and string.format("|cff%02x%02x%02x", math.floor(cc.r * 255), math.floor(cc.g * 255), math.floor(cc.b * 255)) or ""
+        local cname = (type(LOCALIZED_CLASS_NAMES_MALE) == "table" and LOCALIZED_CLASS_NAMES_MALE[cls]) or cls
+        for _, sp in ipairs(ns.Signups.SPECS[cls] or {}) do
+            local spec, role = sp[1], sp[2]
+            entries[#entries + 1] = { text = "|TInterface\\Icons\\" .. sp[3] .. ":14:14|t " .. hex .. spec .. " " .. cname .. "|r " .. H.muted .. "(" .. (ROLE_NAME[role] or role) .. ")|r",
+                fn = function() UI:GBAddPlaceholder(cls, spec, role) end }
+        end
+    end
+    local d = self:GBDraft()
+    if d and d.ph and next(d.ph) then
+        entries[#entries + 1] = { text = H.red .. "Remove all specs without a player|r", fn = function()
+            for name in pairs(d.ph) do d.map[name] = nil end
+            d.ph, d.dirty = {}, true
+            UI:RefreshGroups()
+        end }
+    end
+    self:ShowMenu(anchor, entries)
 end
 
 ---------------------------------------------------------------------------
@@ -360,7 +434,7 @@ function UI:RefreshGroups()
     self.gbh.chip:SetText(self:RaidChipText(r))
     local d = self:GBDraft()
     local edit = self:GBCanEdit()
-    local players = r and G:Players(r) or {}
+    local players = self:GBPlayers(r, d)
     local info = {}
     for _, p in ipairs(players) do info[p.name] = p end
     local map = d and d.map or {}
@@ -456,7 +530,7 @@ function UI:RefreshGroups()
     lines[#lines + 1] = H.muted .. "Buff frames: |cfff2bf33gold|r" .. H.muted .. " = only this group, |cff4d99ffblue|r" .. H.muted .. " = whole raid, |cfff24d4dred|r" .. H.muted .. " = debuff on the boss. Hover an icon to see who gives it.|r"
     self.gbInfo:SetText(table.concat(lines, "\n"))
     -- tlačidlá
-    for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert }) do b:SetShown(edit) end
+    for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert, self.gbAddSpec }) do b:SetShown(edit) end
     self.gbSave:SetEnabled(edit and d and d.dirty or false)
     self.gbRevert:SetEnabled(edit and d and d.dirty or false)
     self.gbFromRaid:SetEnabled(IsInRaid())

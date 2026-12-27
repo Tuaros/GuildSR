@@ -26,8 +26,22 @@ function ns.Ops.groups(st, op)
         if n > 60 or count[g] > G.SIZE then return false, "too many players in a group" end
         map[Short(name)] = g
     end
+    -- náhradníci (spek bez hráča - plán, kým nie sú všetci prihlásení)
+    local ph
+    if type(op.ph) == "table" then
+        ph = {}
+        local k = 0
+        for name, e in pairs(op.ph) do
+            k = k + 1
+            if type(name) ~= "string" or #name > 40 or type(e) ~= "table" or k > 40 then return false, "bad groups" end
+            ph[name] = { class = type(e.class) == "string" and e.class:sub(1, 20) or nil,
+                spec = type(e.spec) == "string" and e.spec:sub(1, 30) or nil,
+                role = type(e.role) == "string" and e.role:sub(1, 5) or nil }
+        end
+    end
     local me = ns.PlayerName()
     local old = r.groups and r.groups[me]
+    r.groupsPh = ph
     r.groups = map
     r.groupsT = ns.OpNow()
     -- hráčovi dať vedieť, v ktorej skupine je (iba keď sa zmenila)
