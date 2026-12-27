@@ -7,7 +7,7 @@ local H = W.HEX
 local G = ns.Groups
 
 local POOL_W, BOX_W, BOX_H, ROW = 220, 191, 214, 22
-local BUFF_SIZE, MAX_BUFFS = 24, 6
+local BUFF_SIZE, MAX_BUFFS = 22, 7
 local ROLE_ORDER = { TANK = 1, HEAL = 2, MDPS = 3, RDPS = 4 }
 local ROLE_TAG = { TANK = "|cff60a5faT|r", HEAL = "|cff4ade80H|r", MDPS = "|cfff87171M|r", RDPS = "|cfffacc15R|r" }
 local ROLE_NAME = { TANK = "Tank", HEAL = "Healer", MDPS = "Melee", RDPS = "Ranged" }
@@ -125,15 +125,17 @@ function UI:BuildGroupsPage(p)
         box.buffCell:SetPoint("RIGHT", box, "RIGHT", -6, 0)
         box.buffCell:SetHeight(BUFF_SIZE + 6)
         W.Skin(box.buffCell, C.panel2, C.border2)
-        box.buffCell.none = W.Label(box.buffCell, "no party buffs", "GameFontDisableSmall")
+        box.buffCell.none = W.Label(box.buffCell, "no buffs", "GameFontDisableSmall")
         box.buffCell.none:SetPoint("LEFT", 6, 0)
         box.buffs = {}
         for k = 1, MAX_BUFFS do
             local bf = CreateFrame("Frame", nil, box.buffCell)
             bf:SetSize(BUFF_SIZE, BUFF_SIZE)
-            bf:SetPoint("LEFT", box.buffCell, "LEFT", 3 + (k - 1) * (BUFF_SIZE + 4), 0)
+            bf:SetPoint("LEFT", box.buffCell, "LEFT", 3 + (k - 1) * (BUFF_SIZE + 3), 0)
+            W.Skin(bf, C.panel2, C.border2)
             bf.tex = bf:CreateTexture(nil, "ARTWORK")
-            bf.tex:SetAllPoints()
+            bf.tex:SetPoint("TOPLEFT", 1, -1)
+            bf.tex:SetPoint("BOTTOMRIGHT", -1, 1)
             bf.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             bf.count = W.Label(bf, "", "NumberFontNormalSmall")
             bf.count:SetPoint("BOTTOMRIGHT", 2, -1)
@@ -142,7 +144,9 @@ function UI:BuildGroupsPage(p)
                 if not self.hint then return end
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(self.hint.name, 1, 1, 1)
+                GameTooltip:AddLine(self.hint.raid and "Whole raid" or "This group only", self.hint.raid and 0.4 or 1, self.hint.raid and 0.8 or 0.82, self.hint.raid and 1 or 0)
                 GameTooltip:AddLine(self.hint.desc, 0.8, 0.8, 0.8, true)
+                if self.more then GameTooltip:AddLine("Also: " .. self.more, 0.6, 0.6, 0.6, true) end
                 GameTooltip:Show()
             end)
             bf:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -397,11 +401,21 @@ function UI:RefreshGroups()
         end
         box.count:SetText(#names .. " / " .. G.SIZE)
         local buffs, notes = G:Hints(members, ctx)
+        -- viac buffov ako miesta: zvyšok v tooltipe poslednej ikonky
+        local more
+        if #buffs > MAX_BUFFS then
+            local t = {}
+            for k = MAX_BUFFS + 1, #buffs do t[#t + 1] = buffs[k].name end
+            more = table.concat(t, ", ")
+        end
         for k, bf in ipairs(box.buffs) do
             local h = buffs[k]
+            bf.more = (k == MAX_BUFFS) and more or nil
             if h then
                 bf.hint = h
                 bf.tex:SetTexture("Interface\\Icons\\" .. h.icon)
+                -- okraj: zlatý = iba skupina, modrý = celý raid
+                W.SetBorderColor(bf, h.raid and { 0.3, 0.6, 1, 1 } or { 0.95, 0.75, 0.2, 1 })
                 bf.count:SetText(h.count and h.count > 1 and h.count or "")
                 bf:Show()
             else

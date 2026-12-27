@@ -421,6 +421,32 @@ function G:Hints(members, ctx)
         buffs[#buffs + 1] = { icon = "Spell_Holy_PrayerOfHealing02", count = roles.HEAL, name = roles.HEAL .. " healer" .. (roles.HEAL > 1 and "s" or ""),
             desc = "Tranquility (druid) heals only its own group. Prayer of Healing heals the group of the priest's target, so priests can heal any group." }
     end
+    -- čo skupina prináša celému raidu (buffy a debuffy na bossa)
+    local seen = {}
+    local function raidBuff(key, icon, name, desc)
+        if seen[key] then seen[key].count = (seen[key].count or 1) + 1 return end
+        local e = { icon = icon, name = name, desc = desc, raid = true, count = 1 }
+        seen[key] = e
+        buffs[#buffs + 1] = e
+    end
+    for _, p in ipairs(members) do
+        local c, r, sp = p.class, p.role, p.spec
+        if c == "WARRIOR" then
+            raidBuff("bs", "Ability_Warrior_BattleShout", "Battle Shout", "Attack power for the whole raid (one warrior is enough).")
+            raidBuff("sunder", "Ability_Warrior_Sunder", "Sunder Armor", "Lowers the boss's armor (debuff).")
+        elseif c == "ROGUE" then
+            raidBuff("expose", "Ability_Warrior_Riposte", "Expose Armor", "Lowers the boss's armor (debuff, doesn't stack with Sunder Armor).")
+        elseif c == "SHAMAN" and r == "MDPS" then
+            raidBuff("wf", "Spell_Nature_Windfury", "Windfury Totem", "Extra attacks for melee in the whole raid (or Flametongue - not both).")
+            raidBuff("soe", "Spell_Nature_EarthBindTotem", "Strength of Earth Totem", "Strength for the whole raid.")
+        elseif c == "DRUID" and r == "MDPS" then
+            raidBuff("lotp", "Spell_Nature_UnyeildingStamina", "Leader of the Pack", "Melee and ranged crit for the whole raid (doesn't stack with Moonkin Aura).")
+        elseif c == "DRUID" and r == "RDPS" then
+            raidBuff("moonkin", "Spell_Nature_ForceOfNature", "Moonkin Aura", "Spell crit for the whole raid (doesn't stack with Leader of the Pack).")
+        elseif c == "HUNTER" and (sp == nil or sp == "Marksmanship") then
+            raidBuff("ts", "Ability_TrueShot", "Trueshot Aura", "Attack power for the whole raid (Marksmanship).")
+        end
+    end
     if mana >= 2 and not has.SHAMAN and ctx and ctx.shamans then notes[#notes + 1] = "Casters / healers without Mana Spring." end
     if roles.TANK and not has.PALADIN and ctx and ctx.paladins then notes[#notes + 1] = "Tanks without a paladin: no Devotion Aura." end
     if phys >= 3 and not has.PALADIN and ctx and ctx.paladins and not roles.TANK then notes[#notes + 1] = "Melee without a paladin aura." end
