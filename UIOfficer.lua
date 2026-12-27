@@ -5,6 +5,8 @@ local W = UI.W
 local C = W.C
 local H = W.HEX
 
+-- pravidlá zapnuté / vypnuté (v dátach 1 / 0): v okne prepínač On / Off
+local TOGGLE = { rcOfficers = true, plusOneMS = true, autoLock = true }
 local CONFIG_FIELDS = {
     { "srPerRaid", "SR per raid", "Default number of items each player can soft-reserve in a new raid (1 to 20). You can change it for one raid under Plan a raid (SR per player)." },
     { "bonusPerRaid", "Bonus per raid", "Points a player gains on each reserved item for every raid they attend (Present) with the same SR. The points are added to their /roll for that item." },
@@ -14,9 +16,9 @@ local CONFIG_FIELDS = {
     { "resetAfterMisses", "Reset after X absences", "After this many absences in a row (No-show) all of the player's points in that instance are reset to 0. Excused does not count." },
     { "rollTime", "Default roll time (s)", "How many seconds players have to /roll. The raid lead can change it for one raid in the Loot tab." },
     { "minQuality", "Min. quality in loot window", "Lowest item quality shown in the loot panel and recorded as a drop: 2 = green, 3 = blue, 4 = epic, 5 = legendary." },
-    { "rcOfficers", "Buff check for officers (0/1)", "1 = officers in the raid also see the buffs and consumables overview when a ready check starts. 0 = only the one who started the ready check (the raid lead) sees it. Players always see in chat what they are missing." },
-    { "plusOneMS", "+1 main spec rule (0/1)", "1 = a player who already won an item with a main spec roll in this raid rolls after everyone else on the next main spec rolls (still before off spec and gold). SR rolls are not affected and SR wins don't count.\n\nExample: Anna won boots with MS 95. On the next item Anna rolls MS 99 and Bob MS 40 - Bob wins, because Anna has +1. If only Anna rolls main spec, she still wins (before off spec).\n\n0 = off (default): the highest main spec roll always wins.\n\nFor one raid you can turn it on or off under Plan a raid (+1 MS button) or by clicking the raid under Planned raids." },
-    { "autoLock", "Auto lock SR (0/1)", "1 = SRs lock by themselves 2 minutes after the raid start time, so nobody changes them during the raid. The data owner's addon does it (also when they log in later, up to 12 hours after the start).\n\nEach raid is locked only once: Unlock SR in the Raid tab opens it again and it stays open.\n\n0 = off: lock the SRs yourself with Lock SR." },
+    { "rcOfficers", "Buff check for officers", "On = officers in the raid also see the buffs and consumables overview when a ready check starts. Off = only the one who started the ready check (the raid lead) sees it. Players always see in chat what they are missing." },
+    { "plusOneMS", "+1 main spec rule", "On = a player who already won an item with a main spec roll in this raid rolls after everyone else on the next main spec rolls (still before off spec and gold). SR rolls are not affected and SR wins don't count.\n\nExample: Anna won boots with MS 95. On the next item Anna rolls MS 99 and Bob MS 40 - Bob wins, because Anna has +1. If only Anna rolls main spec, she still wins (before off spec).\n\nOff (default): the highest main spec roll always wins.\n\nFor one raid you can turn it on or off under Plan a raid (+1 MS button) or by clicking the raid under Planned raids." },
+    { "autoLock", "Auto lock SR", "On = SRs lock by themselves 2 minutes after the raid start time, so nobody changes them during the raid. The data owner's addon does it (also when they log in later, up to 12 hours after the start).\n\nEach raid is locked only once: Unlock SR in the Raid tab opens it again and it stays open.\n\nOff: lock the SRs yourself with Lock SR." },
     { "officerMaxRank", "Officer rank (0=GM) - GM only", "Which guild ranks count as officers in GuildSR, by rank number in the guild (0 = GM, 1 = the rank below, ...). Every rank up to this number is an officer: 0 = only the GM, 1 = GM and rank 1, 2 = GM, rank 1 and rank 2. Officers can plan raids and use the officer tools (with a data owner set, only the data owner changes data). Only the GM can change this." },
 }
 
@@ -128,7 +130,23 @@ function UI:BuildOfficerPage(p)
         local lab = W.Label(s3, f[2], "GameFontHighlightSmall", C.text)
         lab:SetPoint("TOPLEFT", s3, "TOPLEFT", 16 + col * 250, -44 - rowN * 30)
         lab:SetWidth(170)
-        local e = W.EditBox(s3, 56)
+        local e
+        if TOGGLE[f[1]] then
+            -- prepínač s rovnakými funkciami ako políčko (GetText / SetText / HasFocus)
+            e = W.Btn(s3, "", 56, nil, nil, 22)
+            e.value = 0
+            local setLabel = e.SetText
+            function e:SetText(v)
+                self.value = tonumber(v) == 1 and 1 or 0
+                setLabel(self, self.value == 1 and (H.green .. "On|r") or (H.red .. "Off|r"))
+            end
+            function e:GetText() return tostring(self.value) end
+            function e:HasFocus() return self.dirty end
+            e:SetScript("OnClick", function(self) self.dirty = true self:SetText(1 - self.value) end)
+            e:SetText(0)
+        else
+            e = W.EditBox(s3, 56)
+        end
         e:SetPoint("LEFT", lab, "RIGHT", 6, 0)
         self.oFields[f[1]] = e
         W.Tip(e, f[2], f[3])
@@ -329,6 +347,7 @@ function UI:SaveConfig()
     local changed = 0
     for key, e in pairs(self.oFields) do
         local v = tonumber(e:GetText())
+        e.dirty = nil
         if v and v ~= (st.config[key] or 0) then
             if ns:DoOp({ op = "config", key = key, value = v }) then changed = changed + 1 end
         end
