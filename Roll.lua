@@ -17,6 +17,34 @@ function Roll.SendRetry(kind, data, ch, tries)
 end
 Roll.current = nil
 
+-- ROLL okno: čas sa vypočíta až pri skutočnom odoslaní (fronta mohla správu zdržať).
+-- Keď by hráčom zostalo menej ako 5 s, roll sa predĺži na 5 s od odoslania.
+function Roll.SendRoll(cur, data, ch, tries)
+    tries = tries or 0
+    ns.Comm:SendLazy("ROLL", function()
+        if Roll.current ~= cur or cur.finished then return nil end
+        local left = (cur.endsAt or GetTime()) - GetTime()
+        if left < 5 then Roll:Extend(cur, 5) left = 5 end
+        data.time = math.max(3, math.ceil(left))
+        return data
+    end, ch, nil, nil, function()
+        if tries < 5 and Roll.current == cur and not cur.finished then
+            C_Timer.After(2, function() Roll.SendRoll(cur, data, ch, tries + 1) end)
+        end
+    end)
+end
+
+function Roll:Extend(cur, sec)
+    if self.current ~= cur or cur.finished then return end
+    cur.endsAt = GetTime() + sec
+    cur.extended = true
+    if self.timer then
+        self.timer:Cancel()
+        self.timer = C_Timer.NewTimer(sec, function() Roll:Finish() end)
+    end
+    ns:Fire("GSR_ROLL_UPDATE")
+end
+
 ---------------------------------------------------------------------------
 -- Rozpoznanie systémovej správy "Meno rolls 57 (1-100)" v jazyku klienta
 ---------------------------------------------------------------------------
@@ -141,7 +169,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
 
     local ch = ns.Comm:GroupChannel()
     if ch then
-        Roll.SendRetry("ROLL", { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames, pug = pug and true or nil, multi = pug and self.current.multi or nil }, ch)
+        Roll.SendRoll(self.current, { item = itemID, holders = holders, hasSR = hasSR, time = rollTime, raidId = raid.id, test = test or nil, allowed = onlyNames, pug = pug and true or nil, multi = pug and self.current.multi or nil }, ch)
     end
 
     self.timer = C_Timer.NewTimer(rollTime, function() Roll:Finish() end)
@@ -151,7 +179,7 @@ function Roll:Start(itemID, link, onlyNames, dropKey, test)
         for left = 5, 1, -1 do
             if rollTime > left then
                 C_Timer.After(rollTime - left, function()
-                    if Roll.current == cur and not cur.finished then
+                    if Roll.current == cur and not cur.finished and not cur.extended then
                         ns.Pug:Say(left == 5 and string.format("[GuildSR] %s - 5", cur.link) or tostring(left), true)
                     end
                 end)

@@ -123,11 +123,13 @@ function CD:Report(force)
     if not ch then return end
     local e, st = self:Mine()
     if not e or not st then return end
-    -- podpis stavu: pripravené / čas pripravenosti (na 10 s) - príjemcovia si odpočítavajú sami
-    local sig = e.key .. ":" .. tostring(st.no) .. ":" .. ((st.r or 0) <= 0 and "ready" or tostring(math.floor((GetTime() + st.r) / 10)))
-    -- posielať iba pri zmene (alebo na požiadanie), nie každých pár sekúnd
-    if not force and sig == self.lastSig and GetTime() - (self.lastSent or 0) < 300 then return end
-    self.lastSig, self.lastSent = sig, GetTime()
+    -- posielať iba pri zmene stavu (pripravené / beží / nemá) alebo keď sa čas pripravenosti posunie o viac
+    -- ako 10 s; príjemcovia si odpočítavajú sami. Inak najviac raz za 5 minút.
+    local kind = e.key .. ":" .. (st.no or ((st.r or 0) <= 0 and "ready" or "cd"))
+    local ready = GetTime() + (st.r or 0)
+    local changed = kind ~= self.lastKind or (st.r and st.r > 0 and math.abs(ready - (self.lastReady or 0)) > 10)
+    if not force and not changed and GetTime() - (self.lastSent or 0) < 300 then return end
+    self.lastKind, self.lastReady, self.lastSent = kind, ready, GetTime()
     ns.Comm:Send("CD", { k = e.key, r = st.r, no = st.no }, ch)
     self:OnInfo({ k = e.key, r = st.r, no = st.no }, ns.PlayerName())
 end

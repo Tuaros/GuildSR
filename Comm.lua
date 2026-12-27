@@ -12,11 +12,27 @@ ns.Comm = Comm
 
 local PREFIX = "GuildSR"
 local CHUNK = 230
-local queue = {}    -- bežné správy (OP, ROLL, ACK...) idú vždy prvé
-local bulk = {}     -- veľké správy (FULL, SUSYNC) - až keď nič iné nečaká
+-- Odosielanie: tri pruhy a vlastné počítadlo limitu hry (10 správ naraz, potom ~1 za sekundu na prefix).
+--   urgent - rolly, break, zmeny dát (OP, v pôvodnom poradí) a ohlásenie FULLFOR
+--   normal - ostatné malé správy (ACK, HELLO, CD...)
+--   bulk   - veľké správy (FULL, BACKUP, SUSYNC, RAIDDATA): po celých správach, najmenšia prvá,
+--            dve veľké sa nestriedajú (príjemca by ich nestihol poskladať), 3 "tokeny" nechá pre ostatné
+local urgent = {}   -- časti správ
+local normal = {}   -- časti správ
+local bulk = {}     -- celé správy { parts, pos, lazy, kind, channel, target, onDone, onFail }
+local bulkCur       -- veľká správa, ktorá sa práve posiela
 local sending = false
--- veľké správy sa komprimujú a posielajú s nižšou prioritou
 local BULK = { FULL = true, SUSYNC = true, RAIDDATA = true, BACKUP = true }
+local URGENT = { ROLL = true, ROLLEND = true, BREAK = true, OP = true, FULLFOR = true }
+local SMALL_BULK = 20   -- malá veľká správa (napr. SUSYNC) smie predbehnúť rozposielanú veľkú
+local BURST, RESERVE = 10, 3
+local tokens, tokT = BURST, GetTime()
+local function refill()
+    local now = GetTime()
+    tokens = math.min(BURST, tokens + (now - tokT))
+    tokT = now
+end
+Comm.lanes = { urgent = urgent, normal = normal, bulk = bulk } -- pre testy
 -- tieto správy sa prijmú iba z guild kanála (odosielateľ je určite člen guildy)
 local GUILD_ONLY = { OP = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR = true, FULLFOR = true,
     RAIDREQ = true, RAIDDATA = true, BACKREQ = true, LEADREQ = true, LEADOK = true, LEADREADY = true, FRESHREQ = true }
@@ -30,74 +46,164 @@ local msgCounter = 0
 
 local SUCCESS = Enum and Enum.SendAddonMessageResult and Enum.SendAddonMessageResult.Success or 0
 
--- výsledok odoslania: "ok", "retry" (throttle / dočasná chyba) alebo "fail" (nemá zmysel opakovať)
--- Trvalé chyby (zlá správa / kanál / nie som v skupine) - opakovať nemá zmysel. Všetko ostatné
--- (throttle, zákaz správ počas boja s bossom...) sa skúša znova.
+-- výsledok odoslania: "ok", "throttle" (limit hry), "retry" (dočasná chyba) alebo "fail" (nemá zmysel opakovať)
 local R = Enum and Enum.SendAddonMessageResult or {}
 local FAIL = { [R.InvalidPrefix or 1] = true, [R.InvalidMessage or 2] = true, [R.InvalidChatType or 4] = true,
     [R.NotInGroup or 5] = true, [R.TargetRequired or 6] = true, [R.InvalidChannel or 7] = true,
     [R.NotInGuild or 10] = true, [R.TargetOffline or 12] = true }
+local THROTTLE = { [R.AddonMessageThrottle or 3] = true, [R.ChannelThrottle or 8] = true }
 local function rawSend(text, channel, target)
     local ok, r = pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel, target)
     if not ok then return "fail" end
     if r == nil or r == true or r == SUCCESS then return "ok" end
     if type(r) == "number" and FAIL[r] then return "fail" end
+    if type(r) == "number" and THROTTLE[r] then return "throttle" end
     return "retry"
 end
+Comm._rawSend = rawSend
 
 local Chunks -- dopredu
 
--- zahodiť celú správu (všetky jej časti), keď sa nedá odoslať
+local function call(fn, ...) if fn then pcall(fn, ...) end end
+
+-- zahodiť celú správu (všetky jej časti) z pruhu urgent / normal
 local function dropMessage(q, mid)
-    local failFn
+    local failFn, doneFn
     for i = #q, 1, -1 do
         if q[i].mid == mid then
             failFn = failFn or q[i].onFail
-            if q[i].onDone then pcall(q[i].onDone) end
+            doneFn = doneFn or q[i].onDone
             table.remove(q, i)
         end
     end
-    if failFn then pcall(failFn) end
+    call(doneFn, false)
+    call(failFn)
 end
 
-local function pump()
-    local q = (#queue > 0) and queue or bulk
-    if #q == 0 then sending = false return end
-    local item = q[1]
-    if q == bulk and InCombatLockdown() then
-        C_Timer.After(2, pump) -- veľké dáta počas boja počkajú
-        return
+local function removeBulk(m, ok)
+    for i = #bulk, 1, -1 do if bulk[i] == m then table.remove(bulk, i) end end
+    if bulkCur == m then bulkCur = nil end
+    call(m.onDone, ok and true or false)
+    if not ok then call(m.onFail) end
+end
+
+local pump
+local function later(sec)
+    C_Timer.After(math.max(0.05, sec), pump)
+end
+
+-- spoločné spracovanie výsledku odoslania jednej časti; vráti true, ak sa časť odoslala
+local function handleResult(res, item, isWhisper)
+    if res == "ok" then
+        tokens = tokens - 1
+        return "ok"
+    elseif res == "throttle" then
+        -- limit hry: počkať, kým sa obnoví (nepočíta sa do pokusov, iba poistka proti nekonečnu)
+        tokens = 0
+        item.thr = (item.thr or 0) + 1
+        if item.thr > 300 then return "fail" end
+        return "wait"
+    elseif res == "retry" then
+        item.tries = (item.tries or 0) + 1
+        if item.tries > (isWhisper and 3 or 30) then return "fail" end
+        return "wait"
     end
-    if item.lazy then
-        -- obsah (napr. celé dáta) sa vytvorí až tesne pred odoslaním -> nie je zastaraný
-        local okb, data = pcall(item.lazy)
-        table.remove(q, 1)
-        if okb and data ~= nil then
-            local parts = Chunks(item.kind, data, item.channel, item.target, item.onDone)
-            for i = #parts, 1, -1 do table.insert(q, 1, parts[i]) end
-        elseif item.onDone then pcall(item.onDone) end
+    return "fail"
+end
+
+-- vybrať veľkú správu: rozposielaná veľká pokračuje, malá ju smie predbehnúť, inak najmenšia
+local function pickBulk()
+    local function left(m) return m.parts and (#m.parts - m.pos + 1) or math.huge end
+    if bulkCur then
+        for _, m in ipairs(bulk) do
+            if m ~= bulkCur and m.parts and left(m) <= SMALL_BULK then return m end
+        end
+        for _, m in ipairs(bulk) do if m == bulkCur then return m end end
+        bulkCur = nil
+    end
+    local best
+    for _, m in ipairs(bulk) do
+        if not best or left(m) < left(best) then best = m end
+    end
+    return best
+end
+
+function pump()
+    refill()
+    local q = (#urgent > 0 and urgent) or (#normal > 0 and normal) or nil
+    if q then
+        local item = q[1]
+        if item.lazy then
+            -- obsah (napr. roll s aktuálnym časom) sa vytvorí až tesne pred odoslaním
+            local okb, data = pcall(item.lazy)
+            table.remove(q, 1)
+            if okb and data ~= nil then
+                local parts = Chunks(item.kind, data, item.channel, item.target, item.onDone, item.onFail)
+                for i = #parts, 1, -1 do table.insert(q, 1, parts[i]) end
+            else
+                call(item.onDone, false)
+            end
+            return pump()
+        end
+        if tokens < 1 then return later(1 - tokens) end
+        local r = handleResult(rawSend(item.text, item.channel, item.target), item, item.channel == "WHISPER")
+        if r == "ok" then
+            table.remove(q, 1)
+            call(item.onDone, true)
+            return later(0.1)
+        elseif r == "wait" then
+            return later(1.2)
+        end
+        dropMessage(q, item.mid)
+        return later(0.1)
+    end
+    -- veľké správy
+    if #bulk == 0 then sending = false return end
+    if tokens < RESERVE + 1 then return later(RESERVE + 1 - tokens) end
+    local m = pickBulk()
+    if not m then sending = false return end
+    if InCombatLockdown() then
+        -- počas boja počkajú; rozposielanú veľkú správu po 2 min zahodiť (príjemca by ju aj tak zahodil)
+        if m.parts and m.pos > 1 then
+            m.pausedAt = m.pausedAt or GetTime()
+            if GetTime() - m.pausedAt > 120 then removeBulk(m, false) end
+        end
+        return later(0.5)
+    end
+    m.pausedAt = nil
+    if not m.parts then
+        local okb, data = pcall(m.lazy)
+        if not okb or data == nil then removeBulk(m, false) return pump() end
+        m.parts, m.pos = Chunks(m.kind, data, m.channel, m.target), 1
         return pump()
     end
-    local res = rawSend(item.text, item.channel, item.target)
-    if res == "ok" then
-        table.remove(q, 1)
-        if item.onDone then pcall(item.onDone) end
-        C_Timer.After(0.25, pump)
-    elseif res == "retry" and (item.tries or 0) < ((item.channel == "WHISPER") and 3 or 30) then
-        item.tries = (item.tries or 0) + 1
-        C_Timer.After(1.2, pump)
-    else
-        dropMessage(q, item.mid)
-        C_Timer.After(0.25, pump)
+    local item = m.parts[m.pos]
+    local r = handleResult(rawSend(item.text, item.channel, item.target), m, item.channel == "WHISPER")
+    if r == "ok" then
+        m.pos = m.pos + 1
+        if #m.parts > SMALL_BULK and not bulkCur then bulkCur = m end
+        if m.pos > #m.parts then removeBulk(m, true) end
+        return later(0.1)
+    elseif r == "wait" then
+        return later(1.2)
     end
+    removeBulk(m, false)
+    return later(0.1)
 end
 
--- rozdelí správu na časti (veľké správy sa komprimujú)
-function Chunks(kind, data, channel, target, onDone, onFail)
+-- zakódovať (a pri veľkých správach skomprimovať) celú správu
+local function Encode(kind, data)
     local payload = ns.Ser.Encode({ k = kind, d = data, p = ns.PROTOCOL, v = ns.VERSION })
     if LD and (BULK[kind] or #payload > 1500) then
         payload = "~" .. LD:EncodeForWoWAddonChannel(LD:CompressDeflate(payload))
     end
+    return payload
+end
+Comm.Encode = Encode
+
+-- rozdelí správu na časti; data = { __payload = "..." } je už hotová (zakódovaná) správa
+function Chunks(kind, data, channel, target, onDone, onFail)
+    local payload = (type(data) == "table" and type(data.__payload) == "string") and data.__payload or Encode(kind, data)
     msgCounter = (msgCounter + 1) % 100000
     local id = string.format("%xg%x", time() % 4096, msgCounter)
     local n = math.max(1, math.ceil(#payload / CHUNK))
@@ -109,6 +215,7 @@ function Chunks(kind, data, channel, target, onDone, onFail)
     end
     return out
 end
+function Comm.PartCount(payload) return math.max(1, math.ceil(#payload / CHUNK)) end
 
 local function kick()
     if not sending then
@@ -117,24 +224,35 @@ local function kick()
     end
 end
 
+local function laneOf(kind) return URGENT[kind] and urgent or normal end
+
 function Comm:Send(kind, data, channel, target, onDone, onFail)
     if not channel then
         if not IsInGuild() then return end
         channel = "GUILD"
     end
-    local q = BULK[kind] and bulk or queue
-    for _, item in ipairs(Chunks(kind, data, channel, target, onDone, onFail)) do table.insert(q, item) end
+    if BULK[kind] then
+        table.insert(bulk, { parts = Chunks(kind, data, channel, target), pos = 1, kind = kind, channel = channel,
+            target = target, onDone = onDone, onFail = onFail })
+    else
+        local q = laneOf(kind)
+        for _, item in ipairs(Chunks(kind, data, channel, target, onDone, onFail)) do table.insert(q, item) end
+    end
     kick()
 end
 
--- Obsah sa vytvorí až pri odoslaní (celé dáta: aby obsahovali aj zmeny počas čakania vo fronte)
-function Comm:SendLazy(kind, build, channel, target, onDone)
+-- Obsah sa vytvorí až pri odoslaní (celé dáta: aby obsahovali aj zmeny počas čakania vo fronte).
+-- build môže vrátiť nil = nič neposielať (onDone dostane false)
+function Comm:SendLazy(kind, build, channel, target, onDone, onFail)
     if not channel then
         if not IsInGuild() then return end
         channel = "GUILD"
     end
-    local q = BULK[kind] and bulk or queue
-    table.insert(q, { lazy = build, kind = kind, channel = channel, target = target, onDone = onDone })
+    if BULK[kind] then
+        table.insert(bulk, { lazy = build, kind = kind, channel = channel, target = target, onDone = onDone, onFail = onFail })
+    else
+        table.insert(laneOf(kind), { lazy = build, kind = kind, channel = channel, target = target, onDone = onDone, onFail = onFail })
+    end
     kick()
 end
 
@@ -174,13 +292,14 @@ ns:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     local key = sender .. ":" .. id
     local box = inbox[key]
     if not box then
-        box = { n = n, parts = {}, got = 0, t = GetTime() }
+        box = { n = n, parts = {}, got = 0, t = GetTime(), last = GetTime() }
         inbox[key] = box
     end
     if box.n ~= n then return end
     if not box.parts[i] then
         box.parts[i] = part
         box.got = box.got + 1
+        box.last = GetTime() -- veľká správa môže prichádzať dlho: zahodí sa až keď 2 min nič nepríde
     end
     if box.got < box.n then return end
     inbox[key] = nil
@@ -281,7 +400,7 @@ end)
 C_Timer.NewTicker(60, function()
     local now = GetTime()
     for k, box in pairs(inbox) do
-        if now - box.t > 300 then inbox[k] = nil end
+        if now - (box.last or box.t) > 120 then inbox[k] = nil end
     end
 end)
 
@@ -408,9 +527,12 @@ handlers.REQSR = function(d, sender)
     ns.Signups:ResendMine()
     local me = ns.PlayerName()
     local pending = ns:CharDB().pendingSR
+    local acked = ns:CharDB().ackSR or {}
     for _, r in ipairs(ns:OpenRaids()) do
         local items = pending[r.id] or r.sr[me]
-        if items and #items > 0 and r.status == "open" then
+        -- už potvrdené SR (nič nečaká na potvrdenie) netreba posielať znova: menej správ a potvrdení
+        local confirmed = not pending[r.id] and acked[r.id]
+        if items and #items > 0 and r.status == "open" and not confirmed then
             local at = (ns:CharDB().pendingSRAt or {})[r.id] or 0
             if ns:DoOp({ op = "sr", id = r.id, name = me, items = ns.DeepCopy(items), at = at }) then
                 Comm:ExpectAck(r.id)
@@ -536,6 +658,19 @@ local function Snapshot()
     return st
 end
 
+-- Celé dáta zakódované a skomprimované iba raz pre rovnakú verziu dát (aj pre viac príjemcov)
+local fullCache = {}
+function Comm:FullPayload(fix, handover, force)
+    local key = table.concat({ tostring(ns:S().rev), tostring(ns:StateHash()), fix and "f" or "", handover and "h" or "", force and "F" or "" }, ":")
+    local c = fullCache[key]
+    if c and GetTime() - c.t < 120 then return c.payload end
+    wipe(fullCache)
+    local payload = Encode("FULL", { state = Snapshot(), fix = fix and true or nil, handover = handover and true or nil,
+        force = (force ~= nil) and (force and true or false) or nil })
+    fullCache[key] = { payload = payload, t = GetTime() }
+    return payload
+end
+
 local function MyHello()
     local st = ns:S()
     -- h = odtlačok bez resetu/hesla (staršie verzie), h2 = úplný, ep = obdobie po resete guildy
@@ -545,7 +680,7 @@ Comm.MyHello = MyHello
 
 -- target = meno hráča: dáta iba jemu (šepot); bez target celej guilde.
 -- fix = oprava rozídených dát (rovnaký počet zmien, iný obsah)
-function Comm:BroadcastFull(force, target, fix, handover)
+function Comm:BroadcastFull(force, target, fix, handover, onDone)
     -- officer (napr. zástupca) môže poslať svoje dáta raid leaderovi, ten si ich spojí
     local toLeader = target and ns:IsOfficer() and ns:Leader() and ns.SameName(target, ns:Leader()) and not force
     if not ns:IsSource() and not toLeader then
@@ -558,13 +693,21 @@ function Comm:BroadcastFull(force, target, fix, handover)
     end
     if target then
         self:SendLazy("FULL", function()
+            local payload = Comm:FullPayload(fix, handover)
+            -- staršie verzie (do 0.7.1) neposkladajú správu, ktorá prichádza dlhšie ako 5 minút (~290 častí)
+            local v = Comm.versions[ns.Short(target)]
+            if v and ns.VersionLess(v, "0.7.2") and Comm.PartCount(payload) > 290 then
+                ns:Print("Data for " .. tostring(target) .. " not sent: too big for their GuildSR v" .. v .. " (they need v0.7.2+).")
+                Comm.tooBig[ns.Short(target)] = GetTime()
+                return nil
+            end
             -- ohlásiť znova tesne pred odoslaním (mohol som byť dlho v boji)
             Comm:Send("FULLFOR", { to = { ns.Short(target) } })
-            return { state = Snapshot(), fix = fix and true or nil, handover = handover and true or nil }
-        end, "WHISPER", target)
+            return { __payload = payload }
+        end, "WHISPER", target, onDone)
         return
     end
-    if self.fullBusy and not force then return end -- práve sa posiela, ďalšie netreba
+    if self.fullBusy and not force then if onDone then onDone(false) end return end -- práve sa posiela
     if force then
         -- vynútené poslanie (napr. po obnove zálohy): tieto dáta sa stávajú najnovšími
         -- (aj pri neskoršom spájaní s officerom, ktorý bol offline)
@@ -582,8 +725,11 @@ function Comm:BroadcastFull(force, target, fix, handover)
         ns:InvalidateHash()
     end
     self.fullBusy = true
-    self:SendLazy("FULL", function() return { state = Snapshot(), force = force and true or false, fix = fix and true or nil } end,
-        nil, nil, function() Comm.fullBusy = false end)
+    self:SendLazy("FULL", function() return { __payload = Comm:FullPayload(fix, nil, force and true or false) } end,
+        nil, nil, function(ok)
+            Comm.fullBusy = false
+            if onDone then onDone(ok) end
+        end)
     ns:Print("Sending data to the guild (rev " .. (ns:S().orev or 0) .. ").")
 end
 
@@ -600,30 +746,59 @@ local function HelloAgain()
     end)
 end
 
+local fullPending = {} -- komu sa dáta práve posielajú (aby sa neposlali dvakrát)
+Comm.tooBig = {}       -- stará verzia, ktorej celé dáta nevieme doručiť (neskúšať znova hneď)
+Comm.fullPending = fullPending
+
+local function FullDone(names, ok)
+    for _, n in ipairs(names) do
+        fullPending[n] = nil
+        if ok then fullSentTo[n] = { t = GetTime(), h = ns:StateHash() } end
+    end
+end
+
+local FlushFullFor
 local function QueueFull(name, raw, fix)
-    -- rovnakému hráčovi najviac raz za 2 minúty - iba ak mám odvtedy nové zmeny, tak skôr
+    if fullPending[name] and GetTime() - fullPending[name] < 900 then return end
+    if Comm.tooBig[name] and GetTime() - Comm.tooBig[name] < 1800 then return end
+    -- rovnakému hráčovi najviac raz za 2 minúty (officer data ownerovi raz za 10 min) - s novými zmenami skôr
     local last = fullSentTo[name]
-    if last and GetTime() - last.t < 120 and last.h == ns:StateHash() then return end
+    local window = ns:IsSource() and 120 or 600
+    if last and GetTime() - last.t < window and last.h == ns:StateHash() then return end
     fullFor[name] = { raw = raw or name, fix = fix }
     if fullTimer then return end
-    -- odpovie iba jeden officer: náhodné oneskorenie, ostatní sa dozvedia cez FULLFOR
-    fullTimer = C_Timer.NewTimer(1 + math.random() * 4, function()
-        fullTimer = nil
-        local list = {}
-        for n in pairs(fullFor) do table.insert(list, n) end
-        if #list == 0 then return end
-        -- ohlásenie v guild kanáli: príjemca prijme dáta šepotom iba po tomto ohlásení
-        Comm:Send("FULLFOR", { to = list })
-        if #list >= 4 then
-            local anyFix = false
-            for _, n in ipairs(list) do if fullFor[n].fix then anyFix = true end end
-            Comm:BroadcastFull(false, nil, anyFix)
-        else
-            for _, n in ipairs(list) do Comm:BroadcastFull(false, fullFor[n].raw, fullFor[n].fix) end
+    -- počkať na ďalších (viac prihlásení naraz = jedno poslanie celej guilde); odpovie iba jeden officer
+    fullTimer = C_Timer.NewTimer(10 + math.random() * 10, function() FlushFullFor() end)
+end
+
+function FlushFullFor()
+    fullTimer = nil
+    if Comm.fullBusy then
+        -- celej guilde sa práve posiela: noví dostanú dáta v ďalšom kole (inak by dostali iba koniec)
+        fullTimer = C_Timer.NewTimer(15, function() FlushFullFor() end)
+        return
+    end
+    local list = {}
+    for n in pairs(fullFor) do
+        if not (fullPending[n] and GetTime() - fullPending[n] < 900) then table.insert(list, n) end
+    end
+    if #list == 0 then wipe(fullFor) return end
+    local entries = {}
+    for _, n in ipairs(list) do entries[n] = fullFor[n] end
+    wipe(fullFor)
+    -- ohlásenie v guild kanáli: príjemca prijme dáta šepotom iba po tomto ohlásení (a ostatní officeri neposielajú)
+    Comm:Send("FULLFOR", { to = list })
+    for _, n in ipairs(list) do fullPending[n] = GetTime() end
+    local anyFix = false
+    for _, n in ipairs(list) do if entries[n].fix then anyFix = true end end
+    -- viac príjemcov naraz: jedno poslanie celej guilde (aj veľké dáta - staršie verzie by ich nedostali ani šepotom)
+    if #list >= 2 and ns:IsSource() then
+        Comm:BroadcastFull(false, nil, anyFix, nil, function(ok) FullDone(list, ok) end)
+    else
+        for _, n in ipairs(list) do
+            Comm:BroadcastFull(false, entries[n].raw, entries[n].fix, nil, function(ok) FullDone({ n }, ok) end)
         end
-        for _, n in ipairs(list) do fullSentTo[n] = { t = GetTime(), h = ns:StateHash() } end
-        wipe(fullFor)
-    end)
+    end
 end
 
 handlers.HELLO = function(d, sender, channel, rawSender)
@@ -706,8 +881,10 @@ end
 
 local freshLast, freshQueue, freshRunning = 0, {}, false
 local function FreshRun(tries)
-    local busy = InCombatLockdown() or (ns.Roll and ns.Roll.current and not ns.Roll.current.finished)
-    if busy and tries < 60 then C_Timer.After(10, function() FreshRun(tries + 1) end) return end
+    -- počas boja alebo rollu (aj skončeného, kým nie je predmet pridelený) počkať, najviac ~5 minút
+    local cur = ns.Roll and ns.Roll.current
+    local busy = InCombatLockdown() or (cur and (not cur.finished or (cur.master and ns.SameName(cur.master, ns.PlayerName()))))
+    if busy and tries < 30 then C_Timer.After(10, function() FreshRun(tries + 1) end) return end
     freshLast = GetTime()
     Comm:RequestSR()
     C_Timer.After(30, function()

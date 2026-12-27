@@ -2,6 +2,14 @@
 
 ## v0.7.2 (in progress)
 
+- **Fewer and smarter addon messages** (tested with a simulated 40-man raid and 80-member guild):
+  - Messages are sent within the game's limit (10 at once, then about 1 per second) instead of being retried, in three lanes: rolls, breaks and data changes first (in order), small messages next, big data transfers last.
+  - Big data (the whole database) can take longer than 5 minutes to arrive; it is now kept while parts keep coming, so a guild with a long raid history still syncs.
+  - When several members log in with old data, the data owner sends it once to the guild instead of to each player separately (before: up to 2 hours of sending before a raid, now a few minutes). Each member gets it at most once, and only counts as sent when it really arrived. An officer no longer re-sends his data to the owner over and over.
+  - Sync SRs: SRs that an officer already confirmed are not sent again, so far fewer confirmations.
+  - Request fresh data waits until the roll is over.
+  - The roll window always gets the real time left; if it arrives late, the roll is extended to at least 5 seconds.
+  - Raid cooldowns: no more repeated messages while a cooldown is running.
 - Raid control panel: **ground marks look different from unit marks** - tinted background and a frame in the color of the mark on the ground, a small down arrow, and a greenish section box. Clear ground marks is now eight crossed-out colored dots (it no longer looks like the red Cross mark).
 
 ## v0.7.1
