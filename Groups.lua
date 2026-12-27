@@ -559,13 +559,22 @@ end
 -- Auto groups (prepínač v záložke Groups): kto príde do raidu (napr. po Invite signups),
 -- ide hneď do svojej naplánovanej skupiny. Ostatných nehýbe.
 ---------------------------------------------------------------------------
--- plán raidu, ktorý práve beží: najbližší otvorený raid s plánom skupín (-6 h až +12 h od začiatku)
+-- plán pre Auto groups: 1) to, čo je práve v záložke Groups (aj neuložené zmeny),
+-- 2) uložený plán raidu vybraného v GuildSR, 3) najbližší otvorený raid s plánom skupín
 function G:CurrentPlan()
+    local UI = ns.UI
+    local d = UI and UI.gbDraft
+    if d and type(d.map) == "table" and next(d.map) then
+        local r = ns:GetRaid(d.raidId)
+        if r and r.status ~= "closed" then return d.map end
+    end
+    local sel = UI and UI.selectedRaid and ns:GetRaid(UI.selectedRaid)
+    if sel and sel.status ~= "closed" and type(sel.groups) == "table" and next(sel.groups) then return sel.groups end
     local now, best, bd = ns.Now(), nil, nil
     for _, r in pairs(ns:S().raids) do
         if r.status ~= "closed" and type(r.groups) == "table" and next(r.groups) then
-            local dd = now - (ns.RaidDate(r) or 0)
-            if dd > -12 * 3600 and dd < 6 * 3600 and (not bd or math.abs(dd) < bd) then best, bd = r, math.abs(dd) end
+            local dd = math.abs(now - (ns.RaidDate(r) or 0))
+            if not bd or dd < bd then best, bd = r, dd end
         end
     end
     return best and best.groups
@@ -592,6 +601,14 @@ watch:SetScript("OnEvent", function()
         seen = now
         if not (GuildSRDB.ui and GuildSRDB.ui.autoGroups) or not next(fresh) then return end
         local map = G:CurrentPlan()
-        if map and G:CanApply() then G:Apply(map, fresh) end
+        if not map then ns:Print("Auto groups: no group plan for an open raid - plan the groups in the Groups tab.") return end
+        local ok, err = G:CanApply()
+        if not ok then ns:Print("Auto groups: " .. err) return end
+        for n in pairs(fresh) do
+            local planned
+            for pn in pairs(map) do if ns.SameName(pn, n) then planned = true break end end
+            if not planned then fresh[n] = nil ns:Print("Auto groups: " .. n .. " is not in the group plan, left where the game put them.") end
+        end
+        if next(fresh) then G:Apply(map, fresh) end
     end)
 end)
