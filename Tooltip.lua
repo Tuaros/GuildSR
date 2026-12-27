@@ -118,8 +118,8 @@ end
 
 local function OnItem(tt)
     if tt.gsrDone then return end
-    local id = ItemID(tt)
-    if not id then return end
+    local okI, id = pcall(ItemID, tt)
+    if not okI or not id then return end
     tt.gsrDone = true
     local ok = pcall(Add, tt, id)
     if not ok then tt.gsrDone = nil end

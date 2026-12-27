@@ -118,7 +118,8 @@ function UI:BuildRaidPage(p)
     self.rSearch = W.EditBox(p, 200, "Search item or player")
     self.rSearch:SetHeight(22)
     self.rSearch:HookScript("OnTextChanged", function(eb, user)
-        if user == false then return end
+        -- text z kódu (napr. Shift-klik na predmet) tiež filtruje; iba prázdne nastavenie z kódu nie
+        if user == false and eb:GetText() == "" then return end
         UI.rFilterItem = nil -- text a výber zo zoznamu sa nemiešajú
         UI:Refresh()
     end)

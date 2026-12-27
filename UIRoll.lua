@@ -46,6 +46,9 @@ function UI:CreateRollFrame()
 
     local cap = W.Caption(f, "RESULTS  (roll + bonus)")
     cap:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -136)
+    -- viac hráčov, ako sa zmestí riadkov: aspoň počet zvyšných
+    f.more = W.Label(f, "", "GameFontHighlightSmall", C.muted)
+    f.more:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -136)
     f.rows = {}
     for i = 1, MAX_ROWS do
         local r = CreateFrame("Frame", nil, f)
@@ -279,6 +282,7 @@ function UI:RefreshRoll()
         for _, e in ipairs(waiting) do row(e.name, 0, e.bonus, true, true) end
     end
     for j = i + 1, MAX_ROWS do f.rows[j]:Hide() end
+    f.more:SetText(i > MAX_ROWS and ("+" .. (i - MAX_ROWS) .. " more (lower)") or "")
     f.waiting:SetShown(i == 0)
 
     local myRoll = c.rolls and c.rolls[me]

@@ -61,7 +61,7 @@ local function Auras(unit)
             name, icon, exp = n, ic, e
         end
         if not name then break end
-        if not (ns.IsSecret and ns.IsSecret(name)) then
+        if not (ns.IsSecret and (ns.IsSecret(name) or ns.IsSecret(exp) or ns.IsSecret(icon))) then
             local left = (type(exp) == "number" and exp > 0) and math.max(0, math.floor((exp - GetTime()) / 60 + 0.5)) or nil
             out[name] = { icon = icon, left = left }
         end
@@ -75,9 +75,11 @@ local function MyWeapon()
     local mh, mhLeft, _, _, oh = GetWeaponEnchantInfo()
     local ohID = GetInventoryItemID and GetInventoryItemID("player", 17)
     local ohWeapon = false
-    if ohID and GetItemInfo then
-        local _, _, _, _, _, itemType = GetItemInfo(ohID)
-        ohWeapon = itemType == "Weapon"
+    if ohID then
+        -- trieda predmetu podľa čísla (2 = zbraň), nie podľa textu - funguje v každom jazyku klienta
+        local info = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+        local classID = info and select(6, info(ohID))
+        ohWeapon = classID == 2
     end
     local ok = (mh and true or false) and (not ohWeapon or (oh and true or false))
     return ok, (type(mhLeft) == "number" and mh) and math.floor(mhLeft / 60000 + 0.5) or nil
@@ -147,8 +149,8 @@ function RC:Scan()
     for _, e in ipairs(Units()) do
         local u, ri = e[1], e[2]
         local name = (ri and GetRaidRosterInfo(ri)) or (GetUnitName and GetUnitName(u, true)) or UnitName(u)
+        name = name and not ns.IsSecret(name) and ns.Short(name) or nil
         if name then
-            name = ns.Short(name)
             seen[name] = true
             local m = self.members[name] or { name = name }
             m.class = select(2, UnitClass(u))
@@ -1069,8 +1071,14 @@ function RC:ApplyBlizzRaidBar()
         end)
     end
     if InCombatLockdown() then return end
-    if HideBlizzRaidBar() then m:Hide()
-    elseif IsInGroup() and not m:IsShown() then m:Show() end
+    -- ukázať späť iba vtedy, keď sme ho skryli my (iné addony ho môžu skrývať samé)
+    if HideBlizzRaidBar() then
+        if m:IsShown() then m:Hide() end
+        RC.hidBlizz = true
+    elseif RC.hidBlizz then
+        RC.hidBlizz = nil
+        if IsInGroup() and not m:IsShown() then m:Show() end
+    end
 end
 
 -- Značky: na cieľ (raid target icons) a na zem (world markers, ak ich hra má)
@@ -1245,6 +1253,9 @@ local function BarSoon()
 end
 ns:On("PLAYER_REGEN_ENABLED", function()
     if RC.placePending then RC.placePending = nil if RC.bar then RC:PlaceBar() end BarSoon() end
+    if RC.scalePending then RC.scalePending = nil pcall(ns.UI.ApplyScale, ns.UI) end
+    -- tlačidlá závislé od boja (napr. Apply to raid) sa po boji odomknú
+    if ns.UI and ns.UI.frame and ns.UI.frame:IsShown() then pcall(ns.UI.Refresh, ns.UI) end
 end)
 ns:On("GROUP_ROSTER_UPDATE", BarSoon)
 ns:On("PARTY_LEADER_CHANGED", BarSoon)

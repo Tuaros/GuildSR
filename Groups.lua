@@ -529,6 +529,18 @@ function G:ApplyStep()
             count[sub] = (count[sub] or 0) + 1
         end
     end
+    -- predchádzajúci presun ešte server nepotvrdil: počkať (opakovaná výmena by ho vrátila späť)
+    if a.wait then
+        local w, done = a.wait, true
+        for _, r in ipairs(rows) do if r.name == w.name and r.sub ~= w.target then done = false end end
+        if not done and w.tries < 8 then
+            w.tries = w.tries + 1
+            a.steps = a.steps - 1
+            C_Timer.After(0.3, function() G:ApplyStep() end)
+            return
+        end
+        a.wait = nil
+    end
     for _, r in ipairs(rows) do
         if r.target and r.target ~= r.sub and (not a.only or a.only[r.name]) and not a.full[r.name] then
             local did
@@ -544,6 +556,7 @@ function G:ApplyStep()
                 if swap then SwapRaidSubgroup(r.i, swap.i) did = true end
             end
             if did then
+                a.wait = { name = r.name, target = r.target, tries = 0 }
                 a.moved = a.moved + 1
                 C_Timer.After(0.4, function() G:ApplyStep() end)
                 return

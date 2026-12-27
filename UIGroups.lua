@@ -351,7 +351,8 @@ function UI:GBUsePreset(key)
     if not d or not preset then return end
     d.map = preset.run(self:GBPlayers(r, d))
     d.dirty = true
-    self.gbNote = H.yellow .. preset.name .. ":|r " .. preset.desc
+    -- krátko (celý popis by prebehol cez tlačidlá); celý popis je v tooltipe Ideas...
+    self.gbNote = H.yellow .. preset.name .. ":|r " .. ((preset.desc or ""):match("^(.-%.)%s") or preset.desc or "")
     self:RefreshGroups()
 end
 
