@@ -1007,20 +1007,22 @@ end
 local POS_KEYS = { "leaderBarSide", "leaderBarX", "leaderBarY", "leaderBarAlong", "breakBarPos", "cdPos" }
 
 function UI:LayoutKey()
+    -- kým Edit Mode nenačítal layouty (prihlásenie), kľúč nevieme -> nil
     local ok, info = pcall(function()
-        if type(EditModeManagerFrame) == "table" and EditModeManagerFrame.GetActiveLayoutInfo then
-            return EditModeManagerFrame:GetActiveLayoutInfo()
-        end
+        local m = EditModeManagerFrame
+        if type(m) == "table" and m.layoutInfo and m.GetActiveLayoutInfo then return m:GetActiveLayoutInfo() end
     end)
     if ok and type(info) == "table" and type(info.layoutName) == "string" then
-        return (tostring(info.layoutType or "") .. ":" .. info.layoutName)
+        return tostring(info.layoutType or "") .. ":" .. info.layoutName
     end
+    if type(EditModeManagerFrame) == "table" then return nil end
     ok, info = pcall(function() return C_EditMode and C_EditMode.GetLayouts and C_EditMode.GetLayouts() end)
     if ok and type(info) == "table" and info.activeLayout then
-        local preset = 2
-        local l = type(info.layouts) == "table" and info.layouts[info.activeLayout - preset]
-        if l and type(l.layoutName) == "string" then return "1:" .. l.layoutName end
-        return "0:" .. tostring(info.activeLayout)
+        local PRESET = { "Modern", "Classic" }
+        if PRESET[info.activeLayout] then return "0:" .. PRESET[info.activeLayout] end
+        local l = type(info.layouts) == "table" and info.layouts[info.activeLayout - #PRESET]
+        if l and type(l.layoutName) == "string" then return tostring(l.layoutType or 1) .. ":" .. l.layoutName end
+        return nil
     end
     return "default"
 end
@@ -1030,6 +1032,14 @@ function UI:LayoutPos()
     local ui = GuildSRDB.ui
     ui.layoutPos = type(ui.layoutPos) == "table" and ui.layoutPos or {}
     local key = self:LayoutKey()
+    if not key then
+        -- layout ešte nie je známy: posledný použitý (nič nové neukladať)
+        local last = ui.layoutPos[ui.lastLayout or ""]
+        if type(last) == "table" then return last end
+        self.tmpPos = self.tmpPos or {}
+        for _, k in ipairs(POS_KEYS) do if self.tmpPos[k] == nil then self.tmpPos[k] = ui[k] end end
+        return self.tmpPos
+    end
     local t = ui.layoutPos[key]
     if type(t) ~= "table" then
         t = {}
@@ -1037,7 +1047,7 @@ function UI:LayoutPos()
         local from = ui.layoutPos[ui.lastLayout or ""] or ui
         for _, k in ipairs(POS_KEYS) do
             local v = from[k]
-            if type(v) == "table" then local c = {} for i, x in pairs(v) do c[i] = x end v = c end
+            if type(v) == "table" then local c = {} for n, x in pairs(v) do c[n] = x end v = c end
             t[k] = v
         end
         ui.layoutPos[key] = t

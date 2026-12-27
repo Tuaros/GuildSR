@@ -740,11 +740,11 @@ handlers.RCINFO = function(d, sender)
     if ns.RaidCheck then ns.RaidCheck:OnInfo(d, sender) end
 end
 -- raid cooldowny (battle res, Ankh, Soulstone, Divine Intervention)
-handlers.CD = function(d, sender)
-    if ns.Cooldowns then ns.Cooldowns:OnInfo(d, sender) end
+handlers.CD = function(d, sender, channel)
+    if ns.Cooldowns then ns.Cooldowns:OnInfo(d, sender, channel or "?") end
 end
-handlers.CDREQ = function()
-    if ns.Cooldowns then C_Timer.After(math.random() * 2, function() ns.Cooldowns:Report(true) end) end
+handlers.CDREQ = function(_, _, channel)
+    if ns.Cooldowns then ns.Cooldowns:OnRequest(channel) end
 end
 
 -- Kópia dát od data ownera (zálohu robí iba on): officer / GM si ju vyžiada, keď sú obaja online

@@ -22,6 +22,7 @@ do
     if ok and ic and (type(ic) == "number" or type(ic) == "string") then CD.LIST[2].icon = ic end
 end
 
+local GROUP_CH = { RAID = true, PARTY = true, INSTANCE_CHAT = true } -- správy o cooldownoch iba zo skupiny
 local BY_CLASS = {}
 for _, e in ipairs(CD.LIST) do BY_CLASS[e.class] = e end
 -- dĺžka cooldownu podľa combat logu (presnú posiela GuildSR hráča)
@@ -39,7 +40,7 @@ local LOG = {
 local function SpellCD(id)
     if C_Spell and C_Spell.GetSpellCooldown then
         local info = C_Spell.GetSpellCooldown(id)
-        if type(info) == "table" then return info.startTime or 0, info.duration or 0 end
+        if type(info) == "table" then return info.startTime, info.duration end -- Remaining() ošetrí nil aj secret
     end
     if GetSpellCooldown then return GetSpellCooldown(id) end
     return 0, 0
@@ -73,16 +74,24 @@ function CD:Mine()
     if not e then return nil end
     if e.items then
         -- soulstone: kameň v taške a cooldown jeho použitia
-        local best
+        local best, hidden
         for _, id in ipairs(e.items) do
-            if ItemCount(id) > 0 then
+            local cnt = ItemCount(id)
+            if ns.IsSecret and ns.IsSecret(cnt) then hidden = true
+            elseif cnt > 0 then
                 local r = Remaining(ItemCD(id))
-                if r and (not best or r < best) then best = r end
+                if r == nil then hidden = true elseif not best or r < best then best = r end
             end
         end
+        -- hra hodnoty práve skrýva (napr. v boji): radšej nič neposlať než "no stone"
+        if best == nil and hidden then return e, nil end
         if best == nil then
             local r
-            for _, id in ipairs(e.items) do r = r or Remaining(ItemCD(id)) end
+            for _, id in ipairs(e.items) do
+                local x = Remaining(ItemCD(id))
+                if x == nil then return e, nil end
+                r = r or (x > 0 and x or nil)
+            end
             if r and r > 0 then return e, { r = r } end
             return e, { no = "no stone" }
         end
@@ -114,7 +123,8 @@ function CD:Report(force)
     if not ch then return end
     local e, st = self:Mine()
     if not e or not st then return end
-    local sig = e.key .. ":" .. tostring(st.no) .. ":" .. (st.r and math.floor(st.r / 60) or "")
+    -- podpis stavu: pripravené / čas pripravenosti (na 10 s) - príjemcovia si odpočítavajú sami
+    local sig = e.key .. ":" .. tostring(st.no) .. ":" .. ((st.r or 0) <= 0 and "ready" or tostring(math.floor((GetTime() + st.r) / 10)))
     -- posielať iba pri zmene (alebo na požiadanie), nie každých pár sekúnd
     if not force and sig == self.lastSig and GetTime() - (self.lastSent or 0) < 300 then return end
     self.lastSig, self.lastSent = sig, GetTime()
@@ -133,18 +143,26 @@ function CD:SetTracked(key, on)
     ui.cdOff = type(ui.cdOff) == "table" and ui.cdOff or {}
     ui.cdOff[key] = (not on) and true or nil
     if not on then for _, v in pairs(self.data) do v[key] = nil end end
-    if on then self:Request() end
+    if on then self:SelfUpdate() self.lastReq = nil self:Request() end
     self:Refresh()
 end
 
-function CD:OnInfo(d, sender)
+local NO_OK = { ["no stone"] = true, ["no Ankh"] = true, ["not learned"] = true }
+function CD:OnInfo(d, sender, channel)
     if type(d) ~= "table" or type(d.k) ~= "string" then return end
+    if channel and not GROUP_CH[channel] then return end
+    local no = NO_OK[d.no] and d.no or nil
+    local r = tonumber(d.r)
+    if r and (r ~= r or r < 0) then r = nil end
+    if not no and not r then return end
+    if r then r = math.min(3600, math.floor(r)) end
+    d = { k = d.k, r = r, no = no }
     -- vypnuté okno alebo vypnutý typ: správy ostatných ignorujeme
     if not self:Tracked(d.k) then return end
     local name = ns.Short(sender)
     if not name then return end
     self.data[name] = self.data[name] or {}
-    self.data[name][d.k] = { r = tonumber(d.r), no = type(d.no) == "string" and d.no:sub(1, 20) or nil, t = GetTime() }
+    self.data[name][d.k] = { r = d.r, no = d.no, t = GetTime() }
     self:Refresh()
 end
 
@@ -167,9 +185,30 @@ function CD:OnLog(sub, srcName, srcFlags, spellName)
 end
 
 function CD:Request()
+    if not GuildSRDB.ui.cdShown then return end
+    if GetTime() - (self.lastReq or -999) < 10 then return end
+    self.lastReq = GetTime()
     local ch = ns.Comm and ns.Comm:GroupChannel()
     if ch then ns.Comm:Send("CDREQ", {}, ch) end
-    self:Report(true)
+end
+
+-- môj riadok v okne priamo z hry (bez posielania správy)
+function CD:SelfUpdate()
+    local e, st = self:Mine()
+    if e and st then self:OnInfo({ k = e.key, r = st.r, no = st.no }, ns.PlayerName()) end
+end
+
+-- žiadosť iného hráča: odpovedať najviac raz za 10 s a viac žiadostí naraz zlúčiť do jednej odpovede
+function CD:OnRequest(channel)
+    if not GROUP_CH[channel or ""] then return end
+    if self.replyPending then return end
+    local wait = math.max(math.random() * 2, 10 - (GetTime() - (self.lastReply or -999)))
+    self.replyPending = true
+    C_Timer.After(wait, function()
+        self.replyPending = nil
+        self.lastReply = GetTime()
+        self:Report(true)
+    end)
 end
 
 ---------------------------------------------------------------------------
@@ -272,7 +311,11 @@ function CD:UpdateShown()
     f:SetShown(show and true or false)
     local W, C = ns.UI.W, ns.UI.W.C
     W.SetBorderColor(f, self.editMode and { 0.3, 0.6, 1, 1 } or C.border)
-    if show and not was then self:Request() end
+    if show and not was and GuildSRDB.ui.cdShown then
+        self:SelfUpdate()
+        if IsInGroup() then self:Request() end
+    end
+    for _, r in ipairs(f.rows or {}) do r:EnableMouse(not self.editMode) end -- v Edit Mode ťahať aj za riadky
     if show then self:Refresh() end
 end
 
@@ -391,8 +434,12 @@ ev:SetScript("OnEvent", function(_, event)
     C_Timer.After(event == "GROUP_ROSTER_UPDATE" and 3 or 1, function()
         pending = false
         CD:UpdateShown()
-        if not IsInGroup() then return end
-        CD:Report(event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD")
+        local inGroup = IsInGroup()
+        local joined = inGroup and not CD.wasInGroup
+        CD.wasInGroup = inGroup
+        if not inGroup then return end
+        -- vynútiť iba keď som sa práve pridal do skupiny; inak len pri zmene stavu
+        CD:Report(joined)
     end)
 end)
 

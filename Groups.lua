@@ -501,8 +501,9 @@ function G:Apply(map, only)
     local ok, err = self:CanApply()
     if not ok then if not only then ns:Print(err, "important") end return end
     if applying then return end
-    applying = { map = map, steps = 0, moved = 0, only = only }
+    applying = { map = map, steps = 0, moved = 0, only = only, full = {} }
     self:ApplyStep()
+    return true
 end
 
 function G:ApplyStep()
@@ -513,6 +514,7 @@ function G:ApplyStep()
     if not ok or a.steps > 80 then
         ns:Print("Moving players stopped" .. (err and (": " .. err) or ".") , "important")
         applying = nil
+        if G.OnApplyDone then G:OnApplyDone() end
         return
     end
     -- súčasný stav raidu
@@ -528,22 +530,33 @@ function G:ApplyStep()
         end
     end
     for _, r in ipairs(rows) do
-        if r.target and r.target ~= r.sub and (not a.only or a.only[r.name]) then
+        if r.target and r.target ~= r.sub and (not a.only or a.only[r.name]) and not a.full[r.name] then
+            local did
             if (count[r.target] or 0) < G.SIZE then
                 SetRaidSubgroup(r.i, r.target)
-            else
+                did = true
+            elseif not a.only then
                 -- skupina je plná: vymeniť s niekým, kto do nej nepatrí
                 local swap
                 for _, o in ipairs(rows) do
                     if o.sub == r.target and o.target ~= r.target then swap = o break end
                 end
-                if not swap then break end
-                SwapRaidSubgroup(r.i, swap.i)
+                if swap then SwapRaidSubgroup(r.i, swap.i) did = true end
             end
-            a.moved = a.moved + 1
-            C_Timer.After(0.4, function() G:ApplyStep() end)
-            return
+            if did then
+                a.moved = a.moved + 1
+                C_Timer.After(0.4, function() G:ApplyStep() end)
+                return
+            end
+            -- nedá sa (plná skupina; Auto groups nehýbe hráčmi, čo už v raide sú): preskočiť, pokračovať ďalej
+            a.full[r.name] = r.target
         end
+    end
+    local fullList = {}
+    for n, g in pairs(a.full) do fullList[#fullList + 1] = n .. " (group " .. g .. ")" end
+    if #fullList > 0 then
+        table.sort(fullList)
+        ns:Print("Group full, not moved: " .. table.concat(fullList, ", ") .. ".", "important")
     end
     if a.only then
         if a.moved > 0 then ns:Print(string.format("Moved %d new player%s into the planned group.", a.moved, a.moved == 1 and "" or "s")) end
@@ -553,6 +566,7 @@ function G:ApplyStep()
     end
     applying = nil
     if ns.UI then ns.UI:Refresh() end
+    if G.OnApplyDone then G:OnApplyDone() end
 end
 
 ---------------------------------------------------------------------------
@@ -574,41 +588,94 @@ function G:CurrentPlan()
     for _, r in pairs(ns:S().raids) do
         if r.status ~= "closed" and type(r.groups) == "table" and next(r.groups) then
             local dd = math.abs(now - (ns.RaidDate(r) or 0))
-            if not bd or dd < bd then best, bd = r, dd end
+            if dd < 24 * 3600 and (not bd or dd < bd) then best, bd = r, dd end
         end
     end
     return best and best.groups
 end
 
-local seen
+-- seen: kto už bol v skupine (aj v partii, aby sa po prerobení na raid nezabudlo na prvých pozvaných)
+-- pending: noví hráči, ktorých ešte treba presunúť (napr. počas boja alebo kým beží iný presun)
+local seen, wasParty, pending = nil, false, {}
+local lastNote = {}
+local function Note(key, msg)
+    if GetTime() - (lastNote[key] or -999) < 60 then return end
+    lastNote[key] = GetTime()
+    ns:Print("Auto groups: " .. msg)
+end
+
+function G:AutoTry()
+    if not next(pending) then return end
+    if not (GuildSRDB.ui and GuildSRDB.ui.autoGroups) or not IsInRaid() then wipe(pending) return end
+    -- nie som leader / assist: potichu (napr. v cudzom raide)
+    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then wipe(pending) return end
+    if InCombatLockdown() or applying then return end -- skúsi sa znova po boji / po dokončení presunu
+    local map = self:CurrentPlan()
+    if not map then
+        wipe(pending)
+        Note("noplan", "no group plan for an open raid - plan the groups in the Groups tab.")
+        return
+    end
+    local missing = {}
+    for n in pairs(pending) do
+        local planned
+        for pn in pairs(map) do if ns.SameName(pn, n) then planned = true break end end
+        if not planned then pending[n] = nil missing[#missing + 1] = n end
+    end
+    if #missing > 0 then
+        table.sort(missing)
+        ns:Print("Auto groups: not in the group plan, left where the game put them: " .. table.concat(missing, ", ") .. ".")
+    end
+    if not next(pending) then return end
+    local only = {}
+    for n in pairs(pending) do only[n] = true end
+    if self:Apply(map, only) then wipe(pending) end
+end
+
+function G:OnApplyDone()
+    if next(pending) then C_Timer.After(0.5, function() G:AutoTry() end) end
+end
+
 local watch = CreateFrame("Frame")
 watch:RegisterEvent("GROUP_ROSTER_UPDATE")
+watch:RegisterEvent("PLAYER_REGEN_ENABLED")
 local queued
-watch:SetScript("OnEvent", function()
+watch:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then
+        if next(pending) then C_Timer.After(1, function() G:AutoTry() end) end
+        return
+    end
     if queued then return end
     queued = true
     C_Timer.After(1.5, function()
         queued = false
-        if not IsInRaid() then seen = nil return end
+        if not IsInGroup() then seen, wasParty = nil, false wipe(pending) return end
+        local me = ns.PlayerName and ns.PlayerName()
         local now = {}
-        for i = 1, GetNumGroupMembers() do
-            local raw = GetRaidRosterInfo(i)
-            local n = raw and ns.Short(raw)
-            if n and not ns.IsSecret(n) then now[n] = true end
+        if IsInRaid() then
+            for i = 1, GetNumGroupMembers() do
+                local raw = GetRaidRosterInfo(i)
+                local n = raw and ns.Short(raw)
+                if n and not ns.IsSecret(n) then now[n] = true end
+            end
+        else
+            for _, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+                local raw = UnitExists(unit) and GetUnitName(unit, true)
+                local n = raw and ns.Short(raw)
+                if n and not ns.IsSecret(n) then now[n] = true end
+            end
         end
+        local fromParty = IsInRaid() and wasParty
         local fresh = {}
-        if seen then for n in pairs(now) do if not seen[n] then fresh[n] = true end end end
-        seen = now
-        if not (GuildSRDB.ui and GuildSRDB.ui.autoGroups) or not next(fresh) then return end
-        local map = G:CurrentPlan()
-        if not map then ns:Print("Auto groups: no group plan for an open raid - plan the groups in the Groups tab.") return end
-        local ok, err = G:CanApply()
-        if not ok then ns:Print("Auto groups: " .. err) return end
-        for n in pairs(fresh) do
-            local planned
-            for pn in pairs(map) do if ns.SameName(pn, n) then planned = true break end end
-            if not planned then fresh[n] = nil ns:Print("Auto groups: " .. n .. " is not in the group plan, left where the game put them.") end
+        for n in pairs(now) do
+            -- práve prerobené z partie na raid: aj prví pozvaní (okrem mňa) sú "noví"
+            if (seen and not seen[n]) or (fromParty and not (me and ns.SameName(n, me))) then fresh[n] = true end
         end
-        if next(fresh) then G:Apply(map, fresh) end
+        seen, wasParty = now, not IsInRaid()
+        for n in pairs(pending) do if not now[n] then pending[n] = nil end end -- medzitým odišiel
+        if not IsInRaid() then return end
+        if not (GuildSRDB.ui and GuildSRDB.ui.autoGroups) then return end
+        for n in pairs(fresh) do pending[n] = true end
+        G:AutoTry()
     end)
 end)
