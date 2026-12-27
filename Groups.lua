@@ -386,66 +386,83 @@ end
 -- Raid-wide vo Forever: Battle Shout, Windfury / Strength of Earth / Grace of Air / Flametongue totem,
 -- Trueshot Aura, Leader of the Pack, Moonkin Aura -> na skupine nezáleží.
 ---------------------------------------------------------------------------
--- vráti buffy skupiny (ikonka + názov + popis) a poznámky (čo chýba)
--- Iba skupina (WoW Forever): totemy Mana Spring, Mana Tide, Healing Stream, Tremor, Grounding, Stoneskin / Windwall,
--- Poison / Disease Cleansing; Devotion / Retribution / Concentration Aura; Blood Pact; Dark Inspiration, Vampiric Embrace.
--- Celý raid: Battle Shout, Trueshot, Leader of the Pack / Moonkin, Strength of Earth, Grace of Air, Windfury / Flametongue,
--- resistance, Fortitude, Divine Spirit, Mark of the Wild, Arcane Intellect, Blessings.
+-- Buffy a debuffy podľa povolania / speku (zdroj: Raid-Helper "Buffs, Debuffs & Cooldowns" pre WoW Forever,
+-- OXM.GG a info z guildy). kind: "party" = iba skupina, "raid" = celý raid, "debuff" = debuff na bossa.
+local function IsSpec(p, ...)
+    for _, sp in ipairs({ ... }) do if p.spec == sp then return true end end
+    return false
+end
+G.BUFFS = {
+    -- iba skupina
+    { key = "manaspring", kind = "party", icon = "Spell_Nature_ManaRegenTotem", name = "Mana Spring, Mana Tide, Healing Stream",
+      desc = "Shaman totems for this group only (Mana Tide: restoration). Also Tremor, Grounding, Stoneskin / Windwall, Poison / Disease Cleansing.",
+      from = function(p) return p.class == "SHAMAN" end },
+    { key = "aura", kind = "party", icon = "Spell_Holy_DevotionAura", name = "Paladin aura",
+      desc = "Devotion (tanks, melee), Retribution (melee) or Concentration (casters, healers) - one aura per paladin, this group only.",
+      from = function(p) return p.class == "PALADIN" end },
+    { key = "darkinsp", kind = "party", icon = "Spell_Shadow_UnsummonBuilding", name = "Dark Inspiration, Vampiric Embrace",
+      desc = "Shadow priest: more Spirit (mana) and healing for this group.",
+      from = function(p) return p.class == "PRIEST" and p.role == "RDPS" end },
+    { key = "bloodpact", kind = "party", icon = "Spell_Shadow_BloodBoil", name = "Blood Pact", desc = "Warlock imp: Stamina for this group.",
+      from = function(p) return p.class == "WARLOCK" end },
+    { key = "healers", kind = "party", icon = "Spell_Holy_PrayerOfHealing02", name = "Healers",
+      desc = "Tranquility (druid) heals only this group. Prayer of Healing heals the group of the priest's target, so priests can heal any group.",
+      from = function(p) return p.role == "HEAL" end },
+    -- celý raid
+    { key = "shout", kind = "raid", icon = "Ability_Warrior_BattleShout", name = "Battle Shout", desc = "Attack power.",
+      from = function(p) return p.class == "WARRIOR" end },
+    { key = "totems", kind = "raid", icon = "Spell_Nature_Windfury", name = "Windfury, Grace of Air, Strength of Earth",
+      desc = "Shaman totems for the whole raid. Windfury and Grace of Air are both Air totems: one shaman puts down only one of them.",
+      from = function(p) return p.class == "SHAMAN" end },
+    { key = "crit", kind = "raid", icon = "Spell_Nature_UnyeildingStamina", name = "Leader of the Pack / Moonkin Aura",
+      desc = "3% crit (feral: melee and ranged, balance: spells). They don't stack - one druid is enough.",
+      from = function(p) return p.class == "DRUID" and (p.role == "MDPS" or p.role == "TANK" or p.role == "RDPS") end },
+    { key = "trueshot", kind = "raid", icon = "Ability_TrueShot", name = "Trueshot Aura", desc = "Attack power (Marksmanship).",
+      from = function(p) return p.class == "HUNTER" and (p.spec == nil or p.spec == "Marksmanship") end },
+    { key = "fort", kind = "raid", icon = "Spell_Holy_WordFortitude", name = "Fortitude, Divine Spirit, Shadow Protection",
+      desc = "Priest buffs for the whole raid.", from = function(p) return p.class == "PRIEST" end },
+    { key = "motw", kind = "raid", icon = "Spell_Nature_Regeneration", name = "Mark of the Wild", desc = "Druid buff for the whole raid.",
+      from = function(p) return p.class == "DRUID" end },
+    { key = "blessings", kind = "raid", icon = "Spell_Magic_GreaterBlessingofKings", name = "Blessings (Kings, Might, Wisdom)",
+      desc = "One Blessing per paladin on each player - more paladins, more Blessings.", from = function(p) return p.class == "PALADIN" end },
+    { key = "ai", kind = "raid", icon = "Spell_Holy_MagicalSentry", name = "Arcane Intellect", desc = "Mage buff for the whole raid.",
+      from = function(p) return p.class == "MAGE" end },
+    -- debuffy na bossa
+    { key = "armor", kind = "debuff", icon = "Ability_Warrior_Sunder", name = "Sunder / Expose Armor",
+      desc = "Major armor reduction on the boss (warrior Sunder Armor or rogue Expose Armor - they don't stack).",
+      from = function(p) return p.class == "WARRIOR" or p.class == "ROGUE" end },
+    { key = "ff", kind = "debuff", icon = "Spell_Nature_FaerieFire", name = "Faerie Fire", desc = "Armor reduction on the boss (druid).",
+      from = function(p) return p.class == "DRUID" end },
+    { key = "curses", kind = "debuff", icon = "Spell_Shadow_ChillTouch", name = "Curses (Elements, Recklessness, Weakness, Tongues)",
+      desc = "One warlock keeps up one curse - more warlocks, more curses.", from = function(p) return p.class == "WARLOCK" end },
+    { key = "demo", kind = "debuff", icon = "Ability_Warrior_WarCry", name = "Demoralizing Shout, Thunder Clap",
+      desc = "Less boss damage: attack power and attack speed reduction (warrior; also bear druid and retribution paladin).",
+      from = function(p) return p.class == "WARRIOR" or (p.class == "DRUID" and p.role == "TANK") or (p.class == "PALADIN" and p.role == "MDPS") end },
+    { key = "judge", kind = "debuff", icon = "Spell_Holy_RighteousFury", name = "Judgements", desc = "Judgement of Wisdom, Light or the Crusader (paladin).",
+      from = function(p) return p.class == "PALADIN" end },
+    { key = "msmod", kind = "debuff", icon = "Ability_Warrior_SavageBlow", name = "Healing reduction",
+      desc = "Mortal Strike (arms warrior) or Wound Poison (rogue).", from = function(p) return (p.class == "WARRIOR" and p.spec == "Arms") or p.class == "ROGUE" end },
+}
+
+-- vráti buffy skupiny (s počtom hráčov, ktorí ich dávajú) a poznámky (čo chýba)
 function G:Hints(members, ctx)
+    local buffs, notes = {}, {}
+    for _, b in ipairs(self.BUFFS) do
+        local n, who = 0, {}
+        for _, p in ipairs(members) do
+            if b.from(p) then n = n + 1 who[#who + 1] = p.name end
+        end
+        if n > 0 then
+            buffs[#buffs + 1] = { icon = b.icon, name = b.name, desc = b.desc, raid = b.kind ~= "party", debuff = b.kind == "debuff",
+                count = n, who = table.concat(who, ", ") }
+        end
+    end
     local has, roles, mana, phys = {}, {}, 0, 0
-    local shadow = 0
     for _, p in ipairs(members) do
-        has[p.class or "?"] = (has[p.class or "?"] or 0) + 1
-        roles[p.role or "?"] = (roles[p.role or "?"] or 0) + 1
+        has[p.class or "?"] = true
+        roles[p.role or "?"] = true
         if p.role == "HEAL" or (p.role == "RDPS" and p.class ~= "HUNTER") then mana = mana + 1 end
         if p.role == "MDPS" or p.role == "TANK" then phys = phys + 1 end
-        if p.class == "PRIEST" and p.role == "RDPS" then shadow = shadow + 1 end
-    end
-    local buffs, notes = {}, {}
-    if has.SHAMAN then
-        buffs[#buffs + 1] = { icon = "Spell_Nature_ManaRegenTotem", count = has.SHAMAN, name = "Mana Spring, Mana Tide, Healing Stream (party)",
-            desc = "Shaman totems for this group only: Mana Spring, Mana Tide, Healing Stream, Tremor, Grounding, Stoneskin / Windwall, Poison / Disease Cleansing. Strength of Earth, Grace of Air and Windfury / Flametongue reach the whole raid." }
-    end
-    if has.PALADIN then
-        buffs[#buffs + 1] = { icon = "Spell_Holy_DevotionAura", count = has.PALADIN, name = "Paladin aura (party)",
-            desc = "One aura per paladin for this group: Devotion (tanks, melee), Retribution (melee) or Concentration (casters, healers). Resistance auras and Blessings reach the whole raid." }
-    end
-    if shadow > 0 then
-        buffs[#buffs + 1] = { icon = "Spell_Shadow_UnsummonBuilding", count = shadow, name = "Dark Inspiration, Vampiric Embrace (party)",
-            desc = "The shadow priest raises the Spirit of this group (mana) and heals it with Vampiric Embrace. Best with casters or healers." }
-    end
-    if has.WARLOCK then
-        buffs[#buffs + 1] = { icon = "Spell_Shadow_BloodBoil", count = has.WARLOCK, name = "Blood Pact (party)", desc = "The warlock's imp gives this group extra Stamina." }
-    end
-    if roles.HEAL then
-        buffs[#buffs + 1] = { icon = "Spell_Holy_PrayerOfHealing02", count = roles.HEAL, name = roles.HEAL .. " healer" .. (roles.HEAL > 1 and "s" or ""),
-            desc = "Tranquility (druid) heals only its own group. Prayer of Healing heals the group of the priest's target, so priests can heal any group." }
-    end
-    -- čo skupina prináša celému raidu (buffy a debuffy na bossa)
-    local seen = {}
-    local function raidBuff(key, icon, name, desc)
-        if seen[key] then seen[key].count = (seen[key].count or 1) + 1 return end
-        local e = { icon = icon, name = name, desc = desc, raid = true, count = 1 }
-        seen[key] = e
-        buffs[#buffs + 1] = e
-    end
-    for _, p in ipairs(members) do
-        local c, r, sp = p.class, p.role, p.spec
-        if c == "WARRIOR" then
-            raidBuff("bs", "Ability_Warrior_BattleShout", "Battle Shout", "Attack power for the whole raid (one warrior is enough).")
-            raidBuff("sunder", "Ability_Warrior_Sunder", "Sunder Armor", "Lowers the boss's armor (debuff).")
-        elseif c == "ROGUE" then
-            raidBuff("expose", "Ability_Warrior_Riposte", "Expose Armor", "Lowers the boss's armor (debuff, doesn't stack with Sunder Armor).")
-        elseif c == "SHAMAN" and r == "MDPS" then
-            raidBuff("wf", "Spell_Nature_Windfury", "Windfury Totem", "Extra attacks for melee in the whole raid (or Flametongue - not both).")
-            raidBuff("soe", "Spell_Nature_EarthBindTotem", "Strength of Earth Totem", "Strength for the whole raid.")
-        elseif c == "DRUID" and r == "MDPS" then
-            raidBuff("lotp", "Spell_Nature_UnyeildingStamina", "Leader of the Pack", "Melee and ranged crit for the whole raid (doesn't stack with Moonkin Aura).")
-        elseif c == "DRUID" and r == "RDPS" then
-            raidBuff("moonkin", "Spell_Nature_ForceOfNature", "Moonkin Aura", "Spell crit for the whole raid (doesn't stack with Leader of the Pack).")
-        elseif c == "HUNTER" and (sp == nil or sp == "Marksmanship") then
-            raidBuff("ts", "Ability_TrueShot", "Trueshot Aura", "Attack power for the whole raid (Marksmanship).")
-        end
     end
     if mana >= 2 and not has.SHAMAN and ctx and ctx.shamans then notes[#notes + 1] = "Casters / healers without Mana Spring." end
     if roles.TANK and not has.PALADIN and ctx and ctx.paladins then notes[#notes + 1] = "Tanks without a paladin: no Devotion Aura." end

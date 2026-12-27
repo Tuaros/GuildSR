@@ -6,8 +6,8 @@ local C = W.C
 local H = W.HEX
 local G = ns.Groups
 
-local POOL_W, BOX_W, BOX_H, ROW = 220, 191, 214, 22
-local BUFF_SIZE, MAX_BUFFS = 22, 7
+local POOL_W, BOX_W, BOX_H, ROW = 220, 191, 232, 22
+local BUFF_SIZE, PER_ROW, MAX_BUFFS = 22, 7, 14
 local ROLE_ORDER = { TANK = 1, HEAL = 2, MDPS = 3, RDPS = 4 }
 local ROLE_TAG = { TANK = "|cff60a5faT|r", HEAL = "|cff4ade80H|r", MDPS = "|cfff87171M|r", RDPS = "|cfffacc15R|r" }
 local ROLE_NAME = { TANK = "Tank", HEAL = "Healer", MDPS = "Melee", RDPS = "Ranged" }
@@ -131,7 +131,7 @@ function UI:BuildGroupsPage(p)
         box.buffCell = CreateFrame("Frame", nil, box)
         box.buffCell:SetPoint("TOPLEFT", box, "TOPLEFT", 6, top)
         box.buffCell:SetPoint("RIGHT", box, "RIGHT", -6, 0)
-        box.buffCell:SetHeight(BUFF_SIZE + 6)
+        box.buffCell:SetHeight(2 * (BUFF_SIZE + 3) + 4)
         W.Skin(box.buffCell, C.panel2, C.border2)
         box.buffCell.none = W.Label(box.buffCell, "no buffs", "GameFontDisableSmall")
         box.buffCell.none:SetPoint("LEFT", 6, 0)
@@ -139,7 +139,9 @@ function UI:BuildGroupsPage(p)
         for k = 1, MAX_BUFFS do
             local bf = CreateFrame("Frame", nil, box.buffCell)
             bf:SetSize(BUFF_SIZE, BUFF_SIZE)
-            bf:SetPoint("LEFT", box.buffCell, "LEFT", 3 + (k - 1) * (BUFF_SIZE + 3), 0)
+            -- 7 v riadku, potom ďalší riadok
+            local col, rowN = (k - 1) % PER_ROW, math.floor((k - 1) / PER_ROW)
+            bf:SetPoint("TOPLEFT", box.buffCell, "TOPLEFT", 3 + col * (BUFF_SIZE + 3), -3 - rowN * (BUFF_SIZE + 3))
             W.Skin(bf, C.panel2, C.border2)
             bf.tex = bf:CreateTexture(nil, "ARTWORK")
             bf.tex:SetPoint("TOPLEFT", 1, -1)
@@ -152,8 +154,12 @@ function UI:BuildGroupsPage(p)
                 if not self.hint then return end
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(self.hint.name, 1, 1, 1)
-                GameTooltip:AddLine(self.hint.raid and "Whole raid" or "This group only", self.hint.raid and 0.4 or 1, self.hint.raid and 0.8 or 0.82, self.hint.raid and 1 or 0)
-                GameTooltip:AddLine(self.hint.desc, 0.8, 0.8, 0.8, true)
+                local h = self.hint
+                if h.debuff then GameTooltip:AddLine("Debuff on the boss", 1, 0.45, 0.45)
+                elseif h.raid then GameTooltip:AddLine("Whole raid", 0.4, 0.8, 1)
+                else GameTooltip:AddLine("This group only", 1, 0.82, 0) end
+                GameTooltip:AddLine(h.desc, 0.8, 0.8, 0.8, true)
+                if h.who then GameTooltip:AddLine("From: " .. h.who, 1, 1, 1, true) end
                 if self.more then GameTooltip:AddLine("Also: " .. self.more, 0.6, 0.6, 0.6, true) end
                 GameTooltip:Show()
             end)
@@ -423,7 +429,7 @@ function UI:RefreshGroups()
                 bf.hint = h
                 bf.tex:SetTexture("Interface\\Icons\\" .. h.icon)
                 -- okraj: zlatý = iba skupina, modrý = celý raid
-                W.SetBorderColor(bf, h.raid and { 0.3, 0.6, 1, 1 } or { 0.95, 0.75, 0.2, 1 })
+                W.SetBorderColor(bf, h.debuff and { 0.95, 0.3, 0.3, 1 } or h.raid and { 0.3, 0.6, 1, 1 } or { 0.95, 0.75, 0.2, 1 })
                 bf.count:SetText(h.count and h.count > 1 and h.count or "")
                 bf:Show()
             else
@@ -447,7 +453,7 @@ function UI:RefreshGroups()
     else lines[#lines + 1] = H.muted .. "No plan for this raid yet." .. (edit and " Use Auto or Ideas..., or drag players into the groups." or "") .. "|r" end
     if self.gbNote and edit then lines[#lines + 1] = self.gbNote end
     if not edit and r then lines[#lines + 1] = H.muted .. "Only the data owner (or the officer running this raid) can change the plan.|r" end
-    lines[#lines + 1] = H.muted .. "Whole raid in WoW Forever (the group doesn't matter): Battle Shout, Trueshot Aura, Leader of the Pack / Moonkin Aura, Strength of Earth, Grace of Air, Windfury / Flametongue, resistances, Aspect of the Wild, Fortitude, Divine Spirit, Mark of the Wild, Arcane Intellect, Blessings. Only the group: Mana Spring / Mana Tide / Healing Stream, paladin auras, Dark Inspiration, Vampiric Embrace, Blood Pact.|r"
+    lines[#lines + 1] = H.muted .. "Buff frames: |cfff2bf33gold|r" .. H.muted .. " = only this group, |cff4d99ffblue|r" .. H.muted .. " = whole raid, |cfff24d4dred|r" .. H.muted .. " = debuff on the boss. Hover an icon to see who gives it.|r"
     self.gbInfo:SetText(table.concat(lines, "\n"))
     -- tlačidlá
     for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert }) do b:SetShown(edit) end
