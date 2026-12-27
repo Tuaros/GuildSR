@@ -228,7 +228,7 @@ function Comm:Deliver(payload, sender, channel, rawSender, startedAt, early)
         if not pugRoll then return end
     end
     -- niekto má novšiu verziu -> ja mám starú
-    if msg.v and ns.VersionLess(ns.VERSION, msg.v) and not Comm.newerWarned then
+    if msg.v and ns.VersionLess(ns.VERSION, msg.v) and (not ns.outdated or ns.VersionLess(ns.outdated, msg.v)) then
         Comm.newerWarned = true
         Comm:ShowOutdated(msg.v)
     end
@@ -238,7 +238,8 @@ function Comm:Deliver(payload, sender, channel, rawSender, startedAt, early)
         local what = type(d) == "table" and d.op and (" op=" .. tostring(d.op)) or ""
         ns:Print(string.format("|cff888888<- %s from %s (%s, v%s)%s|r", tostring(msg.k), tostring(rawSender), tostring(channel), tostring(msg.v), what))
     end
-    if msg.v and ns.VersionLess(msg.v, ns.VERSION) and ns:IsOfficer() and not Comm.oldWarned[sender] then
+    if msg.v and ns.VersionLess(msg.v, ns.VERSION) and ns:IsOfficer() and not Comm.oldWarned[sender]
+        and Comm:OldWarnDue(sender, msg.v) then
         Comm.oldWarned[sender] = true
         ns:Print(string.format("|cffff8040%s uses an old GuildSR (v%s, you have v%s) - they were notified.|r", sender, tostring(msg.v), ns.VERSION), "important")
         -- upozorniť aj jeho (staré verzie túto správu vypíšu do chatu)
@@ -436,7 +437,7 @@ end
 handlers.NACK = function(d, sender)
     if type(d) ~= "table" then return end
     if d.outdated then
-        if d.latest and ns.VersionLess(ns.VERSION, d.latest) and not Comm.newerWarned then
+        if d.latest and ns.VersionLess(ns.VERSION, d.latest) and (not ns.outdated or ns.VersionLess(ns.outdated, d.latest)) then
             Comm.newerWarned = true
             Comm:ShowOutdated(d.latest)
         end
@@ -458,19 +459,55 @@ handlers.NACK = function(d, sender)
 end
 
 StaticPopupDialogs["GUILDSR_OUTDATED"] = {
-    text = "|cff33ff99GuildSR|r\n\nYour GuildSR is outdated.\nYou have v%s, your guild already uses v%s.\n\nPlease update the addon so your SRs and points stay in sync.",
+    text = "|cff33ff99GuildSR|r\n\nA new version of GuildSR is out.\nYou have v%s, your guild already uses v%s.\n\nPlease update so your SRs, signups and points stay in sync:\nCurseForge app (Update) or curseforge.com - search GuildSR.\nAfter updating, restart the game.",
     button1 = OKAY,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
-function Comm:ShowOutdated(latest)
+-- Upozornenie na novšiu verziu: okno iba raz pre každú novú verziu, potom už len riadok v chate
+-- a červený text v okne addonu. Najnovšia videná verzia sa pamätá aj po reštarte.
+function Comm:ShowOutdated(latest, quiet)
+    latest = tostring(latest)
+    if ns.outdated and not ns.VersionLess(ns.outdated, latest) and not quiet then return end
     ns.outdated = latest
-    ns:Print("|cffff4040Your GuildSR is outdated (v" .. ns.VERSION .. "). Your guild uses v" .. tostring(latest) .. " - please update.|r", "important")
-    -- aj do chatu, aby si to hráč určite všimol
-    ns:Chat("|cffff4040Your GuildSR is outdated (v" .. ns.VERSION .. "). Your guild uses v" .. tostring(latest) .. " - please update.|r")
-    StaticPopup_Show("GUILDSR_OUTDATED", ns.VERSION, tostring(latest))
+    GuildSRDB.latestSeen = latest
+    local msg = "|cffff4040GuildSR v" .. latest .. " is out (you have v" .. ns.VERSION .. ") - please update (CurseForge: GuildSR).|r"
+    ns:Print(msg, "important")
+    ns:Chat(msg)
+    GuildSRDB.ui = GuildSRDB.ui or {}
+    if not quiet and GuildSRDB.ui.outdatedPopup ~= latest then
+        GuildSRDB.ui.outdatedPopup = latest
+        StaticPopup_Show("GUILDSR_OUTDATED", ns.VERSION, latest)
+    end
     ns:Fire("GSR_STATE_CHANGED")
 end
+
+-- officer: upozornenie "X má starú verziu" najviac raz za 12 h pre hráča a verziu (nie pri každom prihlásení)
+function Comm:OldWarnDue(sender, v)
+    GuildSRDB.oldWarnedAt = type(GuildSRDB.oldWarnedAt) == "table" and GuildSRDB.oldWarnedAt or {}
+    local key = tostring(sender) .. "@" .. tostring(v) .. ">" .. ns.VERSION
+    local now = time()
+    if (GuildSRDB.oldWarnedAt[key] or 0) > now - 12 * 3600 then return false end
+    GuildSRDB.oldWarnedAt[key] = now
+    for k, t in pairs(GuildSRDB.oldWarnedAt) do if t < now - 7 * 86400 then GuildSRDB.oldWarnedAt[k] = nil end end
+    return true
+end
+
+-- po prihlásení: pamätaná novšia verzia (ešte nik nie je online) / práve aktualizované
+ns:On("GSR_READY", function()
+    local seen = GuildSRDB.latestSeen
+    if seen and ns.VersionLess(ns.VERSION, seen) then
+        C_Timer.After(10, function() if not Comm.newerWarned then Comm.newerWarned = true Comm:ShowOutdated(seen, true) end end)
+    elseif seen then
+        GuildSRDB.latestSeen = nil
+    end
+    if GuildSRDB.lastVersion and GuildSRDB.lastVersion ~= ns.VERSION then
+        C_Timer.After(12, function()
+            ns:Print("|cff33ff99GuildSR updated to v" .. ns.VERSION .. ".|r What's new: see the changelog on CurseForge. Help (left bar) explains how everything works.", "important")
+        end)
+    end
+    GuildSRDB.lastVersion = ns.VERSION
+end)
 
 ---------------------------------------------------------------------------
 -- Synchronizácia celých dát

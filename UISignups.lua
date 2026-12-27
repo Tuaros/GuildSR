@@ -490,7 +490,7 @@ function UI:ToggleDiscordNames(show)
     if not self.dnFrame then
         local f = W.Window("GuildSRDiscordNames", 380, 520, "DISCORD NAMES")
         f:Hide()
-        local help = W.Label(f, "Raid-Helper uses Discord names. Pair each one with a character in the guild - GuildSR remembers it for the next imports and moves their signup.", "GameFontHighlightSmall", C.muted)
+        local help = W.Label(f, "Raid-Helper uses Discord names. Pair each one with a character in the guild - GuildSR remembers it for the next imports, moves their signup and shares the pairing with the other officers.", "GameFontHighlightSmall", C.muted)
         help:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -34)
         help:SetPoint("RIGHT", f, "RIGHT", -16, 0)
         help:SetJustifyH("LEFT")
@@ -596,6 +596,7 @@ function UI:DiscordPickMenu(anchor, uid)
     end
     if rec.n then entries[#entries + 1] = { text = H.red .. "Remove pairing|r", fn = function() pair(nil) end } end
     entries[#entries + 1] = { text = H.muted .. "Forget this Discord name|r", fn = function()
+        if S:SyncedName(uid) then S:PairDiscord(uid, nil) end
         S:DiscordNames()[uid] = nil
         UI:RefreshDiscordNames()
     end }

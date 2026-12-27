@@ -9,7 +9,7 @@ ns.Ops = Ops
 local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true, dname = true,
     delitem = true, unaward = true, closesync = true, leader = true, raidsync = true,
     reset = true, resetpw = true,
 }
@@ -125,7 +125,7 @@ function ns:ApplyOp(op, sender)
             local rr = st.raids[op.id]
             rr.mt = math.max(tonumber(rr.mt) or 0, ns.OpNow())
         end
-        if op.op == "config" or op.op == "additem" or op.op == "delitem" then
+        if op.op == "config" or op.op == "additem" or op.op == "delitem" or op.op == "dname" then
             st.cfgT = math.max(st.cfgT or 0, ns.OpNow())
         end
         st.rev = st.rev + 1
@@ -581,6 +581,22 @@ function Ops.manager(st, op)
 end
 
 -- Čas na roll v sekundách pre konkrétny raid (nastavuje správca raidu)
+-- Párovanie Discord mena (Raid-Helper, podľa Discord ID) s postavou v guilde - zdieľa sa s officermi
+function Ops.dname(st, op)
+    local uid = type(op.uid2) == "string" and op.uid2 or nil
+    if not uid or #uid > 40 or not uid:match("^%w+$") then return false, "bad Discord id" end
+    -- uložené v nastaveniach guildy: synchronizujú sa a porovnávajú ako ostatné nastavenia (aj so staršími verziami)
+    st.config.dnames = type(st.config.dnames) == "table" and st.config.dnames or {}
+    local n = type(op.n) == "string" and ns.Short(op.n) or nil
+    st.config.dnames[uid] = {
+        d = type(op.d) == "string" and op.d:sub(1, 60) or nil,
+        n = n, del = not n or nil,
+        class = type(op.class) == "string" and op.class:sub(1, 20) or nil,
+        t = ns.OpNow(),
+    }
+    return true
+end
+
 -- +1 MS pre jeden raid: 1 = zapnuté, 0 = vypnuté, nil = podľa pravidla guildy
 function Ops.plusone(st, op)
     local r = st.raids[op.id]

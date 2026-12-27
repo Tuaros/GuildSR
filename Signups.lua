@@ -924,7 +924,9 @@ function S:ImportRaidHelper(d, inst)
         local map = self:DiscordNames()
         local rec = uid ~= "" and map[uid] or nil
         local name, inGuild
-        if rec and rec.n then name, inGuild = rec.n, true
+        local synced = uid ~= "" and self:SyncedName(uid)
+        if synced then name, inGuild = synced, true
+        elseif rec and rec.n then name, inGuild = rec.n, true
         else name, inGuild = MatchName(e.name) end
         if not inGuild then notGuild[#notGuild + 1] = tostring(e.name) end
         local rhClass = tostring(e.className or e.class or e.cClassName or e.cClass or "")
@@ -980,13 +982,38 @@ function S:DiscordNames()
     GuildSRDB.discordNames = GuildSRDB.discordNames or {}
     local key = ns:GuildKey()
     GuildSRDB.discordNames[key] = GuildSRDB.discordNames[key] or {}
-    return GuildSRDB.discordNames[key]
+    local map = GuildSRDB.discordNames[key]
+    -- ručné párovania zdieľané v guilde (od data ownera) prevezmú prednosť
+    local st = ns:S()
+    for uid, e in pairs(type(st.config.dnames) == "table" and st.config.dnames or {}) do
+        local rec = map[uid]
+        if e.del then
+            if rec and rec.manual then rec.n, rec.manual = nil, nil end
+        else
+            rec = rec or {}
+            rec.d = rec.d or e.d
+            rec.class = rec.class or e.class
+            if rec.n ~= e.n then rec.n = e.n end
+            rec.manual = true
+            map[uid] = rec
+        end
+    end
+    return map
+end
+
+-- párovanie zdieľané v guilde (nil = žiadne)
+function S:SyncedName(uid)
+    local st = ns:S()
+    local e = type(st.config.dnames) == "table" and st.config.dnames[uid]
+    return e and not e.del and e.n or nil
 end
 
 -- Spárovať (alebo zrušiť, char = nil). Otvorené raidy: signup pod starým menom presunie na postavu.
 function S:PairDiscord(uid, char)
     local rec = self:DiscordNames()[uid]
     if not rec then return end
+    -- zdieľať s officermi (uloží sa do dát guildy, ako ostatné zmeny data ownera)
+    if not ns:DoOp({ op = "dname", uid2 = uid, d = rec.d, n = char, class = rec.class }) then return end
     local old = rec.raw
     if char then
         rec.n, rec.manual, rec.raw = char, true, char
