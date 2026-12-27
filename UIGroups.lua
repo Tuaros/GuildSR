@@ -74,7 +74,7 @@ local function SetPlayer(b, name, info)
         W.SetClassIcon(b.cls, name)
     end
     if info and info.placeholder then
-        local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[info.class or ""]
+        local cc = type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[info.class or ""]
         local hex = cc and string.format("|cff%02x%02x%02x", math.floor(cc.r * 255), math.floor(cc.g * 255), math.floor(cc.b * 255)) or ""
         b.name:SetText(hex .. name .. "|r" .. H.muted .. " (slot)|r")
         b.role:SetText(ROLE_TAG[info.role or ""] or "")
@@ -222,9 +222,54 @@ function UI:BuildGroupsPage(p)
     self.gbSave = add("Save & share", 120, function() UI:GBSave() end, "primary", "Save & share",
         "Saves the plan for this raid and sends it to the guild. Every player sees their group in this tab and gets a message.")
     self.gbRevert = add("Revert", 70, function() UI:GBRevert() end, nil, "Revert", "Throws away your unsaved changes.")
-    self.gbAddSpec = W.Btn(p, "+ Add spec", 120, function(btn) UI:GBSpecMenu(btn) end, nil, 26)
-    self.gbAddSpec:SetPoint("TOPRIGHT", p, "TOPRIGHT", -40, -52)
-    W.Tip(self.gbAddSpec, "Add spec", "Adds a spec without a player (for example Holy Paladin) to plan the comp before everyone has signed up. Drag it into a group like a player; right-click it in the list to remove it. Apply to raid skips them.")
+    -- ikonky spekov: potiahni do skupiny = slot bez hráča (plán, kým nie sú všetci prihlásení)
+    local pal = CreateFrame("Frame", nil, p)
+    pal:SetHeight(22)
+    pal:SetPoint("TOPRIGHT", p, "TOPRIGHT", -40, -54)
+    self.gbAddSpec = pal
+    local order = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+    local px = 0
+    for ci, cls in ipairs(order) do
+        if ci > 1 then px = px + 6 end
+        for _, sp in ipairs(ns.Signups.SPECS[cls] or {}) do
+            local spec, role, icon = sp[1], sp[2], sp[3]
+            local ib = CreateFrame("Button", nil, pal)
+            ib:SetSize(20, 20)
+            ib:SetPoint("LEFT", pal, "LEFT", px, 0)
+            px = px + 22
+            W.Skin(ib, C.panel2, C.border2)
+            local cc = type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[cls]
+            if cc then W.SetBorderColor(ib, { cc.r, cc.g, cc.b, 1 }) end
+            ib.tex = ib:CreateTexture(nil, "ARTWORK")
+            ib.tex:SetPoint("TOPLEFT", 1, -1)
+            ib.tex:SetPoint("BOTTOMRIGHT", -1, 1)
+            ib.tex:SetTexture("Interface\\Icons\\" .. icon)
+            ib.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            local hl = ib:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetColorTexture(1, 1, 1, 0.15)
+            ib:RegisterForDrag("LeftButton")
+            ib:SetScript("OnDragStart", function()
+                if UI:GBCanEdit() then UI:GBDragStart(nil, { class = cls, spec = spec, role = role, icon = icon }) end
+            end)
+            ib:SetScript("OnDragStop", function() UI:GBDrop() end)
+            ib:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            ib:SetScript("OnClick", function(_, btn)
+                if not UI:GBCanEdit() then return end
+                if btn == "RightButton" then UI:GBRemoveAllPlaceholders() else UI:GBAddPlaceholder(cls, spec, role) end
+            end)
+            ib:SetScript("OnEnter", function(self)
+                local cname = (type(LOCALIZED_CLASS_NAMES_MALE) == "table" and LOCALIZED_CLASS_NAMES_MALE[cls]) or cls
+                GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                GameTooltip:SetText(spec .. " " .. cname, cc and cc.r or 1, cc and cc.g or 1, cc and cc.b or 1)
+                GameTooltip:AddLine(ROLE_NAME[role] or role, 0.8, 0.8, 0.8)
+                GameTooltip:AddLine("Drag into a group to plan a slot for this spec before everyone signs up (click: add it to the list). Right-click a slot in the list to remove it, right-click here to remove all slots.", 0.6, 0.6, 0.6, true)
+                GameTooltip:Show()
+            end)
+            ib:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+    end
+    pal:SetWidth(px)
     self.gbApply = W.Btn(p, "Apply to raid", 130, function() UI:GBApply() end, "success", 30)
     self.gbApply:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16, 22)
     W.Tip(self.gbApply, "Apply to raid", "Moves the players in your game raid into their planned groups (raid leader or assistant, not in combat). Players who are not in the raid are skipped.")
@@ -343,16 +388,20 @@ function UI:GBApply()
 end
 
 -- náhradník: spek bez hráča (napr. "Holy Paladin"), aby sa dal plánovať aj kým nie sú všetci prihlásení
-function UI:GBAddPlaceholder(class, spec, role)
+function UI:GBAddPlaceholder(class, spec, role, g)
     local d = self:GBDraft()
     if not d then return end
+    if g and GroupSize(d.map, g) >= G.SIZE then
+        ns:Print("Group " .. g .. " is full (5 players). Move someone out first.", "important")
+        return
+    end
     d.ph = d.ph or {}
     local cname = (type(LOCALIZED_CLASS_NAMES_MALE) == "table" and LOCALIZED_CLASS_NAMES_MALE[class]) or (class:sub(1, 1) .. class:sub(2):lower())
     local base = spec .. " " .. cname
     local name, i = base, 1
     while d.ph[name] or ns.roster[name] do i = i + 1 name = base .. " " .. i end
     d.ph[name] = { class = class, spec = spec, role = role }
-    -- rovno do označenej / prvej voľnej skupiny nie: ide do zoznamu, odtiaľ sa ťahá
+    d.map[name] = g
     d.dirty = true
     self:RefreshGroups()
 end
@@ -365,34 +414,18 @@ function UI:GBRemovePlaceholder(name)
     self:RefreshGroups()
 end
 
-function UI:GBSpecMenu(anchor)
-    local entries = { { text = H.muted .. "Add a spec without a player (plan the comp before everyone signs up)|r" } }
-    local order = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
-    for _, cls in ipairs(order) do
-        local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
-        local hex = cc and string.format("|cff%02x%02x%02x", math.floor(cc.r * 255), math.floor(cc.g * 255), math.floor(cc.b * 255)) or ""
-        local cname = (type(LOCALIZED_CLASS_NAMES_MALE) == "table" and LOCALIZED_CLASS_NAMES_MALE[cls]) or cls
-        for _, sp in ipairs(ns.Signups.SPECS[cls] or {}) do
-            local spec, role = sp[1], sp[2]
-            entries[#entries + 1] = { text = "|TInterface\\Icons\\" .. sp[3] .. ":14:14|t " .. hex .. spec .. " " .. cname .. "|r " .. H.muted .. "(" .. (ROLE_NAME[role] or role) .. ")|r",
-                fn = function() UI:GBAddPlaceholder(cls, spec, role) end }
-        end
-    end
+function UI:GBRemoveAllPlaceholders()
     local d = self:GBDraft()
-    if d and d.ph and next(d.ph) then
-        entries[#entries + 1] = { text = H.red .. "Remove all specs without a player|r", fn = function()
-            for name in pairs(d.ph) do d.map[name] = nil end
-            d.ph, d.dirty = {}, true
-            UI:RefreshGroups()
-        end }
-    end
-    self:ShowMenu(anchor, entries)
+    if not d or not d.ph or not next(d.ph) then return end
+    for name in pairs(d.ph) do d.map[name] = nil end
+    d.ph, d.dirty = {}, true
+    self:RefreshGroups()
 end
 
 ---------------------------------------------------------------------------
 -- ťahanie
 ---------------------------------------------------------------------------
-function UI:GBDragStart(name)
+function UI:GBDragStart(name, spec)
     local f = self.gbDragFrame
     if not f then
         f = CreateFrame("Frame", nil, UIParent)
@@ -409,15 +442,26 @@ function UI:GBDragStart(name)
         end)
         self.gbDragFrame = f
     end
-    f.text:SetText(ns:ClassColorName(name))
+    if spec then
+        f.text:SetText("|TInterface\\Icons\\" .. spec.icon .. ":14:14|t " .. spec.spec)
+    else
+        f.text:SetText(ns:ClassColorName(name))
+    end
     f:Show()
-    self.gbDragging = name
+    self.gbDragging, self.gbDragSpec = name, spec
 end
 
 function UI:GBDrop()
-    local name = self.gbDragging
-    self.gbDragging = nil
+    local name, spec = self.gbDragging, self.gbDragSpec
+    self.gbDragging, self.gbDragSpec = nil, nil
     if self.gbDragFrame then self.gbDragFrame:Hide() end
+    if spec then
+        for g, box in ipairs(self.gbBoxes) do
+            if box:IsMouseOver() then self:GBAddPlaceholder(spec.class, spec.spec, spec.role, g) return end
+        end
+        if self.gbPool:IsMouseOver() then self:GBAddPlaceholder(spec.class, spec.spec, spec.role) end
+        return
+    end
     if not name then return end
     for g, box in ipairs(self.gbBoxes) do
         if box:IsMouseOver() then self:GBAssign(name, g) return end
