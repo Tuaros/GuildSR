@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.0 (in progress)
+
+- **Group builder** (new **Groups** tab): plan the 8 raid groups for a raid. Players come from the signups (Signed up, Tentative, Bench OK) and from the game raid. Drag a player into a group (or click the player, then the group; right-click sends them back to the list).
+  - **Auto** splits everyone with a healer in every group; **Ideas...** has ready-made layouts with an explanation: Balanced, By role (tank / melee / caster groups, paladins with tanks and melee), Tank group with extra healers. Bench and Tentative go last.
+  - Each group shows hints: no healer (red), paladin aura, shaman, warlock, number of healers (hover a group for details). In WoW Forever many buffs reach the whole raid (Battle Shout, Windfury / Strength of Earth / Grace of Air totems, Trueshot Aura, Leader of the Pack, Moonkin Aura), so the group doesn't matter for them.
+  - **Save & share** sends the plan to the guild: every player sees their group (highlighted) and gets a message. **From raid** takes the current game groups. **Apply to raid** moves the players in the game raid into their groups (raid leader or assistant, not in combat).
+
 ## v0.6.1
 
 - **New version notice**: the window comes only once for each new version (after that a line in chat and the red text in the GuildSR window), it says where to update, and the addon remembers the newest version it has seen - you get the reminder after login even when nobody else is online. After updating you get a short "GuildSR updated" message. Officers see "X uses an old GuildSR" at most once in 12 hours per player instead of at every login.

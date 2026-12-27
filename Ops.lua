@@ -9,7 +9,7 @@ ns.Ops = Ops
 local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true, dname = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true, dname = true, groups = true,
     delitem = true, unaward = true, closesync = true, leader = true, raidsync = true,
     reset = true, resetpw = true,
 }
@@ -18,12 +18,12 @@ local OFFICER_ONLY = {
 -- čo smie zástupca (officer, ktorý prevzal raid ako manager, keď raid leader nemôže prísť)
 local SUBSTITUTE = {
     status = true, attend = true, attendBulk = true, award = true, unaward = true, drop = true,
-    dropset = true, dropdel = true, collector = true, rolltime = true, handed = true, plusone = true, srcount = true,
+    dropset = true, dropdel = true, collector = true, rolltime = true, handed = true, plusone = true, srcount = true, groups = true,
 }
 
 local MANAGED = {
     status = true, attend = true, attendBulk = true, close = true, award = true, delete = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true, groups = true,
     unaward = true, closesync = true,
 }
 

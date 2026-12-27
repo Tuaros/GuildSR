@@ -1,0 +1,307 @@
+-- GuildSR - group builder: rozdelenie raidu do skupín (8 x 5)
+-- Plán sa ukladá k raidu (raid.groups = { [meno] = číslo skupiny }), zdieľa sa s guildou
+-- a jedným klikom sa dá použiť v hernom raide (presun hráčov do skupín).
+local ADDON, ns = ...
+
+local G = {}
+ns.Groups = G
+G.MAX, G.SIZE = 8, 5
+
+local function Short(n) return n and ns.Short(n) or nil end
+
+---------------------------------------------------------------------------
+-- Operácia: uložiť plán skupín (celý naraz)
+---------------------------------------------------------------------------
+function ns.Ops.groups(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    if r.status == "closed" then return false, "raid is closed" end
+    if type(op.map) ~= "table" then return false, "bad groups" end
+    local map, n, count = {}, 0, {}
+    for name, g in pairs(op.map) do
+        g = tonumber(g)
+        if type(name) ~= "string" or not g or g < 1 or g > G.MAX or g % 1 ~= 0 then return false, "bad groups" end
+        n = n + 1
+        count[g] = (count[g] or 0) + 1
+        if n > 60 or count[g] > G.SIZE then return false, "too many players in a group" end
+        map[Short(name)] = g
+    end
+    local me = ns.PlayerName()
+    local old = r.groups and r.groups[me]
+    r.groups = map
+    r.groupsT = ns.OpNow()
+    -- hráčovi dať vedieť, v ktorej skupine je (iba keď sa zmenila)
+    if map[me] and map[me] ~= old then
+        ns:Print(string.format("Raid groups for %s: you are in group %d.", ns.Loot:InstanceName(r.instance), map[me]), "important")
+    end
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Hráči pre plán: signupy (Signed up, Tentative, Bench OK) + kto je práve v hernom raide
+---------------------------------------------------------------------------
+local ROLE_FROM_POLL = { TANK = "TANK", HEALER = "HEAL" }
+local RANGED_CLASS = { HUNTER = true, MAGE = true, WARLOCK = true, PRIEST = true }
+
+function G:Players(raid)
+    local list, byName = {}, {}
+    local S = ns.Signups
+    for _, e in ipairs(raid and S:List(raid) or {}) do
+        local su = e.su
+        if su.status ~= "absent" then
+            local r = ns.roster[e.name]
+            local p = { name = e.name, class = su.class or (r and r.class), role = su.role or S:DefaultRole(su.class),
+                spec = su.spec, status = su.status, order = e.order }
+            list[#list + 1] = p
+            byName[e.name] = p
+        end
+    end
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            local raw, _, sub, _, _, cls = GetRaidRosterInfo(i)
+            local name = Short(raw)
+            if name and not ns.IsSecret(name) then
+                local p
+                for n, q in pairs(byName) do if ns.SameName(n, name) then p = q break end end
+                if not p then
+                    local unit = "raid" .. i
+                    local poll = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+                    local role = ROLE_FROM_POLL[poll or ""]
+                        or (cls and (RANGED_CLASS[cls] and "RDPS" or S:DefaultRole(cls)))
+                    if role == "HEAL" and poll == "DAMAGER" then role = RANGED_CLASS[cls] and "RDPS" or "MDPS" end
+                    p = { name = name, class = cls, role = role or "MDPS", status = "raid" }
+                    list[#list + 1] = p
+                    byName[name] = p
+                end
+                p.inRaid, p.sub, p.raidIndex = true, sub, i
+            end
+        end
+    end
+    return list
+end
+
+---------------------------------------------------------------------------
+-- Automatické rozdelenie (návrhy). Vráti mapu meno -> skupina.
+---------------------------------------------------------------------------
+local MELEE_BUFFER = { PALADIN = true, SHAMAN = true }
+local function sortPlayers(t)
+    table.sort(t, function(a, b)
+        if (a.order or 999) ~= (b.order or 999) then return (a.order or 999) < (b.order or 999) end
+        return a.name < b.name
+    end)
+end
+
+-- hráčov rozdelí podľa roly; status Bench / Tentative ide na koniec (nemusia prísť)
+local function byRole(players)
+    local out = { TANK = {}, HEAL = {}, MDPS = {}, RDPS = {} }
+    local late = {}
+    for _, p in ipairs(players) do
+        if p.status == "bench" or p.status == "tentative" then late[#late + 1] = p
+        else table.insert(out[p.role] or out.MDPS, p) end
+    end
+    for _, t in pairs(out) do sortPlayers(t) end
+    sortPlayers(late)
+    return out, late
+end
+
+local function newPlan(n)
+    local groups = math.max(1, math.min(G.MAX, math.ceil(n / G.SIZE)))
+    return { map = {}, size = {}, groups = groups }
+end
+local function put(plan, p, g)
+    if not g or (plan.size[g] or 0) >= G.SIZE then return false end
+    plan.map[p.name] = g
+    plan.size[g] = (plan.size[g] or 0) + 1
+    return true
+end
+-- najmenej obsadená skupina z daných (alebo zo všetkých)
+local function emptiest(plan, allowed)
+    local best, bs
+    for g = 1, plan.groups do
+        if not allowed or allowed[g] then
+            local s = plan.size[g] or 0
+            if s < G.SIZE and (not bs or s < bs) then best, bs = g, s end
+        end
+    end
+    return best
+end
+local function fill(plan, list, allowed)
+    for _, p in ipairs(list) do
+        if not plan.map[p.name] then
+            if not put(plan, p, emptiest(plan, allowed)) then put(plan, p, emptiest(plan)) end
+        end
+    end
+end
+
+G.PRESETS = {
+    {
+        key = "balanced", name = "Balanced - a healer in every group",
+        desc = "One healer in each group (party heals like Prayer of Healing and Chain Heal reach everyone), tanks spread over the first groups, then melee and ranged evenly. Good default for most raids.",
+        run = function(players)
+            local r, late = byRole(players)
+            local plan = newPlan(#players - #late)
+            for i, p in ipairs(r.HEAL) do put(plan, p, ((i - 1) % plan.groups) + 1) end
+            for i, p in ipairs(r.TANK) do put(plan, p, ((i - 1) % plan.groups) + 1) end
+            fill(plan, r.MDPS) fill(plan, r.RDPS)
+            plan.groups = G.MAX
+            fill(plan, late)
+            return plan.map
+        end,
+    },
+    {
+        key = "roles", name = "By role - tank, melee and caster groups",
+        desc = "Group 1: tanks with a healer (a paladin first, for the aura). Then melee groups (warriors, rogues, ferals, enhancement, retribution) and caster / hunter groups, each with one healer. Paladins go to the tank and melee groups, other healers to the caster groups. Best when paladin auras or shaman totems only reach the party.",
+        run = function(players)
+            local r, late = byRole(players)
+            local plan = newPlan(#players - #late)
+            local tankG = { [1] = true }
+            -- melee skupiny: koľko treba (v skupine 4 melee + healer); zvyšok miesta v tank skupine dostanú melee
+            local tankFree = math.max(0, G.SIZE - #r.TANK - 1)
+            local nMelee = math.min(plan.groups - 1, math.ceil(math.max(0, #r.MDPS - tankFree) / 4))
+            local meleeG, rangedG = {}, {}
+            for g = 2, plan.groups do
+                if g <= 1 + nMelee then meleeG[g] = true else rangedG[g] = true end
+            end
+            for _, p in ipairs(r.TANK) do if not put(plan, p, 1) then put(plan, p, emptiest(plan, meleeG) or emptiest(plan)) end end
+            -- healeri: v každej skupine jeden; paladin k tankom a melee, ostatní ku casterom
+            local pals, others = {}, {}
+            for _, p in ipairs(r.HEAL) do table.insert(p.class == "PALADIN" and pals or others, p) end
+            for g = 1, plan.groups do
+                local prefer = (tankG[g] or meleeG[g]) and pals or others
+                local other = prefer == pals and others or pals
+                local p = table.remove(prefer, 1) or table.remove(other, 1)
+                if p then put(plan, p, g) end
+            end
+            for _, p in ipairs(pals) do put(plan, p, emptiest(plan, meleeG) or emptiest(plan, tankG) or emptiest(plan)) end
+            for _, p in ipairs(others) do put(plan, p, emptiest(plan, rangedG) or emptiest(plan)) end
+            -- melee: melee skupiny, potom tank skupina; ranged: caster skupiny, potom čokoľvek
+            for _, p in ipairs(r.MDPS) do
+                local ok = put(plan, p, emptiest(plan, meleeG)) or put(plan, p, emptiest(plan, tankG)) or put(plan, p, emptiest(plan))
+            end
+            for _, p in ipairs(r.RDPS) do
+                local ok = put(plan, p, emptiest(plan, rangedG)) or put(plan, p, emptiest(plan, meleeG)) or put(plan, p, emptiest(plan))
+            end
+            plan.groups = G.MAX
+            fill(plan, late)
+            return plan.map
+        end,
+    },
+    {
+        key = "tankheal", name = "Tank group with extra healers",
+        desc = "Group 1 gets the tanks and up to two healers (a paladin and a priest or druid if possible) so party heals land on the tanks. The other healers and the damage dealers are spread evenly. Good for bosses with heavy tank damage.",
+        run = function(players)
+            local r, late = byRole(players)
+            local plan = newPlan(#players - #late)
+            for _, p in ipairs(r.TANK) do put(plan, p, 1) end
+            local h = 0
+            for _, cls in ipairs({ "PALADIN", "PRIEST", "DRUID", "SHAMAN" }) do
+                for _, p in ipairs(r.HEAL) do
+                    if h < 2 and p.class == cls and not plan.map[p.name] and put(plan, p, 1) then h = h + 1 end
+                end
+            end
+            local others = {}
+            for _, p in ipairs(r.HEAL) do if not plan.map[p.name] then others[#others + 1] = p end end
+            local allowed = {}
+            for g = 2, plan.groups do allowed[g] = true end
+            if not next(allowed) then allowed = nil end
+            fill(plan, others, allowed)
+            fill(plan, r.MDPS) fill(plan, r.RDPS)
+            plan.groups = G.MAX
+            fill(plan, late)
+            return plan.map
+        end,
+    },
+}
+
+function G:Preset(key) for _, p in ipairs(self.PRESETS) do if p.key == key then return p end end end
+
+-- súčasné skupiny v hernom raide ako plán
+function G:FromRaid(players)
+    local map = {}
+    for _, p in ipairs(players) do if p.inRaid and p.sub then map[p.name] = p.sub end end
+    return map
+end
+
+---------------------------------------------------------------------------
+-- Rady ku skupine (WoW Forever): čo v nej je a čo chýba
+-- Raid-wide vo Forever: Battle Shout, Windfury / Strength of Earth / Grace of Air / Flametongue totem,
+-- Trueshot Aura, Leader of the Pack, Moonkin Aura -> na skupine nezáleží.
+---------------------------------------------------------------------------
+function G:Hints(members)
+    local has, roles = {}, {}
+    for _, p in ipairs(members) do
+        has[p.class or "?"] = true
+        roles[p.role or "?"] = (roles[p.role or "?"] or 0) + 1
+    end
+    local out = {}
+    if #members > 0 and not roles.HEAL then out[#out + 1] = { warn = true, text = "No healer - party heals won't reach this group" } end
+    if has.PALADIN then out[#out + 1] = { icon = "Spell_Holy_DevotionAura", text = "Paladin aura" } end
+    if has.SHAMAN then out[#out + 1] = { icon = "Spell_Nature_ManaRegenTotem", text = "Shaman (Mana Spring, healing totems)" } end
+    if has.WARLOCK then out[#out + 1] = { icon = "Spell_Shadow_BloodBoil", text = "Warlock (Blood Pact)" } end
+    if roles.HEAL then out[#out + 1] = { icon = "Spell_Holy_PrayerOfHealing02", text = roles.HEAL .. " healer" .. (roles.HEAL > 1 and "s" or "") } end
+    return out
+end
+
+---------------------------------------------------------------------------
+-- Použiť plán v hernom raide: po jednom presune, kým nie sú všetci v svojej skupine
+---------------------------------------------------------------------------
+local applying
+function G:CanApply()
+    if not IsInRaid() then return false, "You are not in a raid group." end
+    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return false, "Only the raid leader or an assistant can move players." end
+    if InCombatLockdown() then return false, "Not during combat." end
+    return true
+end
+
+function G:Apply(map)
+    local ok, err = self:CanApply()
+    if not ok then ns:Print(err, "important") return end
+    applying = { map = map, steps = 0, moved = 0 }
+    self:ApplyStep()
+end
+
+function G:ApplyStep()
+    local a = applying
+    if not a then return end
+    a.steps = a.steps + 1
+    local ok, err = self:CanApply()
+    if not ok or a.steps > 80 then
+        ns:Print("Moving players stopped" .. (err and (": " .. err) or ".") , "important")
+        applying = nil
+        return
+    end
+    -- súčasný stav raidu
+    local rows, count = {}, {}
+    for i = 1, GetNumGroupMembers() do
+        local raw, _, sub = GetRaidRosterInfo(i)
+        local name = Short(raw)
+        if name then
+            local target
+            for n, g in pairs(a.map) do if ns.SameName(n, name) then target = g break end end
+            rows[#rows + 1] = { i = i, name = name, sub = sub, target = target }
+            count[sub] = (count[sub] or 0) + 1
+        end
+    end
+    for _, r in ipairs(rows) do
+        if r.target and r.target ~= r.sub then
+            if (count[r.target] or 0) < G.SIZE then
+                SetRaidSubgroup(r.i, r.target)
+            else
+                -- skupina je plná: vymeniť s niekým, kto do nej nepatrí
+                local swap
+                for _, o in ipairs(rows) do
+                    if o.sub == r.target and o.target ~= r.target then swap = o break end
+                end
+                if not swap then break end
+                SwapRaidSubgroup(r.i, swap.i)
+            end
+            a.moved = a.moved + 1
+            C_Timer.After(0.4, function() G:ApplyStep() end)
+            return
+        end
+    end
+    ns:Print(a.moved > 0 and string.format("Raid groups applied (%d move%s).", a.moved, a.moved == 1 and "" or "s")
+        or "Everyone is already in their group.", "important")
+    applying = nil
+    if ns.UI then ns.UI:Refresh() end
+end

@@ -1,0 +1,396 @@
+-- GuildSR - záložka Groups: group builder (8 skupín po 5), ťahanie hráčov, návrhy, použitie v raide
+local ADDON, ns = ...
+local UI = ns.UI
+local W = UI.W
+local C = W.C
+local H = W.HEX
+local G = ns.Groups
+
+local POOL_W, BOX_W, BOX_H, ROW = 220, 191, 186, 22
+local ROLE_ORDER = { TANK = 1, HEAL = 2, MDPS = 3, RDPS = 4 }
+local ROLE_TAG = { TANK = "|cff60a5faT|r", HEAL = "|cff4ade80H|r", MDPS = "|cfff87171M|r", RDPS = "|cfffacc15R|r" }
+local ROLE_NAME = { TANK = "Tank", HEAL = "Healer", MDPS = "Melee", RDPS = "Ranged" }
+
+---------------------------------------------------------------------------
+-- tlačidlo hráča (v zozname aj v skupine)
+---------------------------------------------------------------------------
+local function PlayerButton(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(ROW - 2)
+    W.Skin(b, C.panel2, C.border2)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.07)
+    b.cls = W.ClassIcon(b, 14)
+    b.cls:SetPoint("LEFT", 4, 0)
+    b.name = W.Label(b, "", "GameFontHighlightSmall")
+    b.name:SetPoint("LEFT", b.cls, "RIGHT", 5, 0)
+    b.name:SetPoint("RIGHT", b, "RIGHT", -22, 0)
+    b.name:SetWordWrap(false)
+    b.role = W.Label(b, "", "GameFontHighlightSmall")
+    b.role:SetPoint("RIGHT", -6, 0)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnClick", function(self, btn)
+        if not UI:GBCanEdit() then return end
+        if btn == "RightButton" then UI:GBAssign(self.player, nil) return end
+        UI.gbSel = UI.gbSel ~= self.player and self.player or nil
+        UI:RefreshGroups()
+    end)
+    b:SetScript("OnDragStart", function(self) if UI:GBCanEdit() then UI:GBDragStart(self.player) end end)
+    b:SetScript("OnDragStop", function() UI:GBDrop() end)
+    b:SetScript("OnEnter", function(self)
+        local p = self.info
+        if not p then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.player, 1, 1, 1)
+        GameTooltip:AddLine((ROLE_NAME[p.role] or "?") .. (p.spec and (" - " .. p.spec) or ""), 0.8, 0.8, 0.8)
+        local st = p.status == "signed" and "Signed up" or p.status == "tentative" and "Tentative" or p.status == "bench" and "Bench OK"
+            or p.status == "raid" and "In the raid (no signup)" or nil
+        if st then GameTooltip:AddLine(st, 0.6, 0.6, 0.6) end
+        if p.inRaid then GameTooltip:AddLine("In the raid now: group " .. tostring(p.sub), 0.4, 0.8, 1) end
+        if UI:GBCanEdit() then GameTooltip:AddLine("Drag to a group, or click and then click a group. Right-click: back to the list.", 0.6, 0.6, 0.6, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+local function SetPlayer(b, name, info)
+    b.player, b.info = name, info
+    W.SetClassIcon(b.cls, name)
+    b.name:SetText(ns:ClassColorName(name) .. ((info and info.status == "bench") and (H.muted .. " (bench)|r")
+        or (info and info.status == "tentative") and (H.muted .. " (tent.)|r") or ""))
+    b.role:SetText(ROLE_TAG[info and info.role or ""] or "")
+    if UI.gbSel == name then
+        local a = UI:Accent()
+        W.SetBorderColor(b, a)
+    else
+        W.SetBorderColor(b, C.border2)
+    end
+    b:Show()
+end
+
+---------------------------------------------------------------------------
+-- stránka
+---------------------------------------------------------------------------
+function UI:BuildGroupsPage(p)
+    self.gbh = self:PageHeader(p, true)
+    self.gbh.crumb:SetText("Groups")
+    self.gbh.title:SetText("Raid groups")
+    self.gbh.sub:SetText("Plan the 8 raid groups, share the plan and move everyone into place with one click")
+
+    -- vľavo: hráči bez skupiny
+    local pool = W.Panel(p)
+    pool:SetPoint("TOPLEFT", p, "TOPLEFT", 16, -96)
+    pool:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 16, 64)
+    pool:SetWidth(POOL_W)
+    self.gbPool = pool
+    pool.cap = W.Caption(pool, "PLAYERS")
+    pool.cap:SetPoint("TOPLEFT", 10, -8)
+    local sf = W.Scroll(pool)
+    sf:SetPoint("TOPLEFT", pool, "TOPLEFT", 6, -26)
+    sf:SetPoint("BOTTOMRIGHT", pool, "BOTTOMRIGHT", -6, 6)
+    pool.sf, pool.btns = sf, {}
+    pool.empty = W.Label(sf.content, "", "GameFontHighlightSmall", C.muted)
+    pool.empty:SetPoint("TOPLEFT", 4, -4)
+    pool.empty:SetWidth(POOL_W - 24)
+    pool.empty:SetJustifyH("LEFT")
+    pool:EnableMouse(true)
+
+    -- skupiny 2 x 4
+    self.gbBoxes = {}
+    for g = 1, G.MAX do
+        local col, row = (g - 1) % 4, math.floor((g - 1) / 4)
+        local box = CreateFrame("Button", nil, p)
+        box:SetSize(BOX_W, BOX_H)
+        box:SetPoint("TOPLEFT", p, "TOPLEFT", 16 + POOL_W + 16 + col * (BOX_W + 8), -96 - row * (BOX_H + 10))
+        W.Skin(box, C.panel, C.border2)
+        box.title = W.Label(box, "Group " .. g, "GameFontNormal")
+        box.title:SetPoint("TOPLEFT", 8, -6)
+        box.count = W.Label(box, "", "GameFontHighlightSmall", C.muted)
+        box.count:SetPoint("TOPRIGHT", -8, -8)
+        box.btns = {}
+        for i = 1, G.SIZE do
+            local b = PlayerButton(box)
+            b:SetPoint("TOPLEFT", box, "TOPLEFT", 6, -24 - (i - 1) * ROW)
+            b:SetPoint("RIGHT", box, "RIGHT", -6, 0)
+            box.btns[i] = b
+        end
+        box.hints = W.Label(box, "", "GameFontHighlightSmall", C.muted)
+        box.hints:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -24 - G.SIZE * ROW - 4)
+        box.hints:SetPoint("RIGHT", box, "RIGHT", -8, 0)
+        box.hints:SetJustifyH("LEFT")
+        box.hints:SetJustifyV("TOP")
+        box.hints:SetSpacing(2)
+        box.g = g
+        box:SetScript("OnClick", function() if UI.gbSel and UI:GBCanEdit() then UI:GBAssign(UI.gbSel, g) end end)
+        box:SetScript("OnEnter", function(self)
+            if not self.hintList or #self.hintList == 0 then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Group " .. g, 1, 1, 1)
+            for _, h in ipairs(self.hintList) do GameTooltip:AddLine(h.text, h.warn and 1 or 0.8, h.warn and 0.4 or 0.8, h.warn and 0.4 or 0.8) end
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("In WoW Forever Battle Shout, Windfury / Strength of Earth / Grace of Air totems, Trueshot Aura, Leader of the Pack and Moonkin Aura reach the whole raid - the group doesn't matter for them.", 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+        end)
+        box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        self.gbBoxes[g] = box
+    end
+
+    -- popis / stav pod skupinami
+    self.gbInfo = W.Label(p, "", "GameFontHighlightSmall", C.text)
+    self.gbInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 16 + POOL_W + 16, -96 - 2 * (BOX_H + 10) - 2)
+    self.gbInfo:SetPoint("RIGHT", p, "RIGHT", -16, 0)
+    self.gbInfo:SetJustifyH("LEFT")
+    self.gbInfo:SetJustifyV("TOP")
+    self.gbInfo:SetSpacing(3)
+
+    -- tlačidlá dole
+    local x = 16
+    local function add(text, w, fn, style, tipTitle, tip)
+        local b = W.Btn(p, text, w, fn, style, 30)
+        b:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", x, 22)
+        x = x + w + 8
+        if tip then W.Tip(b, tipTitle or text, tip) end
+        return b
+    end
+    self.gbAuto = add("Auto", 70, function() UI:GBUsePreset("balanced") end, nil, "Auto",
+        "Splits everyone automatically: a healer in every group, tanks spread out, then melee and ranged. Bench and Tentative go last.")
+    self.gbIdeas = add("Ideas...", 90, function(btn) UI:GBIdeasMenu(btn) end, nil, "Ideas",
+        "Ready-made ways to build the groups, with a short explanation of each.")
+    self.gbFromRaid = add("From raid", 96, function() UI:GBFromRaid() end, nil, "From raid",
+        "Takes the groups everyone is in right now in the game raid.")
+    self.gbClear = add("Clear", 70, function() UI:GBClear() end, nil, "Clear", "Moves everyone back to the list.")
+    self.gbSave = add("Save & share", 120, function() UI:GBSave() end, "primary", "Save & share",
+        "Saves the plan for this raid and sends it to the guild. Every player sees their group in this tab and gets a message.")
+    self.gbRevert = add("Revert", 70, function() UI:GBRevert() end, nil, "Revert", "Throws away your unsaved changes.")
+    self.gbApply = W.Btn(p, "Apply to raid", 130, function() UI:GBApply() end, "success", 30)
+    self.gbApply:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16, 22)
+    W.Tip(self.gbApply, "Apply to raid", "Moves the players in your game raid into their planned groups (raid leader or assistant, not in combat). Players who are not in the raid are skipped.")
+end
+
+---------------------------------------------------------------------------
+-- stav: rozpracovaný plán (draft) pre vybraný raid
+---------------------------------------------------------------------------
+function UI:GBRaid()
+    local r = self.selectedRaid and ns:GetRaid(self.selectedRaid)
+    if r and r.status ~= "closed" then return r end
+    return r
+end
+
+function UI:GBCanEdit()
+    local r = self:GBRaid()
+    return r and r.status ~= "closed" and ns:CanManage(r) or false
+end
+
+function UI:GBDraft()
+    local r = self:GBRaid()
+    if not r then self.gbDraft = nil return nil end
+    local d = self.gbDraft
+    if not d or d.raidId ~= r.id or (not d.dirty and d.t ~= r.groupsT) then
+        d = { raidId = r.id, map = ns.DeepCopy(r.groups or {}), t = r.groupsT, dirty = false }
+        self.gbDraft = d
+    end
+    return d
+end
+
+local function GroupSize(map, g)
+    local n = 0
+    for _, v in pairs(map) do if v == g then n = n + 1 end end
+    return n
+end
+
+function UI:GBAssign(name, g)
+    local d = self:GBDraft()
+    if not d or not name then return end
+    if g and d.map[name] ~= g and GroupSize(d.map, g) >= G.SIZE then
+        ns:Print("Group " .. g .. " is full (5 players). Move someone out first.", "important")
+        return
+    end
+    d.map[name] = g
+    d.dirty = true
+    self.gbSel = nil
+    self:RefreshGroups()
+end
+
+function UI:GBUsePreset(key)
+    local d, r = self:GBDraft(), self:GBRaid()
+    local preset = G:Preset(key)
+    if not d or not preset then return end
+    d.map = preset.run(G:Players(r))
+    d.dirty = true
+    self.gbNote = H.yellow .. preset.name .. ":|r " .. preset.desc
+    self:RefreshGroups()
+end
+
+function UI:GBIdeasMenu(anchor)
+    local entries = { { text = H.muted .. "Ideas for the groups (hover the result for buff hints)|r" } }
+    for _, preset in ipairs(G.PRESETS) do
+        entries[#entries + 1] = { text = preset.name, fn = function() UI:GBUsePreset(preset.key) end }
+    end
+    self:ShowMenu(anchor, entries)
+end
+
+function UI:GBFromRaid()
+    local d, r = self:GBDraft(), self:GBRaid()
+    if not d then return end
+    if not IsInRaid() then ns:Print("You are not in a raid group.", "important") return end
+    d.map = G:FromRaid(G:Players(r))
+    d.dirty = true
+    self.gbNote = "Groups taken from the game raid."
+    self:RefreshGroups()
+end
+
+function UI:GBClear()
+    local d = self:GBDraft()
+    if not d then return end
+    d.map, d.dirty = {}, true
+    self.gbNote = nil
+    self:RefreshGroups()
+end
+
+function UI:GBRevert()
+    self.gbDraft, self.gbNote, self.gbSel = nil, nil, nil
+    self:RefreshGroups()
+end
+
+function UI:GBSave()
+    local d, r = self:GBDraft(), self:GBRaid()
+    if not d or not r then return end
+    if ns:DoOp({ op = "groups", id = r.id, map = d.map }) then
+        d.dirty, d.t = false, r.groupsT
+        ns:Print("Raid groups saved and shared.", "important")
+    end
+    self:RefreshGroups()
+end
+
+function UI:GBApply()
+    local d = self:GBDraft()
+    if not d then return end
+    if not next(d.map) then ns:Print("The plan is empty - put players into groups first.", "important") return end
+    G:Apply(d.map)
+end
+
+---------------------------------------------------------------------------
+-- ťahanie
+---------------------------------------------------------------------------
+function UI:GBDragStart(name)
+    local f = self.gbDragFrame
+    if not f then
+        f = CreateFrame("Frame", nil, UIParent)
+        f:SetFrameStrata("TOOLTIP")
+        f:SetSize(150, 20)
+        W.Skin(f, C.panel2, UI:Accent())
+        f.text = W.Label(f, "", "GameFontHighlightSmall")
+        f.text:SetPoint("CENTER")
+        f:SetScript("OnUpdate", function(self)
+            local x, y = GetCursorPosition()
+            local s = UIParent:GetEffectiveScale()
+            self:ClearAllPoints()
+            self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / s + 60, y / s - 12)
+        end)
+        self.gbDragFrame = f
+    end
+    f.text:SetText(ns:ClassColorName(name))
+    f:Show()
+    self.gbDragging = name
+end
+
+function UI:GBDrop()
+    local name = self.gbDragging
+    self.gbDragging = nil
+    if self.gbDragFrame then self.gbDragFrame:Hide() end
+    if not name then return end
+    for g, box in ipairs(self.gbBoxes) do
+        if box:IsMouseOver() then self:GBAssign(name, g) return end
+    end
+    if self.gbPool:IsMouseOver() then self:GBAssign(name, nil) end
+end
+
+---------------------------------------------------------------------------
+-- obnovenie
+---------------------------------------------------------------------------
+function UI:RefreshGroups()
+    if not self.gbBoxes then return end
+    local r = self:GBRaid()
+    self.gbh.chip:SetText(self:RaidChipText(r))
+    local d = self:GBDraft()
+    local edit = self:GBCanEdit()
+    local players = r and G:Players(r) or {}
+    local info = {}
+    for _, p in ipairs(players) do info[p.name] = p end
+    local map = d and d.map or {}
+    -- mená v pláne bez signupu a mimo raidu (odišli): ukázať aj tak
+    for name in pairs(map) do
+        if not info[name] then
+            local cls = W.ClassOf(name)
+            info[name] = { name = name, class = cls, role = ns.Signups:DefaultRole(cls), status = "gone" }
+        end
+    end
+    local function sortByRole(a, b)
+        local ra, rb = ROLE_ORDER[info[a].role] or 5, ROLE_ORDER[info[b].role] or 5
+        if ra ~= rb then return ra < rb end
+        return a < b
+    end
+    -- zoznam bez skupiny
+    local pool, poolNames = self.gbPool, {}
+    for _, p in ipairs(players) do if not map[p.name] then poolNames[#poolNames + 1] = p.name end end
+    table.sort(poolNames, sortByRole)
+    for i, name in ipairs(poolNames) do
+        local b = pool.btns[i]
+        if not b then
+            b = PlayerButton(pool.sf.content)
+            b:SetPoint("TOPLEFT", pool.sf.content, "TOPLEFT", 0, -(i - 1) * ROW)
+            b:SetWidth(POOL_W - 16)
+            pool.btns[i] = b
+        end
+        SetPlayer(b, name, info[name])
+    end
+    for i = #poolNames + 1, #pool.btns do pool.btns[i]:Hide() end
+    pool.cap:SetText(string.format("PLAYERS WITHOUT A GROUP (%d)", #poolNames))
+    pool.empty:SetText(not r and "Pick a raid at the top right." or (#players == 0 and "Nobody signed up yet and you are not in a raid.") or "")
+    pool.empty:SetShown(#poolNames == 0)
+    pool.sf:SetContentHeight(math.max(10, #poolNames * ROW))
+    -- skupiny
+    local me = ns.PlayerName()
+    local myGroup
+    for n, g in pairs(map) do if ns.SameName(n, me) then myGroup = g end end
+    local warnings = 0
+    for g, box in ipairs(self.gbBoxes) do
+        local names = {}
+        for n, v in pairs(map) do if v == g then names[#names + 1] = n end end
+        table.sort(names, sortByRole)
+        local members = {}
+        for i = 1, G.SIZE do
+            local b = box.btns[i]
+            if names[i] then SetPlayer(b, names[i], info[names[i]]) members[#members + 1] = info[names[i]] else b:Hide() end
+        end
+        box.count:SetText(#names .. " / " .. G.SIZE)
+        box.hintList = G:Hints(members)
+        local parts = {}
+        for _, h in ipairs(box.hintList) do
+            if h.warn then parts[#parts + 1] = H.red .. h.text .. "|r" warnings = warnings + 1
+            elseif h.icon then parts[#parts + 1] = "|TInterface\\Icons\\" .. h.icon .. ":14:14|t" end
+        end
+        box.hints:SetText(table.concat(parts, " "))
+        local a = self:Accent()
+        if myGroup == g then W.SetBorderColor(box, a) box.title:SetText(H.yellow .. "Group " .. g .. " (you)|r")
+        else W.SetBorderColor(box, (self.gbSel and edit) and { 0.35, 0.45, 0.6, 1 } or C.border2) box.title:SetText("Group " .. g) end
+    end
+    -- popis
+    local lines = {}
+    if not r then lines[#lines + 1] = H.muted .. "No raid selected.|r"
+    elseif d and d.dirty then lines[#lines + 1] = H.yellow .. "Unsaved changes - press Save & share so everyone sees the plan.|r"
+    elseif r.groupsT then lines[#lines + 1] = H.green .. "Plan saved and shared.|r" .. (myGroup and ("  You are in group " .. myGroup .. ".") or "")
+    else lines[#lines + 1] = H.muted .. "No plan for this raid yet." .. (edit and " Use Auto or Ideas..., or drag players into the groups." or "") .. "|r" end
+    if self.gbNote and edit then lines[#lines + 1] = self.gbNote end
+    if not edit and r then lines[#lines + 1] = H.muted .. "Only the data owner (or the officer running this raid) can change the plan.|r" end
+    self.gbInfo:SetText(table.concat(lines, "\n"))
+    -- tlačidlá
+    for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert }) do b:SetShown(edit) end
+    self.gbSave:SetEnabled(edit and d and d.dirty or false)
+    self.gbRevert:SetEnabled(edit and d and d.dirty or false)
+    self.gbFromRaid:SetEnabled(IsInRaid())
+    self.gbApply:SetEnabled(next(map) ~= nil and G:CanApply() or false)
+end
