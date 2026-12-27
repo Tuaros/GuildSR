@@ -1,7 +1,7 @@
 -- GuildSR - prehľad dôležitých cooldownov v raide (ako Raid Companion):
 -- druid Rebirth (battle res), shaman Reincarnation (Ankh), warlock Soulstone, paladin Divine Intervention.
--- Zdroje: combat log (použitie schopnosti v skupine, bez správ medzi addonmi) a hráči s GuildSR
--- posielajú presný stav iba pri zmene (správa CD) - aj po reloade a "nemá Soulstone / Ankh".
+-- Zdroj: hráči s GuildSR posielajú presný stav iba pri zmene (správa CD) - aj po reloade a "nemá Soulstone / Ankh".
+-- Combat log addony v tomto klientovi čítať nesmú (pozri nižšie).
 local ADDON, ns = ...
 
 local CD = {}
@@ -295,8 +295,8 @@ function CD:Refresh()
         local st
         for n, v in pairs(self.data) do if ns.SameName(n, m.name) then st = v[e.key] end end
         if not st then
-            r.state:SetText("|cff88bb88Ready|r")
-            r.tip = "Not used since you logged in (combat log), so probably ready. With GuildSR on that player the exact time shows."
+            r.state:SetText("|cff7f7f7f?|r")
+            r.tip = "No GuildSR on this player (or no report yet), so the cooldown can't be seen. The game doesn't let addons read the combat log."
         elseif st.no then
             r.state:SetText("|cffff7f40" .. st.no .. "|r")
             r.tip = st.no == "no stone" and "No Soulstone in the bags." or st.no == "no Ankh" and "No Ankh in the bags." or "The spell is not learned yet."
@@ -315,15 +315,9 @@ end
 ---------------------------------------------------------------------------
 -- udalosti: po použití schopnosti / zmene skupiny poslať stav
 ---------------------------------------------------------------------------
-local logFrame = CreateFrame("Frame")
--- combat log nemusí byť pre addony dostupný (obmedzenia novej verzie hry): bez chyby, zostanú správy od GuildSR
-pcall(logFrame.RegisterEvent, logFrame, "COMBAT_LOG_EVENT_UNFILTERED")
-logFrame:SetScript("OnEvent", function()
-    if not CombatLogGetCurrentEventInfo then return end
-    local ok, _, sub, _, _, srcName, srcFlags, _, _, _, _, _, _, spellName = pcall(CombatLogGetCurrentEventInfo)
-    if not ok then return end
-    if LOG[spellName or ""] then CD:OnLog(sub, srcName, srcFlags, spellName) end
-end)
+-- Combat log: klient WoW Forever 1.60.x addonom zakazuje COMBAT_LOG_EVENT_UNFILTERED (už samotná registrácia
+-- vyhodí okno "blocked from an action only available to the Blizzard UI"). Preto ho NEregistrujeme;
+-- stav posiela GuildSR každého hráča. CD:OnLog zostáva pre prípad, že by sa combat log niekedy dal použiť.
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("SPELL_UPDATE_COOLDOWN")
