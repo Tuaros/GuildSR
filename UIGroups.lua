@@ -59,7 +59,15 @@ end
 
 local function SetPlayer(b, name, info)
     b.player, b.info = name, info
-    W.SetClassIcon(b.cls, name)
+    -- ikonka speku (talentov), keď ho poznáme zo signupu; inak ikonka povolania
+    local si = info and info.spec and ns.Signups:SpecInfo(info.class or W.ClassOf(name), info.spec)
+    if si then
+        b.cls:SetTexture(si.icon)
+        b.cls:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b.cls:SetVertexColor(1, 1, 1)
+    else
+        W.SetClassIcon(b.cls, name)
+    end
     b.name:SetText(ns:ClassColorName(name) .. ((info and info.status == "bench") and (H.muted .. " (bench)|r")
         or (info and info.status == "tentative") and (H.muted .. " (tent.)|r") or ""))
     b.role:SetText(ROLE_TAG[info and info.role or ""] or "")
