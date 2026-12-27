@@ -51,6 +51,9 @@ function UI:BuildSignupsPage(p)
     d.title:SetPoint("TOPLEFT", d, "TOPLEFT", 0, 0)
     d.me = W.Pill(d, 120, 22)
     d.me:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, 0)
+    d.title:SetPoint("RIGHT", d.me, "LEFT", -8, 0) -- dlhý názov + čas nesmie zájsť pod "you: ..."
+    d.title:SetJustifyH("LEFT")
+    d.title:SetWordWrap(false)
     d.sub = W.Label(d, "", "GameFontHighlightSmall", C.muted)
     d.sub:SetPoint("TOPLEFT", d.title, "BOTTOMLEFT", 0, -6)
 
@@ -304,7 +307,10 @@ function UI:RefreshSignups()
         return
     end
 
-    d.title:SetText(ns.Loot:InstanceName(raid.instance) .. "  ·  " .. date("%A %d.%m. %H:%M", ns.RaidDate(raid)))
+    -- čas je v čase tohto počítača (každý vidí svoj); pre porovnanie aj čas servera
+    local srv = ns.ServerTimeText(ns.RaidDate(raid))
+    d.title:SetText(ns.Loot:InstanceName(raid.instance) .. "  ·  " .. date("%A %d.%m. %H:%M", ns.RaidDate(raid))
+        .. (srv and (H.muted .. "  (your time · server " .. srv .. ")|r") or ""))
     d.sub:SetText(string.format("%d SR per player  ·  %s  ·  whisper an officer: !signup tank / heal / melee / ranged / no", raid.srCount,
         raid.status == "open" and "SR open" or "SR locked"))
 
