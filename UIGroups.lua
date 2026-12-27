@@ -425,7 +425,7 @@ function UI:RefreshGroups()
     else lines[#lines + 1] = H.muted .. "No plan for this raid yet." .. (edit and " Use Auto or Ideas..., or drag players into the groups." or "") .. "|r" end
     if self.gbNote and edit then lines[#lines + 1] = self.gbNote end
     if not edit and r then lines[#lines + 1] = H.muted .. "Only the data owner (or the officer running this raid) can change the plan.|r" end
-    lines[#lines + 1] = H.muted .. "Whole raid in WoW Forever (the group doesn't matter): Battle Shout, Trueshot Aura, Leader of the Pack / Moonkin Aura, Strength of Earth, Grace of Air, Windfury / Flametongue, resistances, Fortitude, Divine Spirit, Mark of the Wild, Arcane Intellect, Blessings. Only the group: Mana Spring / Mana Tide / Healing Stream, paladin auras, Dark Inspiration, Vampiric Embrace, Blood Pact.|r"
+    lines[#lines + 1] = H.muted .. "Whole raid in WoW Forever (the group doesn't matter): Battle Shout, Trueshot Aura, Leader of the Pack / Moonkin Aura, Strength of Earth, Grace of Air, Windfury / Flametongue, resistances, Aspect of the Wild, Fortitude, Divine Spirit, Mark of the Wild, Arcane Intellect, Blessings. Only the group: Mana Spring / Mana Tide / Healing Stream, paladin auras, Dark Inspiration, Vampiric Embrace, Blood Pact.|r"
     self.gbInfo:SetText(table.concat(lines, "\n"))
     -- tlačidlá
     for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert }) do b:SetShown(edit) end
