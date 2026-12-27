@@ -224,19 +224,29 @@ function UI:BuildGroupsPage(p)
     self.gbRevert = add("Revert", 70, function() UI:GBRevert() end, nil, "Revert", "Throws away your unsaved changes.")
     -- ikonky spekov: potiahni do skupiny = slot bez hráča (plán, kým nie sú všetci prihlásení)
     local pal = CreateFrame("Frame", nil, p)
-    pal:SetHeight(22)
-    pal:SetPoint("TOPRIGHT", p, "TOPRIGHT", -40, -54)
+    pal:SetHeight(52)
+    pal:SetPoint("TOPRIGHT", p, "TOPRIGHT", -40, -41)
     self.gbAddSpec = pal
-    local order = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
-    local px = 0
-    for ci, cls in ipairs(order) do
-        if ci > 1 then px = px + 4 end
+    -- dva riadky po povolaniach (24 px ikonky, medzera medzi povolaniami)
+    local rows = { { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST" }, { "SHAMAN", "MAGE", "WARLOCK", "DRUID" } }
+    local ICON, STEP, GAP = 24, 26, 8
+    local rowW = {}
+    for r, list in ipairs(rows) do
+        local w = 0
+        for ci, cls in ipairs(list) do w = w + (ci > 1 and GAP or 0) + #(ns.Signups.SPECS[cls] or {}) * STEP end
+        rowW[r] = w
+    end
+    local width = math.max(rowW[1], rowW[2])
+    for r, list in ipairs(rows) do
+    local px = width - rowW[r] -- zarovnať doprava
+    for ci, cls in ipairs(list) do
+        if ci > 1 then px = px + GAP end
         for _, sp in ipairs(ns.Signups.SPECS[cls] or {}) do
             local spec, role, icon = sp[1], sp[2], sp[3]
             local ib = CreateFrame("Button", nil, pal)
-            ib:SetSize(18, 18)
-            ib:SetPoint("LEFT", pal, "LEFT", px, 0)
-            px = px + 19
+            ib:SetSize(ICON, ICON)
+            ib:SetPoint("TOPLEFT", pal, "TOPLEFT", px, -(r - 1) * (ICON + 4))
+            px = px + STEP
             W.Skin(ib, C.panel2, C.border2)
             local cc = type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[cls]
             if cc then W.SetBorderColor(ib, { cc.r, cc.g, cc.b, 1 }) end
@@ -269,7 +279,8 @@ function UI:BuildGroupsPage(p)
             ib:SetScript("OnLeave", function() GameTooltip:Hide() end)
         end
     end
-    pal:SetWidth(px)
+    end
+    pal:SetWidth(width)
     self.gbApply = W.Btn(p, "Apply to raid", 130, function() UI:GBApply() end, "success", 30)
     self.gbApply:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16, 22)
     W.Tip(self.gbApply, "Apply to raid", "Moves the players in your game raid into their planned groups (raid leader or assistant, not in combat). Players who are not in the raid are skipped.")
