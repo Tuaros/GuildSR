@@ -124,7 +124,7 @@ H.TOPICS = {
     } },
     { key = "tools", label = "Raid tools", icon = "Interface\\RaidFrame\\ReadyCheck-Ready", text = {
         Y .. "Raid control panel" .. E,
-        "For the party / raid leader and assistants: a panel at the edge of the screen. Click its tab to hide it, drag the tab to move it, right-click to dock it to another edge. In the game's Edit Mode you can drag it anywhere.",
+        "For the party / raid leader and assistants: a panel at the edge of the screen. Click its tab to hide it. To move it open the game's Edit Mode and drag it to any edge. Each Edit Mode layout keeps its own position.",
         "Buttons: Ready check, Pull 10, Pull 5, Stop pull, Role poll, Break, GuildSR, and the Unit marks and Ground marks sections.",
         "",
         Y .. "Ready check with buffs" .. E,
@@ -135,7 +135,8 @@ H.TOPICS = {
         "",
         Y .. "Commands" .. E,
         Y .. "Raid cooldowns" .. E,
-        "Turn on " .. btn("Show raid cooldowns") .. " in Settings: battle res, Ankh, Soulstone and Divine Intervention of the group, Ready or the time left. Drag it anywhere.",
+        "Turn on " .. btn("Show the raid cooldowns window") .. " in Settings: battle res, Ankh, Soulstone and Divine Intervention of the group, Ready or the time left. Players need GuildSR to show their cooldown (otherwise ?).",
+        "The " .. btn("gear") .. " on the window chooses which cooldowns to track. Move the window in the game's Edit Mode (also the break bar).",
         "",
         btn("/gsr rc") .. " ready check, " .. btn("/gsr buffs") .. " buff overview, " .. btn("/gsr break") .. " break, " .. btn("/gsr panel") .. " show the panel, " .. btn("/gsr cd") .. " raid cooldowns.",
     } },
