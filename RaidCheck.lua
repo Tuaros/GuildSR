@@ -1080,7 +1080,7 @@ local function MarkIcon(i) return "Interface\\TargetingFrame\\UI-RaidTargetingIc
 
 function RC:AddMarkSections(b, panel)
     local W = ns.UI.W
-    local function header(key, title, tip)
+    local function header(key, title, tip, boxBg)
         local h = CreateFrame("Button", nil, panel)
         h:SetSize(BTN_W, 18)
         h.arrow = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1112,7 +1112,7 @@ function RC:AddMarkSections(b, panel)
         -- rámček okolo sekcie (nadpis + značky), aby bolo jasné, čo k čomu patrí
         local box = CreateFrame("Frame", nil, panel)
         box:SetFrameLevel(panel:GetFrameLevel() or 1)
-        W.Skin(box, { 0.10, 0.12, 0.16, 0.9 }, W.C.border2)
+        W.Skin(box, boxBg or { 0.10, 0.12, 0.16, 0.9 }, W.C.border2)
         b.boxes = b.boxes or {}
         b.boxes[key] = box
     end
@@ -1161,11 +1161,23 @@ function RC:AddMarkSections(b, panel)
     b.items[#b.items + 1] = { f = clr, size = MARK_SIZE, sec = "unit" }
     -- značky na zem (zabezpečené tlačidlá z hry)
     if type(PlaceRaidMarker) ~= "function" then return end
-    header("ground", "Ground marks", "Click to show / hide marks you place on the ground.")
+    header("ground", "Ground marks", "Click to show / hide marks you place on the ground.", { 0.10, 0.17, 0.12, 0.9 })
+    -- vzhľad odlišný od značiek na cieľ: podfarbené pozadie a rám vo farbe značky na zemi + šípka "na zem"
+    local GCOLOR = { { 0.24, 0.55, 1 }, { 0.28, 0.82, 0.29 }, { 0.76, 0.36, 0.95 }, { 1, 0.29, 0.29 },
+        { 1, 0.88, 0.29 }, { 1, 0.60, 0.18 }, { 0.81, 0.84, 0.88 }, { 0.95, 0.95, 0.95 } }
+    local function groundLook(bt, c)
+        W.Fill(bt.bgTex, { c[1] * 0.25, c[2] * 0.25, c[3] * 0.25, 0.95 })
+        W.SetBorderColor(bt, { c[1], c[2], c[3], 1 })
+        bt.arrow = bt:CreateTexture(nil, "OVERLAY")
+        bt.arrow:SetSize(11, 11)
+        bt.arrow:SetPoint("BOTTOMRIGHT", bt, "BOTTOMRIGHT", 1, -1)
+        bt.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+    end
     local GNAMES = { "Blue (square)", "Green (triangle)", "Purple (diamond)", "Red (cross)", "Yellow (star)", "Orange (circle)", "Silver (moon)", "White (skull)" }
     -- rovnaké poradie ako značky na cieľ: lebka, kríž, štvorec, mesiac, trojuholník, diamant, kruh, hviezda
     for _, i in ipairs({ 8, 4, 1, 7, 2, 3, 6, 5 }) do
         local bt = markBtn(MarkIcon(GROUND_ICON[i]), true)
+        groundLook(bt, GCOLOR[i])
         bt:RegisterForClicks("AnyUp", "AnyDown")
         bt:SetAttribute("type", "worldmarker")
         bt:SetAttribute("marker", i)
@@ -1173,7 +1185,20 @@ function RC:AddMarkSections(b, panel)
         tipped(bt, GNAMES[i] .. " ground mark", "Click, then click on the ground to place it.")
         b.items[#b.items + 1] = { f = bt, size = MARK_SIZE, sec = "ground" }
     end
-    local gclr = markBtn("Interface\\RaidFrame\\ReadyCheck-NotReady", true)
+    -- zmazať všetky: osem farebných bodiek prečiarknutých (nie červený krížik, ten sa pletie so značkou Cross)
+    local gclr = markBtn(nil, true)
+    for k = 1, 8 do
+        local dot = gclr:CreateTexture(nil, "ARTWORK")
+        dot:SetSize(4, 4)
+        dot:SetPoint("TOPLEFT", gclr, "TOPLEFT", 5 + ((k - 1) % 4) * 5, -9 - math.floor((k - 1) / 4) * 6)
+        local c = GCOLOR[k]
+        dot:SetColorTexture(c[1], c[2], c[3], 1)
+    end
+    local slash = gclr:CreateTexture(nil, "OVERLAY")
+    slash:SetSize(2, MARK_SIZE + 4)
+    slash:SetPoint("CENTER")
+    slash:SetColorTexture(1, 0.35, 0.35, 1)
+    if slash.SetRotation then slash:SetRotation(math.rad(-45)) end
     gclr:RegisterForClicks("AnyUp", "AnyDown")
     gclr:SetAttribute("type", "worldmarker")
     gclr:SetAttribute("action", "clear")

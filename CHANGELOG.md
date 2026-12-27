@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.2 (in progress)
+
+- Raid control panel: **ground marks look different from unit marks** - tinted background and a frame in the color of the mark on the ground, a small down arrow, and a greenish section box. Clear ground marks is now eight crossed-out colored dots (it no longer looks like the red Cross mark).
+
 ## v0.7.1
 
 - **Raid cooldowns** window (Settings: Show the raid cooldowns window, for everyone; also a button on the raid control panel, /gsr cd): druid Rebirth (battle res), shaman Reincarnation (Ankh), warlock Soulstone and paladin Divine Intervention of everyone in the group - Ready or the time left. Players with GuildSR report their exact cooldown and "no Soulstone / no Ankh" in the bags, only when it changes (the game doesn't let addons read the combat log). The small options button on the window chooses which of the four cooldowns to track; turned-off ones, and the whole window turned off in Settings, ignore the messages from the others. Move it in the game's Edit Mode (it shows there with a blue frame).
