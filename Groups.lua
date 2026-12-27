@@ -164,7 +164,7 @@ local function GroupScore(m, w)
         if not FLEX[p.class or ""] then
             if k == "melee" or k == "tank" then physMix = physMix + 1 elseif k == "ranged" then rangedMix = rangedMix + 1 end
         end
-        if p.class == "SHAMAN" then shaman = true end
+        if p.class == "SHAMAN" and p.role ~= "MDPS" then shaman = true end -- Mana Spring (healer / elemental shaman)
         if p.class == "PALADIN" then paladin = true end
         if p.class == "WARLOCK" then lock = true end
         if p.class == "PRIEST" and p.role == "RDPS" then shadow = true end
@@ -395,8 +395,8 @@ end
 G.BUFFS = {
     -- iba skupina
     { key = "manaspring", kind = "party", icon = "Spell_Nature_ManaRegenTotem", name = "Mana Spring, Mana Tide, Healing Stream",
-      desc = "Shaman totems for this group only (Mana Tide: restoration). Also Tremor, Grounding, Stoneskin / Windwall, Poison / Disease Cleansing.",
-      from = function(p) return p.class == "SHAMAN" end },
+      desc = "Healer and elemental shaman totems for this group only (Mana Tide: restoration). Also Tremor, Grounding, Stoneskin / Windwall, Poison / Disease Cleansing.",
+      from = function(p) return p.class == "SHAMAN" and p.role ~= "MDPS" end },
     { key = "aura", kind = "party", icon = "Spell_Holy_DevotionAura", name = "Paladin aura",
       desc = "Devotion (tanks, melee), Retribution (melee) or Concentration (casters, healers) - one aura per paladin, this group only.",
       from = function(p) return p.class == "PALADIN" end },
@@ -412,8 +412,8 @@ G.BUFFS = {
     { key = "shout", kind = "raid", icon = "Ability_Warrior_BattleShout", name = "Battle Shout", desc = "Attack power.",
       from = function(p) return p.class == "WARRIOR" end },
     { key = "totems", kind = "raid", icon = "Spell_Nature_Windfury", name = "Windfury, Grace of Air, Strength of Earth",
-      desc = "Shaman totems for the whole raid. Windfury and Grace of Air are both Air totems: one shaman puts down only one of them.",
-      from = function(p) return p.class == "SHAMAN" end },
+      desc = "Enhancement shaman totems for the whole raid. Windfury and Grace of Air are both Air totems: one shaman puts down only one of them.",
+      from = function(p) return p.class == "SHAMAN" and p.role == "MDPS" end },
     { key = "crit", kind = "raid", icon = "Spell_Nature_UnyeildingStamina", name = "Leader of the Pack / Moonkin Aura",
       desc = "3% crit (feral: melee and ranged, balance: spells). They don't stack - one druid is enough.",
       from = function(p) return p.class == "DRUID" and (p.role == "MDPS" or p.role == "TANK" or p.role == "RDPS") end },
@@ -464,7 +464,9 @@ function G:Hints(members, ctx)
         if p.role == "HEAL" or (p.role == "RDPS" and p.class ~= "HUNTER") then mana = mana + 1 end
         if p.role == "MDPS" or p.role == "TANK" then phys = phys + 1 end
     end
-    if mana >= 2 and not has.SHAMAN and ctx and ctx.shamans then notes[#notes + 1] = "Casters / healers without Mana Spring." end
+    local spring = false
+    for _, p in ipairs(members) do if p.class == "SHAMAN" and p.role ~= "MDPS" then spring = true end end
+    if mana >= 2 and not spring and ctx and ctx.shamans then notes[#notes + 1] = "Casters / healers without Mana Spring." end
     if roles.TANK and not has.PALADIN and ctx and ctx.paladins then notes[#notes + 1] = "Tanks without a paladin: no Devotion Aura." end
     if phys >= 3 and not has.PALADIN and ctx and ctx.paladins and not roles.TANK then notes[#notes + 1] = "Melee without a paladin aura." end
     return buffs, notes

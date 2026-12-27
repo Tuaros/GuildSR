@@ -402,7 +402,7 @@ function UI:RefreshGroups()
     local ctx = {}
     for n in pairs(map) do
         local c = info[n] and info[n].class
-        if c == "PALADIN" then ctx.paladins = true elseif c == "SHAMAN" then ctx.shamans = true end
+        if c == "PALADIN" then ctx.paladins = true elseif c == "SHAMAN" and info[n].role ~= "MDPS" then ctx.shamans = true end
     end
     for g, box in ipairs(self.gbBoxes) do
         local names = {}
