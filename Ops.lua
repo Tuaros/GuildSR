@@ -121,7 +121,9 @@ function ns:ApplyOp(op, sender)
     if ok then
         -- čas poslednej zmeny raidu od officera (pri spájaní dát vyhrá novšia verzia raidu;
         -- SR a signupy hráčov sa spájajú zvlášť po hráčoch)
-        if type(op.id) == "string" and st.raids[op.id] and op.op ~= "sr" and op.op ~= "signup" then
+        -- (automatický zámok SR nie: stará kópia raidu by inak prebila novšie dáta zástupcu)
+        if type(op.id) == "string" and st.raids[op.id] and op.op ~= "sr" and op.op ~= "signup"
+            and not (op.op == "status" and op.auto) then
             local rr = st.raids[op.id]
             rr.mt = math.max(tonumber(rr.mt) or 0, ns.OpNow())
         end

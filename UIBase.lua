@@ -947,7 +947,6 @@ function UI:ParseRaidDate(dayText, timeText)
     return t
 end
 
--- Termín z políčok Date / Time: prázdny dátum = dnes, prázdny čas = aktuálny čas
 -- Rozdiel času servera (realm) oproti času tohto počítača v minútach (napr. UK hráč na serveri v CET: +60)
 function ns.ServerOffset()
     if not GetGameTime then return nil end
@@ -966,6 +965,7 @@ function ns.ServerTimeText(when)
     return date("%H:%M", when + off * 60)
 end
 
+-- Termín z políčok Date / Time: prázdny dátum = dnes, prázdny čas = aktuálny čas
 function UI:RaidDateFromInput(day, tm)
     local now = ns.Now()
     if day == "" then day = date("%d.%m.", now) end

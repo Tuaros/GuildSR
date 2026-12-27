@@ -536,6 +536,10 @@ function UI:RescheduleRaid(r, when, confirmed)
         end
     end
     if ns:DoOp({ op = "reschedule", id = r.id, date = when }) then
+        -- staršie verzie (do 0.7.2) presun nepoznajú: pošle sa im celý raid, ktorý už poznajú
+        if ns:IsSource() and ns:S().raids[r.id] then
+            ns:DoOp({ op = "raidsync", id = r.id, raid = ns.DeepCopy(ns:S().raids[r.id]) })
+        end
         ns:Print("If you made an in-game calendar event for this raid, move it in the calendar too.")
         local txt = string.format("[GuildSR] %s moved to %s. Signups and SRs stay - change yours if you can't come.",
             ns.Loot:InstanceName(r.instance), date("%A %d.%m. %H:%M", when))
@@ -577,7 +581,7 @@ function UI:RescheduleMenu(anchor, r)
                 UI:RescheduleRaid(r, when)
             end)
         end },
-        { text = H.muted .. "Signups and SRs stay. Locked SRs open again and lock at the new time.|r" },
+        { text = H.muted .. "Signups and SRs stay. Locked SRs open again (if the raid hasn't started) and lock at the new time.|r" },
     })
 end
 

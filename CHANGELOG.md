@@ -1,10 +1,13 @@
 # Changelog
 
-## v0.7.3 (in progress)
+## v0.7.3
 
-- **Move a raid to another day**: Raid tab -> Move (or Officer tab -> Planned raids -> Edit -> Move to another day): next day, in 2 days, in a week (same time) or any date and time. Signups and SRs stay, locked SRs open again and lock by themselves at the new time. The addon tells everyone in chat, and you can announce the new date in guild chat.
-- **Loot at the start of the raid**: when you lead the raid (raid leader) and the raid start time comes, GuildSR asks once how you hand out the loot: master loot (you loot the boss, GuildSR gives the items) or a collector (pick the player). /gsr loot asks again.
-- Plan a raid: the time is your computer's time (everyone sees the raid in their own time), and the server time is shown next to it. The Signups tab also shows the raid in your time with the server time next to it.
+- **Move a raid to another day**: Raid tab -> Move (or Officer tab -> Planned raids -> Edit -> Move to another day): next day, in 2 days, in a week (same time) or any date and time. Signups and SRs stay. If the raid hasn't started yet, locked SRs open again and lock by themselves at the new time. Everyone with GuildSR gets a chat message, and you can announce the new date in guild chat. GuildSR warns when another raid of the same instance is within 12 hours, or when the raid already has attendance.
+- **Loot at the start of the raid**: when you lead the group (raid or party) and the raid's start time comes, GuildSR asks once how you hand out the loot: master loot (you loot the boss, GuildSR gives the items) or a collector (pick the player). It asks only for the raid that belongs to your group, and again after the raid is moved. /gsr loot asks any time.
+- **Times**: you plan the raid in your computer's time and everyone sees it in their own time; the server time is shown next to it in Plan a raid and in the Signups tab. In-game calendar events are now created in server time (they were an hour off for players whose time differs from the server).
+- Fix: an automatic SR lock no longer makes an old copy of the raid win over newer data from a substitute raid lead.
+- Fix: when two copies of a raid were changed in the same second, the one with the award / attendance wins (a member who missed an award got it back only after the next change).
+- Players still on v0.7.2 get a moved raid right away too (the data owner sends the whole raid after the move).
 
 ## v0.7.2
 

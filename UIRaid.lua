@@ -106,7 +106,7 @@ function UI:BuildRaidPage(p)
     end)
     self.rManager:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.rMove = add("Move", 64, function(btn) UI:RescheduleMenu(btn, ns:GetRaid(UI.selectedRaid)) end)
-    W.Tip(self.rMove, "Move raid", "Moves the raid to another day or time (for example not enough players today). Signups and SRs stay; locked SRs open again and lock at the new time. You can announce the new date in guild chat.")
+    W.Tip(self.rMove, "Move raid", "Moves the raid to another day or time (for example not enough players today). Signups and SRs stay; locked SRs open again (if the raid hasn't started yet) and lock at the new time. You can announce the new date in guild chat.")
     self.rClose = add("Close raid", 110, function() UI:CloseRaid() end, "primary")
 
     self.rPage = p

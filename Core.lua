@@ -300,6 +300,12 @@ local function pickNewer(a, ta, b, tb)
     return canon(a) >= canon(b)  -- rovnaký čas: rozhodne obsah (u všetkých rovnako)
 end
 
+local function RaidWeight(r)
+    local att = 0
+    for _ in pairs(type(r.attendance) == "table" and r.attendance or {}) do att = att + 1 end
+    return #(type(r.awards) == "table" and r.awards or {}) * 10000 + #(type(r.drops) == "table" and r.drops or {}) * 100 + att
+end
+
 -- Spojenie dvoch verzií toho istého raidu (o = ich, r = moja). Vráti výslednú verziu.
 function ns.MergeRaid(o, r)
     local base, other = o, r
@@ -310,13 +316,22 @@ function ns.MergeRaid(o, r)
     elseif rc and oc and (tonumber(r.closedAt) or 0) ~= (tonumber(o.closedAt) or 0) then
         -- obaja zatvorený: platí prvé zatvorenie
         if (tonumber(r.closedAt) or 0) < (tonumber(o.closedAt) or 0) then base, other = r, o end
+    elseif (tonumber(r.mt) or 0) == (tonumber(o.mt) or 0) and RaidWeight(r) ~= RaidWeight(o) then
+        -- rovnaký čas zmeny: vyhrá kópia s viac výhrami / dropmi / dochádzkou (tej druhej chýbala zmena z tej istej sekundy)
+        if RaidWeight(r) > RaidWeight(o) then base, other = r, o end
     elseif pickNewer(r, r.mt, o, o.mt) then
         base, other = r, o
     end
+    -- termín raidu: novší presun vyhrá (aj keď inú zmenu raidu urobil officer so staršou verziou, aj v zatvorenom raide)
+    if (tonumber(other.dateAt) or 0) > (tonumber(base.dateAt) or 0) then
+        base.date, base.dateAt = other.date, other.dateAt
+    end
     if base.status ~= "closed" then
-        -- termín raidu: novší presun vyhrá (aj keď inú zmenu raidu urobil officer so staršou verziou)
-        if (tonumber(other.dateAt) or 0) > (tonumber(base.dateAt) or 0) then
-            base.date, base.dateAt = other.date, other.dateAt
+        -- zamknutie SR sa pri spájaní nestratí (napr. automatický zámok na kópii, ktorá inak prehrala),
+        -- ak nie je staršie ako presun raidu
+        if base.status == "open" and not base.lockedAt and other.status == "locked"
+            and (tonumber(other.lockedAt) or 0) > (tonumber(base.dateAt) or 0) then
+            base.status, base.lockedAt = "locked", other.lockedAt
         end
         -- SR po hráčoch: novší výber vyhrá
         base.sr = type(base.sr) == "table" and base.sr or {}

@@ -1123,7 +1123,7 @@ function S:AutoLock()
         local doneFor = done.autoLocked[id]
         if r.status == "open" and not r.lockedAt and doneFor ~= start and now >= lockAt and now < start + 12 * 3600 then
             done.autoLocked[id] = start
-            if ns:DoOp({ op = "status", id = id, status = "locked" }) then
+            if ns:DoOp({ op = "status", id = id, status = "locked", auto = true }) then
                 ns:Print(string.format("SRs for %s %s are now locked (auto lock). Unlock SR in the Raid tab opens them again.",
                     ns.Loot:InstanceName(r.instance), date("%H:%M", start)), "important")
             end
