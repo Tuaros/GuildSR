@@ -101,7 +101,7 @@ function UI:BuildGroupsPage(p)
     self.gbh = self:PageHeader(p, true)
     self.gbh.crumb:SetText("Groups")
     self.gbh.title:SetText("Raid groups")
-    self.gbh.sub:SetText("Plan the 8 raid groups, share the plan and move everyone into place with one click")
+    self.gbh.sub:SetText("Plan the groups, share them and move everyone with one click")
 
     -- vľavo: hráči bez skupiny
     local pool = W.Panel(p)
@@ -230,13 +230,13 @@ function UI:BuildGroupsPage(p)
     local order = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
     local px = 0
     for ci, cls in ipairs(order) do
-        if ci > 1 then px = px + 6 end
+        if ci > 1 then px = px + 4 end
         for _, sp in ipairs(ns.Signups.SPECS[cls] or {}) do
             local spec, role, icon = sp[1], sp[2], sp[3]
             local ib = CreateFrame("Button", nil, pal)
-            ib:SetSize(20, 20)
+            ib:SetSize(18, 18)
             ib:SetPoint("LEFT", pal, "LEFT", px, 0)
-            px = px + 22
+            px = px + 19
             W.Skin(ib, C.panel2, C.border2)
             local cc = type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[cls]
             if cc then W.SetBorderColor(ib, { cc.r, cc.g, cc.b, 1 }) end
