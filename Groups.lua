@@ -497,10 +497,11 @@ function G:CanApply()
     return true
 end
 
-function G:Apply(map)
+function G:Apply(map, only)
     local ok, err = self:CanApply()
-    if not ok then ns:Print(err, "important") return end
-    applying = { map = map, steps = 0, moved = 0 }
+    if not ok then if not only then ns:Print(err, "important") end return end
+    if applying then return end
+    applying = { map = map, steps = 0, moved = 0, only = only }
     self:ApplyStep()
 end
 
@@ -527,7 +528,7 @@ function G:ApplyStep()
         end
     end
     for _, r in ipairs(rows) do
-        if r.target and r.target ~= r.sub then
+        if r.target and r.target ~= r.sub and (not a.only or a.only[r.name]) then
             if (count[r.target] or 0) < G.SIZE then
                 SetRaidSubgroup(r.i, r.target)
             else
@@ -544,8 +545,53 @@ function G:ApplyStep()
             return
         end
     end
-    ns:Print(a.moved > 0 and string.format("Raid groups applied (%d move%s).", a.moved, a.moved == 1 and "" or "s")
-        or "Everyone is already in their group.", "important")
+    if a.only then
+        if a.moved > 0 then ns:Print(string.format("Moved %d new player%s into the planned group.", a.moved, a.moved == 1 and "" or "s")) end
+    else
+        ns:Print(a.moved > 0 and string.format("Raid groups applied (%d move%s).", a.moved, a.moved == 1 and "" or "s")
+            or "Everyone is already in their group.", "important")
+    end
     applying = nil
     if ns.UI then ns.UI:Refresh() end
 end
+
+---------------------------------------------------------------------------
+-- Auto groups (prepínač v záložke Groups): kto príde do raidu (napr. po Invite signups),
+-- ide hneď do svojej naplánovanej skupiny. Ostatných nehýbe.
+---------------------------------------------------------------------------
+-- plán raidu, ktorý práve beží: najbližší otvorený raid s plánom skupín (-6 h až +12 h od začiatku)
+function G:CurrentPlan()
+    local now, best, bd = ns.Now(), nil, nil
+    for _, r in pairs(ns:S().raids) do
+        if r.status ~= "closed" and type(r.groups) == "table" and next(r.groups) then
+            local dd = now - (ns.RaidDate(r) or 0)
+            if dd > -12 * 3600 and dd < 6 * 3600 and (not bd or math.abs(dd) < bd) then best, bd = r, math.abs(dd) end
+        end
+    end
+    return best and best.groups
+end
+
+local seen
+local watch = CreateFrame("Frame")
+watch:RegisterEvent("GROUP_ROSTER_UPDATE")
+local queued
+watch:SetScript("OnEvent", function()
+    if queued then return end
+    queued = true
+    C_Timer.After(1.5, function()
+        queued = false
+        if not IsInRaid() then seen = nil return end
+        local now = {}
+        for i = 1, GetNumGroupMembers() do
+            local raw = GetRaidRosterInfo(i)
+            local n = raw and ns.Short(raw)
+            if n and not ns.IsSecret(n) then now[n] = true end
+        end
+        local fresh = {}
+        if seen then for n in pairs(now) do if not seen[n] then fresh[n] = true end end end
+        seen = now
+        if not (GuildSRDB.ui and GuildSRDB.ui.autoGroups) or not next(fresh) then return end
+        local map = G:CurrentPlan()
+        if map and G:CanApply() then G:Apply(map, fresh) end
+    end)
+end)

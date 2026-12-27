@@ -76,6 +76,7 @@ H.TOPICS = {
         "Drag a player from the list into a group (or click the player, then the group). Right-click sends them back to the list.",
         btn("Auto") .. " builds the groups from the buffs that reach only the party: tanks and melee with a paladin, casters with a healer or elemental shaman (Mana Spring) and the shadow priest, healers together. " .. btn("Ideas...") .. " has other layouts.",
         "Not everyone signed up yet? Drag a " .. btn("spec icon") .. " (top right) into a group to plan a slot for that spec.",
+        "Turn on " .. btn("Auto groups") .. " and everyone who joins the raid (for example after Invite signups) goes straight into their group.",
         btn("Save & share") .. " shows everyone their group. " .. btn("From raid") .. " takes the current game groups. " .. btn("Apply to raid") .. " moves the players in the game raid (raid leader or assistant, not in combat).",
         "",
         Y .. "The buff cells" .. E,
@@ -133,7 +134,10 @@ H.TOPICS = {
         "Pick the minutes and everyone with GuildSR sees a countdown bar. Click Break again to change or cancel it.",
         "",
         Y .. "Commands" .. E,
-        btn("/gsr rc") .. " ready check, " .. btn("/gsr buffs") .. " buff overview, " .. btn("/gsr break") .. " break, " .. btn("/gsr panel") .. " show the panel.",
+        Y .. "Raid cooldowns" .. E,
+        "Turn on " .. btn("Show raid cooldowns") .. " in Settings: battle res, Ankh, Soulstone and Divine Intervention of the group, Ready or the time left. Drag it anywhere.",
+        "",
+        btn("/gsr rc") .. " ready check, " .. btn("/gsr buffs") .. " buff overview, " .. btn("/gsr break") .. " break, " .. btn("/gsr panel") .. " show the panel, " .. btn("/gsr cd") .. " raid cooldowns.",
     } },
 }
 

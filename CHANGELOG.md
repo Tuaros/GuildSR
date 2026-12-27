@@ -2,6 +2,8 @@
 
 ## v0.7.1 (in progress)
 
+- **Raid cooldowns** window (Settings: Show raid cooldowns, for everyone; also a button on the raid control panel, /gsr cd): druid Rebirth (battle res), shaman Reincarnation (Ankh), warlock Soulstone and paladin Divine Intervention of everyone in the group - Ready or the time left. It reads the combat log, so it works without messages between addons; players with GuildSR also report their exact cooldown (after a reload too) and "no Soulstone / no Ankh" in the bags, only when it changes. Players not seen using it since you logged in show as probably ready. Drag it anywhere; in the game's Edit Mode it shows with a blue frame.
+- **Auto groups** (Groups tab, left of Apply to raid): when it is ON, everyone who joins the raid - for example after Invite signups - goes straight into their group from the saved plan of the current raid. Players already in the raid are not moved. OFF: as before.
 - How To guide: new **Groups** page (your group, planning the groups, Auto, spec slots, Apply to raid, what the buff colors mean). Raider: the Your reserves list. Officer: Discord names, Auto lock SR, Edit on a planned raid (SR per player, +1 rule).
 
 ## v0.7.0

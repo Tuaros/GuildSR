@@ -38,5 +38,6 @@ UISignups.lua
 UIGroups.lua
 Tooltip.lua
 RaidCheck.lua
+Cooldowns.lua
 HowTo.lua
 Minimap.lua

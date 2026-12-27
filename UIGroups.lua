@@ -281,6 +281,12 @@ function UI:BuildGroupsPage(p)
     end
     end
     pal:SetWidth(width)
+    self.gbAutoGroups = W.Btn(p, "Auto groups", 120, function()
+        GuildSRDB.ui.autoGroups = not GuildSRDB.ui.autoGroups or nil
+        UI:RefreshGroups()
+    end, nil, 30)
+    self.gbAutoGroups:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16 - 130 - 8, 22)
+    W.Tip(self.gbAutoGroups, "Auto groups", "On (lit): everyone who joins the raid - for example after Invite signups - goes straight into their planned group (the saved plan of the current raid). Players already in the raid are not moved.\n\nOff: players join the group the game puts them in; use Apply to raid to move everyone.")
     self.gbApply = W.Btn(p, "Apply to raid", 130, function() UI:GBApply() end, "success", 30)
     self.gbApply:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16, 22)
     W.Tip(self.gbApply, "Apply to raid", "Moves the players in your game raid into their planned groups (raid leader or assistant, not in combat). Players who are not in the raid are skipped.")
@@ -590,4 +596,7 @@ function UI:RefreshGroups()
     self.gbRevert:SetEnabled(edit and d and d.dirty or false)
     self.gbFromRaid:SetEnabled(IsInRaid())
     self.gbApply:SetEnabled(next(map) ~= nil and G:CanApply() or false)
+    local auto = GuildSRDB.ui.autoGroups and true or false
+    W.SetActive(self.gbAutoGroups, auto)
+    self.gbAutoGroups:SetText(auto and "Auto groups: ON" or "Auto groups: OFF")
 end

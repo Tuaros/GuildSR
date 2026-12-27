@@ -23,7 +23,7 @@ local GUILD_ONLY = { OP = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR
 -- FULL príde buď celej guilde, alebo šepotom iba tomu, kto ho potrebuje
 local GUILD_OR_WHISPER = { FULL = true, ACK = true, SUACK = true, BACKUP = true }
 -- od hráča z iného realmu (cross-realm skupina) iba toto
-local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true, RCINFO = true, BREAK = true }
+local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true, RCINFO = true, BREAK = true, CD = true, CDREQ = true }
 local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
 local inbox = {}
 local msgCounter = 0
@@ -738,6 +738,13 @@ end
 
 handlers.RCINFO = function(d, sender)
     if ns.RaidCheck then ns.RaidCheck:OnInfo(d, sender) end
+end
+-- raid cooldowny (battle res, Ankh, Soulstone, Divine Intervention)
+handlers.CD = function(d, sender)
+    if ns.Cooldowns then ns.Cooldowns:OnInfo(d, sender) end
+end
+handlers.CDREQ = function()
+    if ns.Cooldowns then C_Timer.After(math.random() * 2, function() ns.Cooldowns:Report(true) end) end
 end
 
 -- Kópia dát od data ownera (zálohu robí iba on): officer / GM si ju vyžiada, keď sú obaja online

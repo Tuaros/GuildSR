@@ -512,6 +512,7 @@ function RC:BarButtons()
         { "Pull 5", function() RC:Pull(5) end, "Interface\\Icons\\Ability_Warrior_Charge", "5 second pull timer for the whole group.", "5" },
         { "Stop pull", function() RC:Pull(0) end, "Interface\\RaidFrame\\ReadyCheck-NotReady", "Cancels the pull timer.", nil, true },
         { "Role poll", function() RC:RolePoll() end, "ROLES", "Asks everyone in the group to pick their role (tank / healer / damage)." },
+        { "Raid cooldowns", function() if ns.Cooldowns then ns.Cooldowns:Toggle() end end, "Interface\\Icons\\Spell_Nature_Reincarnation", "Shows the battle res (Rebirth), Ankh, Soulstone and Divine Intervention cooldowns of the group. Players need GuildSR to report theirs." },
         { "Break", function() RC:AskBreak() end, "Interface\\Icons\\INV_Misc_PocketWatch_01", "Starts a break: you pick how many minutes and everyone with GuildSR sees a countdown bar. Click again to change or cancel it (0)." },
         { "GuildSR", function() if ns.UI then ns.UI:Toggle() end end, "Interface\\AddOns\\GuildSR\\Media\\GuildSR", "Opens the GuildSR window.", nil, true },
     }

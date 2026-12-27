@@ -959,6 +959,8 @@ SlashCmdList.GUILDSR = function(msg)
     cmd = (cmd or ""):lower()
     if cmd == "" then
         ns.UI:Toggle()
+    elseif cmd == "cd" or cmd == "cooldowns" then
+        if ns.Cooldowns then ns.Cooldowns:Toggle() end
     elseif cmd == "help" or cmd == "howto" or cmd == "guide" then
         if ns.HowTo then ns.HowTo:Toggle() end
     elseif cmd == "roll" then
