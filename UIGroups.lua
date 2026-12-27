@@ -180,8 +180,8 @@ function UI:BuildGroupsPage(p)
         if tip then W.Tip(b, tipTitle or text, tip) end
         return b
     end
-    self.gbAuto = add("Auto", 70, function() UI:GBUsePreset("balanced") end, nil, "Auto",
-        "Splits everyone automatically: a healer in every group, tanks spread out, then melee and ranged. Bench and Tentative go last.")
+    self.gbAuto = add("Auto", 70, function() UI:GBUsePreset("smart") end, nil, "Auto",
+        "Splits everyone automatically by the buffs that reach only the party: tanks and melee with a paladin (Devotion / Retribution), casters with a shaman (Mana Spring) and the shadow priest, healers together with a shaman and a paladin. Bench and Tentative go last.")
     self.gbIdeas = add("Ideas...", 90, function(btn) UI:GBIdeasMenu(btn) end, nil, "Ideas",
         "Ready-made ways to build the groups, with a short explanation of each.")
     self.gbFromRaid = add("From raid", 96, function() UI:GBFromRaid() end, nil, "From raid",
@@ -425,7 +425,7 @@ function UI:RefreshGroups()
     else lines[#lines + 1] = H.muted .. "No plan for this raid yet." .. (edit and " Use Auto or Ideas..., or drag players into the groups." or "") .. "|r" end
     if self.gbNote and edit then lines[#lines + 1] = self.gbNote end
     if not edit and r then lines[#lines + 1] = H.muted .. "Only the data owner (or the officer running this raid) can change the plan.|r" end
-    lines[#lines + 1] = H.muted .. "Whole raid in WoW Forever (the group doesn't matter): Battle Shout, Trueshot Aura, Leader of the Pack, Moonkin Aura, Aspect of the Wild, Fire / Frost / Shadow Resistance Aura. Only the group: shaman totems, paladin auras, Blood Pact, Tranquility.|r"
+    lines[#lines + 1] = H.muted .. "Whole raid in WoW Forever (the group doesn't matter): Battle Shout, Trueshot Aura, Leader of the Pack / Moonkin Aura, Strength of Earth, Grace of Air, Windfury / Flametongue, resistances, Fortitude, Divine Spirit, Mark of the Wild, Arcane Intellect, Blessings. Only the group: Mana Spring / Mana Tide / Healing Stream, paladin auras, Dark Inspiration, Vampiric Embrace, Blood Pact.|r"
     self.gbInfo:SetText(table.concat(lines, "\n"))
     -- tlačidlá
     for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert }) do b:SetShown(edit) end

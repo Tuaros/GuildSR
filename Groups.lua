@@ -133,9 +133,156 @@ local function fill(plan, list, allowed)
     end
 end
 
+---------------------------------------------------------------------------
+-- "Smart" rozdelenie: hodnotí skupiny podľa buffov, ktoré platia iba na skupinu (WoW Forever),
+-- a hľadá najlepšie rozdelenie (výmeny hráčov, kým sa skóre zlepšuje).
+-- Iba skupina: Mana Spring / Mana Tide / Healing Stream (shaman), paladin aury (Devotion, Retribution,
+-- Concentration), Dark Inspiration (shadow priest - Spirit), Blood Pact (warlock), Tranquility, Prayer of Healing.
+-- Celý raid (na skupine nezáleží): Battle Shout, Trueshot Aura, Leader of the Pack / Moonkin Aura,
+-- Strength of Earth, Grace of Air, Windfury / Flametongue, resistance totemy a aury, Aspect of the Wild.
+---------------------------------------------------------------------------
+local function Kind(p)
+    if p.role == "TANK" then return "tank" end
+    if p.role == "HEAL" then return "heal" end
+    if p.role == "MDPS" then return "melee" end
+    return "ranged"
+end
+-- shaman a paladin sú "nositelia" skupinových buffov: kde stoja, nevadí miešanie
+local FLEX = { SHAMAN = true, PALADIN = true }
+local MANA = { heal = true, caster = true, hunter = true }
+
+-- skóre jednej skupiny (zoznam hráčov)
+local function GroupScore(m, w)
+    local sc, n = 0, #m
+    if n == 0 then return 0 end
+    local kinds, shaman, paladin, shadow, lock = {}, false, false, false, false
+    local physMix, rangedMix, hunters = 0, 0, 0
+    for _, p in ipairs(m) do
+        local k = Kind(p)
+        kinds[k] = (kinds[k] or 0) + 1
+        if p.class == "HUNTER" then hunters = hunters + 1 end
+        if not FLEX[p.class or ""] then
+            if k == "melee" or k == "tank" then physMix = physMix + 1 elseif k == "ranged" then rangedMix = rangedMix + 1 end
+        end
+        if p.class == "SHAMAN" then shaman = true end
+        if p.class == "PALADIN" then paladin = true end
+        if p.class == "WARLOCK" then lock = true end
+        if p.class == "PRIEST" and p.role == "RDPS" then shadow = true end
+    end
+    local mana = (kinds.heal or 0) + (kinds.ranged or 0) - hunters * 0.5
+    local phys = (kinds.melee or 0) + (kinds.tank or 0)
+    if shaman then sc = sc + mana * w.manaSpring end                    -- Mana Spring / Mana Tide
+    if paladin then sc = sc + phys * w.aura + (kinds.tank or 0) * w.aura + mana * w.aura * 0.6 end -- Devotion (tanky navyše) / Retribution / Concentration
+    if shadow then sc = sc + mana * w.spirit end                          -- Dark Inspiration
+    if lock then sc = sc + n * 0.2 end                                    -- Blood Pact
+    -- rovnaké roly spolu (melee pri bossovi, ranged spolu, healeri spolu)
+    for k, c in pairs(kinds) do
+        local pairBonus = (k == "heal" and w.healTogether) or (k == "tank" and w.tankTogether) or w.together
+        if k == "tank" then
+            -- tanky s melee sú v poriadku
+            sc = sc + (c - 1) * pairBonus + c * (kinds.melee or 0) * 0.6
+        else
+            sc = sc + c * (c - 1) / 2 * pairBonus
+        end
+    end
+    -- zmiešať melee a caster v jednej skupine je horšie (iná pozícia, iné buffy)
+    sc = sc - physMix * rangedMix * w.mix
+    -- druhý shaman / paladin v tej istej skupine nič nepridá
+    return sc
+end
+
+local function Optimize(players, w)
+    local list = {}
+    local late = {}
+    for _, p in ipairs(players) do
+        if p.status == "bench" or p.status == "tentative" then late[#late + 1] = p else list[#list + 1] = p end
+    end
+    local ng = math.max(1, math.min(G.MAX, math.ceil(#list / G.SIZE)))
+    -- začiatok: zoradiť podľa roly a postupne plniť skupiny
+    local order = { tank = 1, melee = 2, ranged = 3, heal = 4 }
+    table.sort(list, function(a, b)
+        local ka, kb = order[Kind(a)], order[Kind(b)]
+        if ka ~= kb then return ka < kb end
+        return a.name < b.name
+    end)
+    local best, bestTotal
+    -- viac začiatkov (postupne plniť / striedavo), z každého vylepšovať, nechať najlepší výsledok
+    for start = 0, 3 do
+    local groups = {}
+    for g = 1, ng do groups[g] = {} end
+    for i, p in ipairs(list) do
+        local g
+        if start == 0 then g = math.min(ng, math.floor((i - 1) / G.SIZE) + 1)
+        else g = ((i - 1 + start) % ng) + 1 end
+        while #groups[g] >= G.SIZE do g = g % ng + 1 end
+        table.insert(groups[g], p)
+    end
+    local score = {}
+    for g = 1, ng do score[g] = GroupScore(groups[g], w) end
+    -- vylepšovanie: výmena dvoch hráčov alebo presun do skupiny s voľným miestom
+    for _ = 1, 30 do
+        local improved = false
+        for a = 1, ng do
+            for b = a + 1, ng do
+                local A, B = groups[a], groups[b]
+                for i = 1, #A + 1 do
+                    for j = 1, #B + 1 do
+                        local pi, pj = A[i], B[j]
+                        if (pi or pj) and not (not pi and #A >= G.SIZE) and not (not pj and #B >= G.SIZE)
+                            and not (pi and not pj and #B >= G.SIZE) and not (pj and not pi and #A >= G.SIZE) then
+                            local nA, nB = {}, {}
+                            for k, p in ipairs(A) do if k ~= i then nA[#nA + 1] = p end end
+                            for k, p in ipairs(B) do if k ~= j then nB[#nB + 1] = p end end
+                            if pj then nA[#nA + 1] = pj end
+                            if pi then nB[#nB + 1] = pi end
+                            local sa, sb = GroupScore(nA, w), GroupScore(nB, w)
+                            if sa + sb > score[a] + score[b] + 0.001 then
+                                groups[a], groups[b], score[a], score[b] = nA, nB, sa, sb
+                                A, B = nA, nB
+                                improved = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if not improved then break end
+    end
+    local total = 0
+    for g = 1, ng do total = total + score[g] end
+    if not bestTotal or total > bestTotal + 0.001 then best, bestTotal = groups, total end
+    end
+    local groups = best
+    -- skupiny zoradiť: tanky prvé, potom melee, ranged, healeri
+    local function rank(m)
+        local t, me, h = 0, 0, 0
+        for _, p in ipairs(m) do local k = Kind(p) if k == "tank" then t = t + 1 elseif k == "melee" then me = me + 1 elseif k == "heal" then h = h + 1 end end
+        return -t * 100 - me * 10 + h
+    end
+    table.sort(groups, function(x, y) return rank(x) < rank(y) end)
+    local map = {}
+    for g, m in ipairs(groups) do for _, p in ipairs(m) do map[p.name] = g end end
+    -- Bench / Tentative do zvyšných miest
+    local size = {}
+    for _, g in pairs(map) do size[g] = (size[g] or 0) + 1 end
+    for _, p in ipairs(late) do
+        for g = 1, G.MAX do
+            if (size[g] or 0) < G.SIZE then map[p.name] = g size[g] = (size[g] or 0) + 1 break end
+        end
+    end
+    return map
+end
+
 G.PRESETS = {
     {
-        key = "balanced", name = "Balanced - a healer in every group",
+        key = "smart", name = "Smart - by party buffs (recommended)",
+        desc = "Melee with the tanks and a paladin (Devotion / Retribution Aura), casters and hunters with a shaman (Mana Spring) and the shadow priest (Dark Inspiration), healers together with a shaman and a paladin (Mana Spring, Mana Tide, Concentration Aura). Battle Shout, Trueshot, Leader of the Pack / Moonkin, Strength of Earth, Grace of Air and Windfury reach the whole raid, so they don't decide the groups.",
+        run = function(players)
+            return Optimize(players, { manaSpring = 1.2, aura = 1.0, spirit = 0.6, together = 0.5, healTogether = 0.6, tankTogether = 0.4, mix = 0.9 })
+        end,
+    },
+    {
+        key = "balanced", name = "Even - a healer in every group",
         desc = "One healer in each group (Tranquility and healing totems reach only the group), tanks spread over the first groups, then melee and ranged evenly. Good default for most raids.",
         run = function(players)
             local r, late = byRole(players)
@@ -150,7 +297,7 @@ G.PRESETS = {
     },
     {
         key = "roles", name = "By role - tank, melee and caster groups",
-        desc = "Group 1: tanks with a paladin healer (Devotion Aura). Then melee groups (warriors, rogues, ferals, enhancement, retribution) with a shaman (Windfury, Strength of Earth - totems reach only the group) and caster / hunter groups with a priest or druid. Every group gets one healer.",
+        desc = "Group 1: tanks with a paladin healer (Devotion Aura). Then melee groups with a paladin (Retribution Aura) and caster / hunter groups with a shaman healer (Mana Spring). Every group gets one healer - like the example layouts in the WoW Forever guides.",
         run = function(players)
             local r, late = byRole(players)
             local plan = newPlan(#players - #late)
@@ -169,8 +316,8 @@ G.PRESETS = {
             for _, p in ipairs(r.HEAL) do heal[#heal + 1] = p end
             local PREF = {
                 tank = { PALADIN = 1, DRUID = 2, PRIEST = 3, SHAMAN = 4 },
-                melee = { SHAMAN = 1, PALADIN = 2, DRUID = 3, PRIEST = 4 },
-                ranged = { PRIEST = 1, DRUID = 2, SHAMAN = 3, PALADIN = 4 },
+                melee = { PALADIN = 1, DRUID = 2, PRIEST = 3, SHAMAN = 4 },
+                ranged = { SHAMAN = 1, PRIEST = 2, DRUID = 3, PALADIN = 4 },
             }
             local function kind(g) return tankG[g] and "tank" or meleeG[g] and "melee" or "ranged" end
             local function take(g)
@@ -183,7 +330,7 @@ G.PRESETS = {
             end
             for g = 1, plan.groups do take(g) end
             for _, p in ipairs(heal) do
-                local pref = p.class == "SHAMAN" and meleeG or p.class == "PALADIN" and meleeG or rangedG
+                local pref = p.class == "PALADIN" and meleeG or rangedG
                 local ok = put(plan, p, emptiest(plan, pref)) or put(plan, p, emptiest(plan))
             end
             -- melee: melee skupiny, potom tank skupina; ranged: caster skupiny, potom čokoľvek
@@ -239,40 +386,44 @@ end
 -- Raid-wide vo Forever: Battle Shout, Windfury / Strength of Earth / Grace of Air / Flametongue totem,
 -- Trueshot Aura, Leader of the Pack, Moonkin Aura -> na skupine nezáleží.
 ---------------------------------------------------------------------------
--- vráti buffy (ikonka + názov + popis) a poznámky (upozornenia) pre skupinu
--- WoW Forever (overené v guilde): totemy shamana, Blood Pact, Tranquility, Devotion / Retribution /
--- Concentration Aura = iba skupina. Prayer of Healing lieči skupinu cieľa (priest môže liečiť hocijakú skupinu).
--- Celý raid: Battle Shout, Trueshot Aura, Leader of the Pack, Moonkin Aura, Aspect of the Wild, resistance aury.
+-- vráti buffy skupiny (ikonka + názov + popis) a poznámky (čo chýba)
+-- Iba skupina (WoW Forever): totemy Mana Spring, Mana Tide, Healing Stream, Tremor, Grounding, Stoneskin / Windwall,
+-- Poison / Disease Cleansing; Devotion / Retribution / Concentration Aura; Blood Pact; Dark Inspiration, Vampiric Embrace.
+-- Celý raid: Battle Shout, Trueshot, Leader of the Pack / Moonkin, Strength of Earth, Grace of Air, Windfury / Flametongue,
+-- resistance, Fortitude, Divine Spirit, Mark of the Wild, Arcane Intellect, Blessings.
 function G:Hints(members, ctx)
-    local has, roles, melee = {}, {}, 0
+    local has, roles, mana, phys = {}, {}, 0, 0
+    local shadow = 0
     for _, p in ipairs(members) do
         has[p.class or "?"] = (has[p.class or "?"] or 0) + 1
         roles[p.role or "?"] = (roles[p.role or "?"] or 0) + 1
-        if p.role == "MDPS" or p.role == "TANK" then melee = melee + 1 end
+        if p.role == "HEAL" or (p.role == "RDPS" and p.class ~= "HUNTER") then mana = mana + 1 end
+        if p.role == "MDPS" or p.role == "TANK" then phys = phys + 1 end
+        if p.class == "PRIEST" and p.role == "RDPS" then shadow = shadow + 1 end
     end
     local buffs, notes = {}, {}
-    if roles.HEAL then
-        buffs[#buffs + 1] = { icon = "Spell_Holy_PrayerOfHealing02", count = roles.HEAL, name = roles.HEAL .. " healer" .. (roles.HEAL > 1 and "s" or ""),
-            desc = "Tranquility (druid) and healing totems (shaman) reach only their own group. Prayer of Healing heals the group of the priest's target, so priests can heal any group." }
-    end
     if has.SHAMAN then
-        buffs[#buffs + 1] = { icon = "Spell_Nature_Windfury", count = has.SHAMAN, name = "Shaman totems (party)",
-            desc = "All totems work only on the shaman's group: Windfury, Strength of Earth, Grace of Air (melee), Mana Spring, Tranquil Air (casters and healers), healing and resistance totems." }
+        buffs[#buffs + 1] = { icon = "Spell_Nature_ManaRegenTotem", count = has.SHAMAN, name = "Mana Spring, Mana Tide, Healing Stream (party)",
+            desc = "Shaman totems for this group only: Mana Spring, Mana Tide, Healing Stream, Tremor, Grounding, Stoneskin / Windwall, Poison / Disease Cleansing. Strength of Earth, Grace of Air and Windfury / Flametongue reach the whole raid." }
     end
     if has.PALADIN then
         buffs[#buffs + 1] = { icon = "Spell_Holy_DevotionAura", count = has.PALADIN, name = "Paladin aura (party)",
-            desc = "Devotion, Retribution and Concentration Aura work only on the paladin's group. Fire, Frost and Shadow Resistance Aura reach the whole raid." }
+            desc = "One aura per paladin for this group: Devotion (tanks, melee), Retribution (melee) or Concentration (casters, healers). Resistance auras and Blessings reach the whole raid." }
+    end
+    if shadow > 0 then
+        buffs[#buffs + 1] = { icon = "Spell_Shadow_UnsummonBuilding", count = shadow, name = "Dark Inspiration, Vampiric Embrace (party)",
+            desc = "The shadow priest raises the Spirit of this group (mana) and heals it with Vampiric Embrace. Best with casters or healers." }
     end
     if has.WARLOCK then
-        buffs[#buffs + 1] = { icon = "Spell_Shadow_BloodBoil", count = has.WARLOCK, name = "Warlock (party)", desc = "Blood Pact (imp) works only on the warlock's group." }
+        buffs[#buffs + 1] = { icon = "Spell_Shadow_BloodBoil", count = has.WARLOCK, name = "Blood Pact (party)", desc = "The warlock's imp gives this group extra Stamina." }
     end
-    if #members > 0 and not roles.HEAL then notes[#notes + 1] = "No healer: no Tranquility or healing totems here." end
-    if roles.TANK and not has.PALADIN and ctx and ctx.paladins then
-        notes[#notes + 1] = "Tanks without a paladin: no Devotion Aura."
+    if roles.HEAL then
+        buffs[#buffs + 1] = { icon = "Spell_Holy_PrayerOfHealing02", count = roles.HEAL, name = roles.HEAL .. " healer" .. (roles.HEAL > 1 and "s" or ""),
+            desc = "Tranquility (druid) heals only its own group. Prayer of Healing heals the group of the priest's target, so priests can heal any group." }
     end
-    if melee >= 2 and not has.SHAMAN and ctx and ctx.shamans then
-        notes[#notes + 1] = "Melee without a shaman: no Windfury."
-    end
+    if mana >= 2 and not has.SHAMAN and ctx and ctx.shamans then notes[#notes + 1] = "Casters / healers without Mana Spring." end
+    if roles.TANK and not has.PALADIN and ctx and ctx.paladins then notes[#notes + 1] = "Tanks without a paladin: no Devotion Aura." end
+    if phys >= 3 and not has.PALADIN and ctx and ctx.paladins and not roles.TANK then notes[#notes + 1] = "Melee without a paladin aura." end
     return buffs, notes
 end
 
