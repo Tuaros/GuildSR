@@ -288,9 +288,10 @@ function UI:RefreshOfficer()
             table.insert(data, {
                 cols = { string.format("%s%s|r  %s", id == self.selectedRaid and H.white or H.text, ns.Loot:InstanceName(r.instance),
                     H.muted .. date("%a %d.%m. %H:%M", ns.RaidDate(r)) .. "|r"),
-                    (r.status == "open" and H.green .. "open" or H.yellow .. "locked") .. "|r " .. H.muted .. nSR .. " SR|r"
+                    (r.status == "open" and H.green .. "open" or H.yellow .. "locked") .. "|r " .. H.muted .. r.srCount .. " SR|r"
                     .. ((r.plusOne or tonumber(ns:S().config.plusOneMS) or 0) == 1 and (" " .. H.yellow .. "+1|r") or "") },
                 onClick = function(row) UI:PlannedRaidMenu(row, r) end,
+                tip = string.format("%d SR per player - %d player%s reserved so far.\nClick or Edit to change it.", r.srCount, nSR, nSR == 1 and "" or "s"),
                 btn = { text = "Delete", w = 60, style = "danger", enabled = ns:CanManage(r),
                     tip = "Deletes this raid for the whole guild, with its SRs and signups.", fn = function()
                     W.Confirm("Really delete raid " .. ns:RaidLabel(r) .. "?\nSRs and attendance will be lost (points stay).", function()
