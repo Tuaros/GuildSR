@@ -227,19 +227,35 @@ end
 -- Raid-wide vo Forever: Battle Shout, Windfury / Strength of Earth / Grace of Air / Flametongue totem,
 -- Trueshot Aura, Leader of the Pack, Moonkin Aura -> na skupine nezáleží.
 ---------------------------------------------------------------------------
-function G:Hints(members)
+-- vráti buffy (ikonka + názov + popis) a poznámky (upozornenia) pre skupinu
+function G:Hints(members, ctx)
     local has, roles = {}, {}
     for _, p in ipairs(members) do
         has[p.class or "?"] = true
         roles[p.role or "?"] = (roles[p.role or "?"] or 0) + 1
     end
-    local out = {}
-    if #members > 0 and not roles.HEAL then out[#out + 1] = { warn = true, text = "No healer - party heals won't reach this group" } end
-    if has.PALADIN then out[#out + 1] = { icon = "Spell_Holy_DevotionAura", text = "Paladin aura" } end
-    if has.SHAMAN then out[#out + 1] = { icon = "Spell_Nature_ManaRegenTotem", text = "Shaman (Mana Spring, healing totems)" } end
-    if has.WARLOCK then out[#out + 1] = { icon = "Spell_Shadow_BloodBoil", text = "Warlock (Blood Pact)" } end
-    if roles.HEAL then out[#out + 1] = { icon = "Spell_Holy_PrayerOfHealing02", text = roles.HEAL .. " healer" .. (roles.HEAL > 1 and "s" or "") } end
-    return out
+    local buffs, notes = {}, {}
+    if roles.HEAL then
+        buffs[#buffs + 1] = { icon = "Spell_Holy_PrayerOfHealing02", count = roles.HEAL, name = roles.HEAL .. " healer" .. (roles.HEAL > 1 and "s" or ""),
+            desc = "Party heals (Prayer of Healing, Tranquility ...) reach only their own group." }
+    end
+    if has.PALADIN then
+        buffs[#buffs + 1] = { icon = "Spell_Holy_DevotionAura", name = "Paladin aura (party)",
+            desc = "Devotion, Retribution and Concentration Aura work only on the paladin's group. Fire, Frost and Shadow Resistance Aura reach the whole raid." }
+    end
+    if has.SHAMAN then
+        buffs[#buffs + 1] = { icon = "Spell_Nature_ManaRegenTotem", name = "Shaman",
+            desc = "Windfury, Strength of Earth, Grace of Air and Flametongue Totem reach the whole raid in WoW Forever." }
+    end
+    if has.WARLOCK then
+        buffs[#buffs + 1] = { icon = "Spell_Shadow_BloodBoil", name = "Warlock", desc = "Blood Pact (imp)." }
+    end
+    if #members > 0 and not roles.HEAL then notes[#notes + 1] = "No healer - party heals won't reach this group." end
+    if roles.TANK and not has.PALADIN and ctx and ctx.paladins then
+        -- v raide je paladin, ale nie pri tankoch: Devotion Aura je iba na skupinu
+        notes[#notes + 1] = "Tanks without a paladin - no Devotion Aura."
+    end
+    return buffs, notes
 end
 
 ---------------------------------------------------------------------------

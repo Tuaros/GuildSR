@@ -6,7 +6,8 @@ local C = W.C
 local H = W.HEX
 local G = ns.Groups
 
-local POOL_W, BOX_W, BOX_H, ROW = 220, 191, 186, 22
+local POOL_W, BOX_W, BOX_H, ROW = 220, 191, 214, 22
+local BUFF_SIZE, MAX_BUFFS = 24, 6
 local ROLE_ORDER = { TANK = 1, HEAL = 2, MDPS = 3, RDPS = 4 }
 local ROLE_TAG = { TANK = "|cff60a5faT|r", HEAL = "|cff4ade80H|r", MDPS = "|cfff87171M|r", RDPS = "|cfffacc15R|r" }
 local ROLE_NAME = { TANK = "Tank", HEAL = "Healer", MDPS = "Melee", RDPS = "Ranged" }
@@ -104,7 +105,7 @@ function UI:BuildGroupsPage(p)
         local col, row = (g - 1) % 4, math.floor((g - 1) / 4)
         local box = CreateFrame("Button", nil, p)
         box:SetSize(BOX_W, BOX_H)
-        box:SetPoint("TOPLEFT", p, "TOPLEFT", 16 + POOL_W + 16 + col * (BOX_W + 8), -96 - row * (BOX_H + 10))
+        box:SetPoint("TOPLEFT", p, "TOPLEFT", 16 + POOL_W + 16 + col * (BOX_W + 8), -96 - row * (BOX_H + 8))
         W.Skin(box, C.panel, C.border2)
         box.title = W.Label(box, "Group " .. g, "GameFontNormal")
         box.title:SetPoint("TOPLEFT", 8, -6)
@@ -117,30 +118,54 @@ function UI:BuildGroupsPage(p)
             b:SetPoint("RIGHT", box, "RIGHT", -6, 0)
             box.btns[i] = b
         end
-        box.hints = W.Label(box, "", "GameFontHighlightSmall", C.muted)
-        box.hints:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -24 - G.SIZE * ROW - 4)
-        box.hints:SetPoint("RIGHT", box, "RIGHT", -8, 0)
-        box.hints:SetJustifyH("LEFT")
-        box.hints:SetJustifyV("TOP")
-        box.hints:SetSpacing(2)
+        -- bunka s buffmi (ikonky s tooltipom)
+        local top = -24 - G.SIZE * ROW - 2
+        box.buffCell = CreateFrame("Frame", nil, box)
+        box.buffCell:SetPoint("TOPLEFT", box, "TOPLEFT", 6, top)
+        box.buffCell:SetPoint("RIGHT", box, "RIGHT", -6, 0)
+        box.buffCell:SetHeight(BUFF_SIZE + 6)
+        W.Skin(box.buffCell, C.panel2, C.border2)
+        box.buffCell.none = W.Label(box.buffCell, "no party buffs", "GameFontDisableSmall")
+        box.buffCell.none:SetPoint("LEFT", 6, 0)
+        box.buffs = {}
+        for k = 1, MAX_BUFFS do
+            local bf = CreateFrame("Frame", nil, box.buffCell)
+            bf:SetSize(BUFF_SIZE, BUFF_SIZE)
+            bf:SetPoint("LEFT", box.buffCell, "LEFT", 3 + (k - 1) * (BUFF_SIZE + 4), 0)
+            bf.tex = bf:CreateTexture(nil, "ARTWORK")
+            bf.tex:SetAllPoints()
+            bf.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            bf.count = W.Label(bf, "", "NumberFontNormalSmall")
+            bf.count:SetPoint("BOTTOMRIGHT", 2, -1)
+            bf:EnableMouse(true)
+            bf:SetScript("OnEnter", function(self)
+                if not self.hint then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self.hint.name, 1, 1, 1)
+                GameTooltip:AddLine(self.hint.desc, 0.8, 0.8, 0.8, true)
+                GameTooltip:Show()
+            end)
+            bf:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            box.buffs[k] = bf
+        end
+        -- bunka s poznámkou (čo chýba)
+        box.noteCell = CreateFrame("Frame", nil, box)
+        box.noteCell:SetPoint("TOPLEFT", box.buffCell, "BOTTOMLEFT", 0, -3)
+        box.noteCell:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -6, 6)
+        W.Skin(box.noteCell, C.panel2, C.border2)
+        box.note = W.Label(box.noteCell, "", "GameFontHighlightSmall")
+        box.note:SetPoint("TOPLEFT", 6, -4)
+        box.note:SetPoint("BOTTOMRIGHT", -6, 4)
+        box.note:SetJustifyH("LEFT")
+        box.note:SetJustifyV("TOP")
         box.g = g
         box:SetScript("OnClick", function() if UI.gbSel and UI:GBCanEdit() then UI:GBAssign(UI.gbSel, g) end end)
-        box:SetScript("OnEnter", function(self)
-            if not self.hintList or #self.hintList == 0 then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText("Group " .. g, 1, 1, 1)
-            for _, h in ipairs(self.hintList) do GameTooltip:AddLine(h.text, h.warn and 1 or 0.8, h.warn and 0.4 or 0.8, h.warn and 0.4 or 0.8) end
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("In WoW Forever Battle Shout, Windfury / Strength of Earth / Grace of Air totems, Trueshot Aura, Leader of the Pack and Moonkin Aura reach the whole raid - the group doesn't matter for them.", 0.6, 0.6, 0.6, true)
-            GameTooltip:Show()
-        end)
-        box:SetScript("OnLeave", function() GameTooltip:Hide() end)
         self.gbBoxes[g] = box
     end
 
     -- popis / stav pod skupinami
     self.gbInfo = W.Label(p, "", "GameFontHighlightSmall", C.text)
-    self.gbInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 16 + POOL_W + 16, -96 - 2 * (BOX_H + 10) - 2)
+    self.gbInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 16 + POOL_W + 16, -96 - 2 * (BOX_H + 8) - 2)
     self.gbInfo:SetPoint("RIGHT", p, "RIGHT", -16, 0)
     self.gbInfo:SetJustifyH("LEFT")
     self.gbInfo:SetJustifyV("TOP")
@@ -356,7 +381,8 @@ function UI:RefreshGroups()
     local me = ns.PlayerName()
     local myGroup
     for n, g in pairs(map) do if ns.SameName(n, me) then myGroup = g end end
-    local warnings = 0
+    local ctx = {}
+    for n in pairs(map) do if info[n] and info[n].class == "PALADIN" then ctx.paladins = true end end
     for g, box in ipairs(self.gbBoxes) do
         local names = {}
         for n, v in pairs(map) do if v == g then names[#names + 1] = n end end
@@ -367,13 +393,23 @@ function UI:RefreshGroups()
             if names[i] then SetPlayer(b, names[i], info[names[i]]) members[#members + 1] = info[names[i]] else b:Hide() end
         end
         box.count:SetText(#names .. " / " .. G.SIZE)
-        box.hintList = G:Hints(members)
-        local parts = {}
-        for _, h in ipairs(box.hintList) do
-            if h.warn then parts[#parts + 1] = H.red .. h.text .. "|r" warnings = warnings + 1
-            elseif h.icon then parts[#parts + 1] = "|TInterface\\Icons\\" .. h.icon .. ":14:14|t" end
+        local buffs, notes = G:Hints(members, ctx)
+        for k, bf in ipairs(box.buffs) do
+            local h = buffs[k]
+            if h then
+                bf.hint = h
+                bf.tex:SetTexture("Interface\\Icons\\" .. h.icon)
+                bf.count:SetText(h.count and h.count > 1 and h.count or "")
+                bf:Show()
+            else
+                bf.hint = nil
+                bf:Hide()
+            end
         end
-        box.hints:SetText(table.concat(parts, " "))
+        box.buffCell.none:SetShown(#buffs == 0 and #names > 0)
+        if #names == 0 then box.note:SetText(H.muted .. "empty|r")
+        elseif #notes > 0 then box.note:SetText(H.red .. table.concat(notes, "\n") .. "|r")
+        else box.note:SetText(H.green .. "OK|r") end
         local a = self:Accent()
         if myGroup == g then W.SetBorderColor(box, a) box.title:SetText(H.yellow .. "Group " .. g .. " (you)|r")
         else W.SetBorderColor(box, (self.gbSel and edit) and { 0.35, 0.45, 0.6, 1 } or C.border2) box.title:SetText("Group " .. g) end
@@ -386,6 +422,7 @@ function UI:RefreshGroups()
     else lines[#lines + 1] = H.muted .. "No plan for this raid yet." .. (edit and " Use Auto or Ideas..., or drag players into the groups." or "") .. "|r" end
     if self.gbNote and edit then lines[#lines + 1] = self.gbNote end
     if not edit and r then lines[#lines + 1] = H.muted .. "Only the data owner (or the officer running this raid) can change the plan.|r" end
+    lines[#lines + 1] = H.muted .. "Raid-wide in WoW Forever (the group doesn't matter): Battle Shout, Windfury / Strength of Earth / Grace of Air / Flametongue Totem, Trueshot Aura, Leader of the Pack, Moonkin Aura, Fire / Frost / Shadow Resistance Aura.|r"
     self.gbInfo:SetText(table.concat(lines, "\n"))
     -- tlačidlá
     for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert }) do b:SetShown(edit) end
