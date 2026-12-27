@@ -290,11 +290,7 @@ function UI:RefreshOfficer()
                     H.muted .. date("%a %d.%m. %H:%M", ns.RaidDate(r)) .. "|r"),
                     (r.status == "open" and H.green .. "open" or H.yellow .. "locked") .. "|r " .. H.muted .. nSR .. " SR|r"
                     .. ((r.plusOne or tonumber(ns:S().config.plusOneMS) or 0) == 1 and (" " .. H.yellow .. "+1|r") or "") },
-                onClick = function(row)
-                    if not ns:CanManage(r) then return end
-                    UI:PlusOneMenu(row, r.plusOne, function(v) ns:DoOp({ op = "plusone", id = id, value = v }) end,
-                        ns.Loot:InstanceName(r.instance) .. " " .. date("%d.%m.", ns.RaidDate(r)))
-                end,
+                onClick = function(row) UI:PlannedRaidMenu(row, r) end,
                 btn = { text = "Delete", w = 60, style = "danger", enabled = ns:CanManage(r),
                     tip = "Deletes this raid for the whole guild, with its SRs and signups.", fn = function()
                     W.Confirm("Really delete raid " .. ns:RaidLabel(r) .. "?\nSRs and attendance will be lost (points stay).", function()
@@ -302,8 +298,8 @@ function UI:RefreshOfficer()
                         if UI.selectedRaid == id then UI.selectedRaid = nil GuildSRDB.ui.selectedRaid = nil end
                     end)
                 end },
-                btn2 = { text = "Open", w = 54, tip = "Opens this raid in the My SR tab (its loot table and your SR).",
-                    fn = function() UI:SelectRaid(id) UI.page = "sr" UI:Refresh() end },
+                btn2 = { text = "Edit", w = 54, tip = "Change SR per player or the +1 main spec rule for this raid, or open it in My SR.",
+                    fn = function(btn) UI:PlannedRaidMenu(btn, r) end },
             })
         end
     end
@@ -455,6 +451,42 @@ function UI:PlusOneText(v)
     if v == 1 then return "+1 MS: " .. H.green .. "on|r" end
     if v == 0 then return "+1 MS: " .. H.red .. "off|r" end
     return "+1 MS: guild rule " .. H.muted .. "(" .. (guild and "on" or "off") .. ")|r"
+end
+
+-- klik na naplánovaný raid: počet SR, +1 MS
+function UI:PlannedRaidMenu(anchor, r)
+    local id = r.id
+    if not ns:CanManage(r) then
+        self:ShowMenu(anchor, {
+            { text = H.muted .. "Only the data owner (or the officer who took over this raid) can change it.|r" },
+            { text = "Open in My SR", fn = function() UI:SelectRaid(id) UI.page = "sr" UI:Refresh() end },
+        })
+        return
+    end
+    local guild = (tonumber(ns:S().config.plusOneMS) or 0) == 1
+    local function plus(v) ns:DoOp({ op = "plusone", id = id, value = v }) end
+    self:ShowMenu(anchor, {
+        { text = H.muted .. ns.Loot:InstanceName(r.instance) .. " " .. date("%a %d.%m. %H:%M", ns.RaidDate(r)) .. "|r" },
+        { text = "SR per player: " .. H.white .. r.srCount .. "|r  (change...)", fn = function()
+            W.Ask("SR per player for this raid (1-20):", tostring(r.srCount), function(txt)
+                local n = tonumber(strtrim(txt or ""))
+                if not n or n < 1 or n > 20 or n % 1 ~= 0 then ns:Print("SR per player must be a number from 1 to 20.", "important") return end
+                if n == r.srCount then return end
+                if ns:DoOp({ op = "srcount", id = id, count = n }) then
+                    local over = {}
+                    for name, items in pairs(r.sr or {}) do if #items > n then over[#over + 1] = name .. " (" .. #items .. ")" end end
+                    table.sort(over)
+                    ns:Print(string.format("%s: %d SR per player.%s", ns:RaidLabel(r), n,
+                        #over > 0 and (" These players have more and keep them until they change their SR (you can edit it for them): " .. table.concat(over, ", ")) or ""), "important")
+                end
+            end)
+        end },
+        { text = H.muted .. "+1 main spec rule|r" },
+        { text = "Guild rule (" .. (guild and "on" or "off") .. ")", checked = r.plusOne == nil, fn = function() plus(nil) end },
+        { text = "On for this raid", checked = r.plusOne == 1, fn = function() plus(1) end },
+        { text = "Off for this raid", checked = r.plusOne == 0, fn = function() plus(0) end },
+        { text = "Open in My SR", fn = function() UI:SelectRaid(id) UI.page = "sr" UI:Refresh() end },
+    })
 end
 
 function UI:PlusOneMenu(anchor, cur, fn, title)

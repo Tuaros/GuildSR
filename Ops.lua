@@ -9,7 +9,7 @@ ns.Ops = Ops
 local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true,
     delitem = true, unaward = true, closesync = true, leader = true, raidsync = true,
     reset = true, resetpw = true,
 }
@@ -23,7 +23,7 @@ local SUBSTITUTE = {
 
 local MANAGED = {
     status = true, attend = true, attendBulk = true, close = true, award = true, delete = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true, srcount = true,
     unaward = true, closesync = true,
 }
 
@@ -588,6 +588,17 @@ function Ops.plusone(st, op)
     if r.status == "closed" then return false, "raid is closed" end
     local v = tonumber(op.value)
     r.plusOne = (v == 0 or v == 1) and v or nil
+    return true
+end
+
+-- zmena počtu SR na hráča v naplánovanom raide (existujúce SR sa nemažú)
+function Ops.srcount(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    if r.status == "closed" then return false, "raid is closed" end
+    local n = tonumber(op.count)
+    if not n or n < 1 or n > 20 or n % 1 ~= 0 then return false, "SR per player must be 1-20" end
+    r.srCount = n
     return true
 end
 
