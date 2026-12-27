@@ -1009,3 +1009,34 @@ function S:PairDiscord(uid, char)
     end
     if moved > 0 then ns:Print(string.format("%s is now %s (signup moved in %d raid%s).", rec.d, char, moved, moved == 1 and "" or "s")) end
 end
+
+---------------------------------------------------------------------------
+-- Automatické zamknutie SR 2 min po začiatku raidu (robí to addon data ownera)
+-- Každý raid sa zamkne iba raz - keď ho data owner znova otvorí, ostane otvorený.
+---------------------------------------------------------------------------
+function S:AutoLock()
+    local st = ns:S()
+    if (tonumber(st.config.autoLock) or 1) ~= 1 or not ns:IsSource() then return end
+    local done = ns:CharDB()
+    done.autoLocked = done.autoLocked or {}
+    local now = ns.Now()
+    for id, r in pairs(st.raids) do
+        local start = ns.RaidDate(r) or 0
+        if r.status == "open" and not done.autoLocked[id] and now >= start + 120 and now < start + 12 * 3600 then
+            done.autoLocked[id] = now
+            if ns:DoOp({ op = "status", id = id, status = "locked" }) then
+                ns:Print(string.format("SRs for %s %s are now locked (2 min after the start). Unlock SR in the Raid tab opens them again.",
+                    ns.Loot:InstanceName(r.instance), date("%H:%M", start)), "important")
+            end
+        elseif r.status ~= "open" and not done.autoLocked[id] and now >= start + 120 then
+            done.autoLocked[id] = now -- už zamknutý ručne: neskôr ho znova nezamykať
+        end
+    end
+    -- staré záznamy prečistiť
+    for id, t in pairs(done.autoLocked) do if not st.raids[id] and now - t > 30 * 86400 then done.autoLocked[id] = nil end end
+end
+
+ns:On("GSR_READY", function()
+    if not C_Timer.NewTicker then return end
+    C_Timer.NewTicker(30, function() S:AutoLock() end)
+end)

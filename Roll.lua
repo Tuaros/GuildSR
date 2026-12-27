@@ -181,15 +181,30 @@ function Roll:Evaluate()
     if not c then return nil end
     local list = {}
     local best = 9
+    -- pravidlo +1 MS (voliteľné): kto už v tomto raide vyhral item za main spec, má pri MS rolle nižšiu prioritu
+    local msWins = {}
+    local st = ns:S()
+    local raid = not c.pug and c.raidId and st.raids[c.raidId]
+    if raid and (tonumber(st.config.plusOneMS) or 0) == 1 then
+        for _, aw in ipairs(raid.awards or {}) do
+            if aw.name and aw.roll and not aw.sr and not aw.os and not aw.gold and aw.item ~= c.item then
+                local k = ns.Short(aw.name)
+                msWins[k] = (msWins[k] or 0) + 1
+            end
+        end
+    end
     for _, name in ipairs(c.order) do
         local roll = c.rolls[name]
         local bonus = c.holders[name]
         local kind = bonus ~= nil and "SR" or ((c.kinds and c.kinds[name]) or "MS")
         local tier = TIER[kind]
+        local plus = kind == "MS" and (msWins[ns.Short(name)] or 0) or 0
+        if plus > 0 then tier = 2.5 end -- za MS bez výhry, pred OS
         if tier < best then best = tier end
         table.insert(list, {
             name = name, roll = roll, bonus = bonus or 0, total = roll + (bonus or 0),
             kind = kind, tier = tier, sr = bonus ~= nil, os = kind == "OS", gold = kind == "Gold",
+            plus = plus > 0 and plus or nil,
         })
     end
     for _, e in ipairs(list) do e.eligible = e.tier == best end

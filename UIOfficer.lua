@@ -15,6 +15,8 @@ local CONFIG_FIELDS = {
     { "rollTime", "Default roll time (s)", "How many seconds players have to /roll. The raid lead can change it for one raid in the Loot tab." },
     { "minQuality", "Min. quality in loot window", "Lowest item quality shown in the loot panel and recorded as a drop: 2 = green, 3 = blue, 4 = epic, 5 = legendary." },
     { "rcOfficers", "Buff check for officers (0/1)", "1 = officers in the raid also see the buffs and consumables overview when a ready check starts. 0 = only the one who started the ready check (the raid lead) sees it. Players always see in chat what they are missing." },
+    { "plusOneMS", "+1 main spec rule (0/1)", "1 = a player who already won an item with a main spec roll in this raid rolls after everyone else on the next main spec rolls (still before off spec and gold). SR rolls are not affected and SR wins don't count." },
+    { "autoLock", "Auto lock SR (0/1)", "1 = SRs lock by themselves 2 minutes after the raid start time (the data owner's addon does it). The data owner can unlock them again with Unlock SR in the Raid tab." },
     { "officerMaxRank", "Officer rank (0=GM) - GM only", "Which guild ranks count as officers in GuildSR, by rank number in the guild (0 = GM, 1 = the rank below, ...). Every rank up to this number is an officer: 0 = only the GM, 1 = GM and rank 1, 2 = GM, rank 1 and rank 2. Officers can plan raids and use the officer tools (with a data owner set, only the data owner changes data). Only the GM can change this." },
 }
 
@@ -112,7 +114,7 @@ function UI:BuildOfficerPage(p)
     self.oRaids.sf:SetPoint("BOTTOMRIGHT", s2, "BOTTOMRIGHT", -6, 8)
 
     -- Pravidlá bodov
-    local s3 = Section(b, "POINT RULES", 20, -360, 520, 240)
+    local s3 = Section(b, "POINT RULES", 20, -360, 520, 270)
     self.oFields = {}
     for i, f in ipairs(CONFIG_FIELDS) do
         local col = (i - 1) % 2

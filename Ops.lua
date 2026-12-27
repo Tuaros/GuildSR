@@ -459,6 +459,8 @@ local CONFIG_KEYS = {
     latePenalty = { 0, 1000 }, noShowPenalty = { 0, 1000 }, resetAfterMisses = { 1, 20 },
     officerMaxRank = { 0, 9 }, rollTime = { 5, 120 }, minQuality = { 0, 5 },
     rcOfficers = { 0, 1 }, -- officeri vidia prehľad buffov pri ready checku
+    plusOneMS = { 0, 1 }, -- +1 MS: výherca MS itemu má pri ďalších MS rolloch v raide nižšiu prioritu
+    autoLock = { 0, 1 }, -- SR sa zamknú samé 2 min po začiatku raidu
 }
 
 function Ops.config(st, op, sender)

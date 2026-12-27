@@ -16,6 +16,8 @@ ns.DEFAULT_CONFIG = {
     officerMaxRank   = 1,    -- guild rank index: 0 = GM, 1 = officer, ... (<= tejto hodnoty = officer)
     rollTime         = 20,   -- sekundy na roll
     minQuality       = 4,    -- od akej kvality ukazovať itemy v loot okne (4 = epic)
+    plusOneMS        = 0,    -- 1 = pravidlo +1 MS (výherca MS itemu má pri ďalších MS rolloch nižšiu prioritu)
+    autoLock         = 1,    -- 1 = SR sa zamknú samé 2 min po začiatku raidu (data owner)
 }
 
 ns.ATT_ORDER = { "present", "late", "bench", "excused", "noshow" }

@@ -219,7 +219,7 @@ function UI:RefreshRoll()
 
     local winnerName = c.winner and c.winner.name or c.winnerName
     local i = 0
-    local function row(name, roll, bonus, eligible, pending, kind)
+    local function row(name, roll, bonus, eligible, pending, kind, plus)
         i = i + 1
         local r = f.rows[i]
         if not r then return end
@@ -246,13 +246,13 @@ function UI:RefreshRoll()
                     r:Show()
                     return
                 end
-                local tag = kind == "OS" and (H.blue .. "OS|r ") or (kind == "Gold" and (H.yellow .. "Gold|r ") or (kind == "SR" and (H.green .. "SR|r ") or (H.muted .. "MS|r ")))
+                local tag = kind == "OS" and (H.blue .. "OS|r ") or (kind == "Gold" and (H.yellow .. "Gold|r ") or (kind == "SR" and (H.green .. "SR|r ") or (H.muted .. "MS" .. (plus and (" +" .. plus) or "") .. "|r ")))
                 r.val:SetText(tag .. (eligible and (isWin and H.yellow or H.white) or H.muted) .. roll .. "|r")
             end
         end
         r:Show()
     end
-    for _, e in ipairs(list) do row(e.name, e.roll, e.bonus, e.eligible, false, e.kind) end
+    for _, e in ipairs(list) do row(e.name, e.roll, e.bonus, e.eligible, false, e.kind, e.plus) end
     if not c.finished then
         for _, e in ipairs(waiting) do row(e.name, 0, e.bonus, true, true) end
     end

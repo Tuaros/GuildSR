@@ -60,6 +60,7 @@ H.TOPICS = {
         "",
         Y .. "Priority" .. E,
         "SR (roll + bonus) > main spec > off spec > gold. Ties get a reroll.",
+        "If your guild uses the " .. btn("+1 rule") .. ": once you win an item with a main spec roll, your next main spec rolls in that raid come after everyone else's (still before off spec).",
         "Players without the addon use " .. btn("/roll 100") .. ", " .. btn("/roll 99") .. " or " .. btn("/roll 98") .. ".",
         "",
         Y .. "Getting the item" .. E,
