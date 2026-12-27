@@ -9,7 +9,7 @@ ns.Ops = Ops
 local OFFICER_ONLY = {
     create = true, delete = true, status = true, attend = true, attendBulk = true,
     close = true, award = true, config = true, additem = true, adjust = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true,
     delitem = true, unaward = true, closesync = true, leader = true, raidsync = true,
     reset = true, resetpw = true,
 }
@@ -18,12 +18,12 @@ local OFFICER_ONLY = {
 -- čo smie zástupca (officer, ktorý prevzal raid ako manager, keď raid leader nemôže prísť)
 local SUBSTITUTE = {
     status = true, attend = true, attendBulk = true, award = true, unaward = true, drop = true,
-    dropset = true, dropdel = true, collector = true, rolltime = true, handed = true,
+    dropset = true, dropdel = true, collector = true, rolltime = true, handed = true, plusone = true,
 }
 
 local MANAGED = {
     status = true, attend = true, attendBulk = true, close = true, award = true, delete = true,
-    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true,
+    drop = true, dropset = true, dropdel = true, collector = true, manager = true, rolltime = true, plusone = true,
     unaward = true, closesync = true,
 }
 
@@ -189,6 +189,7 @@ function Ops.create(st, op, sender)
         id = op.id, instance = op.inst, srCount = count,
         status = "open", created = tonumber(op.created) or ns.OpNow(), createdBy = sender,
         date = tonumber(op.date) or tonumber(op.created) or ns.OpNow(),
+        plusOne = (tonumber(op.plusOne) == 0 or tonumber(op.plusOne) == 1) and tonumber(op.plusOne) or nil,
         sr = {}, attendance = {}, awards = {}, awarded = {},
     }
     table.insert(st.raidOrder, op.id)
@@ -580,6 +581,16 @@ function Ops.manager(st, op)
 end
 
 -- Čas na roll v sekundách pre konkrétny raid (nastavuje správca raidu)
+-- +1 MS pre jeden raid: 1 = zapnuté, 0 = vypnuté, nil = podľa pravidla guildy
+function Ops.plusone(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    if r.status == "closed" then return false, "raid is closed" end
+    local v = tonumber(op.value)
+    r.plusOne = (v == 0 or v == 1) and v or nil
+    return true
+end
+
 function Ops.rolltime(st, op)
     local r = st.raids[op.id]
     if not r then return false, "raid does not exist" end

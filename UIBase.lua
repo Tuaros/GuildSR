@@ -616,7 +616,7 @@ local function ListSetData(list, data)
         SetRowBtn(row.btn2, d.btn2)
         -- klik na celý riadok (voliteľné)
         if d.onClick then
-            row:SetScript("OnClick", function() d.onClick() end)
+            row:SetScript("OnClick", function(self) d.onClick(self) end)
         else
             row:SetScript("OnClick", row.defaultClick)
         end
@@ -964,13 +964,13 @@ function UI:DefaultRaidDate()
     return at
 end
 
-function UI:CreateRaid(inst, count, when)
+function UI:CreateRaid(inst, count, when, plusOne)
     inst = inst or ns.Loot:CurrentInstance() or ns.Loot:Instances()[1]
     count = count or ns:S().config.srPerRaid
     when = when or self:DefaultRaidDate()
     local now = ns.Now()
     local id = inst .. "-" .. date("%Y%m%d-%H%M", when) .. "-" .. ns.PlayerName()
-    if ns:DoOp({ op = "create", id = id, inst = inst, srCount = count, created = now, date = when }) then
+    if ns:DoOp({ op = "create", id = id, inst = inst, srCount = count, created = now, date = when, plusOne = plusOne }) then
         ns:Print("Raid planned: " .. ns.Loot:InstanceName(inst) .. " " .. date("%a %d.%m. %H:%M", when) .. ". Players can now submit their SRs.", "important")
         self:SelectRaid(id)
     end

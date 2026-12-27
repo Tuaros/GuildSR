@@ -15,7 +15,7 @@ local CONFIG_FIELDS = {
     { "rollTime", "Default roll time (s)", "How many seconds players have to /roll. The raid lead can change it for one raid in the Loot tab." },
     { "minQuality", "Min. quality in loot window", "Lowest item quality shown in the loot panel and recorded as a drop: 2 = green, 3 = blue, 4 = epic, 5 = legendary." },
     { "rcOfficers", "Buff check for officers (0/1)", "1 = officers in the raid also see the buffs and consumables overview when a ready check starts. 0 = only the one who started the ready check (the raid lead) sees it. Players always see in chat what they are missing." },
-    { "plusOneMS", "+1 main spec rule (0/1)", "1 = a player who already won an item with a main spec roll in this raid rolls after everyone else on the next main spec rolls (still before off spec and gold). SR rolls are not affected and SR wins don't count.\n\nExample: Anna won boots with MS 95. On the next item Anna rolls MS 99 and Bob MS 40 - Bob wins, because Anna has +1. If only Anna rolls main spec, she still wins (before off spec).\n\n0 = off (default): the highest main spec roll always wins." },
+    { "plusOneMS", "+1 main spec rule (0/1)", "1 = a player who already won an item with a main spec roll in this raid rolls after everyone else on the next main spec rolls (still before off spec and gold). SR rolls are not affected and SR wins don't count.\n\nExample: Anna won boots with MS 95. On the next item Anna rolls MS 99 and Bob MS 40 - Bob wins, because Anna has +1. If only Anna rolls main spec, she still wins (before off spec).\n\n0 = off (default): the highest main spec roll always wins.\n\nFor one raid you can turn it on or off under Plan a raid (+1 MS button) or by clicking the raid under Planned raids." },
     { "autoLock", "Auto lock SR (0/1)", "1 = SRs lock by themselves 2 minutes after the raid start time, so nobody changes them during the raid. The data owner's addon does it (also when they log in later, up to 12 hours after the start).\n\nEach raid is locked only once: Unlock SR in the Raid tab opens it again and it stays open.\n\n0 = off: lock the SRs yourself with Lock SR." },
     { "officerMaxRank", "Officer rank (0=GM) - GM only", "Which guild ranks count as officers in GuildSR, by rank number in the guild (0 = GM, 1 = the rank below, ...). Every rank up to this number is an officer: 0 = only the GM, 1 = GM and rank 1, 2 = GM, rank 1 and rank 2. Officers can plan raids and use the officer tools (with a data owner set, only the data owner changes data). Only the GM can change this." },
 }
@@ -49,6 +49,12 @@ function UI:BuildOfficerPage(p)
         UI:InstanceMenu(btn, UI.newInst, function(key) UI.newInst = key UI:Refresh() end)
     end, nil, 28)
     self.oInst:SetPoint("TOPLEFT", l1, "BOTTOMLEFT", 0, -4)
+    -- +1 MS pre tento raid: pravidlo guildy / zapnuté / vypnuté
+    self.oPlus = W.Btn(s1, "", 220, function(btn)
+        UI:PlusOneMenu(btn, UI.newPlusOne, function(v) UI.newPlusOne = v UI:RefreshOfficer() end)
+    end, nil, 28)
+    self.oPlus:SetPoint("LEFT", self.oInst, "RIGHT", 12, 0)
+    W.Tip(self.oPlus, "+1 main spec rule for this raid", "A player who already won an item with a main spec roll in this raid rolls after everyone else on the next main spec rolls (still before off spec and gold).\n\nGuild rule = the rule from Point rules. On / Off = only for this raid. You can change it later by clicking the raid under Planned raids.")
 
     local l2 = W.Label(s1, "Date (dd.mm.)", "GameFontHighlightSmall", C.muted)
     l2:SetPoint("TOPLEFT", s1, "TOPLEFT", 16, -100)
@@ -89,8 +95,8 @@ function UI:BuildOfficerPage(p)
             ns:Print("SR per player must be a number from 1 to 20 (maximum 20).", "important")
             return
         end
-        UI:CreateRaid(UI.newInst, sr, when)
-        UI.oDay:SetText("") UI.oTime:SetText("")
+        UI:CreateRaid(UI.newInst, sr, when, UI.newPlusOne)
+        UI.oDay:SetText("") UI.oTime:SetText("") UI.newPlusOne = nil
     end, "primary", 32)
     self.oCreate:SetPoint("BOTTOMRIGHT", s1, "BOTTOMRIGHT", -16, 14)
     self.oRH = W.Btn(s1, "Import from Raid-Helper", 170, function() UI:ShowRaidHelperImport() end, nil, 24)
@@ -263,6 +269,7 @@ function UI:RefreshOfficer()
     self.oh.sub:SetText("Plan raids, set point rules and manage data")
     if self.oRH then self.oRH:SetShown(ns:IsSource()) end
     self.oInst:SetText(ns.Loot:InstanceName(self.newInst))
+    self.oPlus:SetText(UI:PlusOneText(self.newPlusOne))
     if not self.oSR:HasFocus() and strtrim(self.oSR:GetText() or "") == "" then self.oSR:SetText(tostring(st.config.srPerRaid)) end
     for i, qb in pairs(self.oQuick) do
         local t = ns.Now() + i * 86400
@@ -281,7 +288,13 @@ function UI:RefreshOfficer()
             table.insert(data, {
                 cols = { string.format("%s%s|r  %s", id == self.selectedRaid and H.white or H.text, ns.Loot:InstanceName(r.instance),
                     H.muted .. date("%a %d.%m. %H:%M", ns.RaidDate(r)) .. "|r"),
-                    (r.status == "open" and H.green .. "open" or H.yellow .. "locked") .. "|r " .. H.muted .. nSR .. " SR|r" },
+                    (r.status == "open" and H.green .. "open" or H.yellow .. "locked") .. "|r " .. H.muted .. nSR .. " SR|r"
+                    .. ((r.plusOne or tonumber(ns:S().config.plusOneMS) or 0) == 1 and (" " .. H.yellow .. "+1|r") or "") },
+                onClick = function(row)
+                    if not ns:CanManage(r) then return end
+                    UI:PlusOneMenu(row, r.plusOne, function(v) ns:DoOp({ op = "plusone", id = id, value = v }) end,
+                        ns.Loot:InstanceName(r.instance) .. " " .. date("%d.%m.", ns.RaidDate(r)))
+                end,
                 btn = { text = "Delete", w = 60, style = "danger", enabled = ns:CanManage(r),
                     tip = "Deletes this raid for the whole guild, with its SRs and signups.", fn = function()
                     W.Confirm("Really delete raid " .. ns:RaidLabel(r) .. "?\nSRs and attendance will be lost (points stay).", function()
@@ -434,4 +447,22 @@ function UI:LeaderMenu(anchor)
             end)
         end })
     self:ShowMenu(anchor, entries)
+end
+
+-- +1 MS: text tlačidla a menu (v = nil pravidlo guildy, 1 zapnuté, 0 vypnuté)
+function UI:PlusOneText(v)
+    local guild = (tonumber(ns:S().config.plusOneMS) or 0) == 1
+    if v == 1 then return "+1 MS: " .. H.green .. "on|r" end
+    if v == 0 then return "+1 MS: " .. H.red .. "off|r" end
+    return "+1 MS: guild rule " .. H.muted .. "(" .. (guild and "on" or "off") .. ")|r"
+end
+
+function UI:PlusOneMenu(anchor, cur, fn, title)
+    local guild = (tonumber(ns:S().config.plusOneMS) or 0) == 1
+    self:ShowMenu(anchor, {
+        { text = H.muted .. "+1 main spec rule" .. (title and (" - " .. title) or "") .. "|r" },
+        { text = "Guild rule (" .. (guild and "on" or "off") .. ")", checked = cur == nil, fn = function() fn(nil) end },
+        { text = "On for this raid", checked = cur == 1, fn = function() fn(1) end },
+        { text = "Off for this raid", checked = cur == 0, fn = function() fn(0) end },
+    })
 end

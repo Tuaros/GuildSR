@@ -185,7 +185,8 @@ function Roll:Evaluate()
     local msWins = {}
     local st = ns:S()
     local raid = not c.pug and c.raidId and st.raids[c.raidId]
-    if raid and (tonumber(st.config.plusOneMS) or 0) == 1 then
+    local plusRule = raid and (raid.plusOne or tonumber(st.config.plusOneMS) or 0)
+    if raid and plusRule == 1 then
         for _, aw in ipairs(raid.awards or {}) do
             if aw.name and aw.roll and not aw.sr and not aw.os and not aw.gold and aw.item ~= c.item then
                 local k = ns.Short(aw.name)
