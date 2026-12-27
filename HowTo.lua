@@ -76,7 +76,7 @@ H.TOPICS = {
         "Drag a player from the list into a group (or click the player, then the group). Right-click sends them back to the list.",
         btn("Auto") .. " builds the groups from the buffs that reach only the party: tanks and melee with a paladin, casters with a healer or elemental shaman (Mana Spring) and the shadow priest, healers together. " .. btn("Ideas...") .. " has other layouts.",
         "Not everyone signed up yet? Drag a " .. btn("spec icon") .. " (top right) into a group to plan a slot for that spec.",
-        "Turn on " .. btn("Auto groups") .. " and everyone who joins the raid (for example after Invite signups) goes straight into their group.",
+        "Turn on " .. btn("Auto groups") .. " and everyone who joins the raid (for example after Invite signups) goes straight into their group - from the plan you see in the Groups tab, saved or not. Chat says why if someone can't be moved.",
         btn("Save & share") .. " shows everyone their group. " .. btn("From raid") .. " takes the current game groups. " .. btn("Apply to raid") .. " moves the players in the game raid (raid leader or assistant, not in combat).",
         "",
         Y .. "The buff cells" .. E,
