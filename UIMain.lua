@@ -356,7 +356,7 @@ function UI:PlaceSettings()
 end
 
 function UI:CreateSettings()
-    local f = W.Window("GuildSRSettingsFrame", 420, 222 + #self.SETTINGS * 30, "SETTINGS")
+    local f = W.Window("GuildSRSettingsFrame", 420, 258 + #self.SETTINGS * 30, "SETTINGS")
     f:HookScript("OnHide", function() UI:Refresh() end)
     -- klik kdekoľvek mimo Settings ich zavrie (okrem menu otvoreného zo Settings a tlačidla Settings)
     local watch = CreateFrame("Frame", nil, f)
@@ -401,10 +401,23 @@ function UI:CreateSettings()
     f.sortBtn = W.Btn(f, "", 200, function(btn) UI:DungeonSortMenu(btn) end)
     f.sortBtn:SetPoint("LEFT", lo, "LEFT", 150, 0)
 
+    -- jazyk tooltipov a Help (tlačidlá a pojmy ostávajú anglicky)
+    local ll = W.Label(f, "Language", "GameFontHighlight")
+    ll:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -190)
+    f.langBtn = W.Btn(f, "", 200, function(btn)
+        local items = { { text = W.HEX.muted .. "Tooltips and Help|r" } }
+        for _, l in ipairs(ns.LANGS) do
+            items[#items + 1] = { text = l.label, checked = ns.Lang() == l.key, fn = function() ns.SetLang(l.key) UI:RefreshSettings() end }
+        end
+        UI:ShowMenu(btn, items)
+    end)
+    f.langBtn:SetPoint("LEFT", ll, "LEFT", 150, 0)
+    W.Tip(f.langBtn, "Language", "Language of the tooltips and the Help guide. Button names and words like SR, data owner or officer stay in English.")
+
     f.checks = {}
     for i, def in ipairs(self.SETTINGS) do
         local cb = W.Btn(f, "", 22, nil, nil, 22)
-        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -192 - (i - 1) * 30)
+        cb:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -228 - (i - 1) * 30)
         local lbl = W.Label(f, def.label, "GameFontHighlight")
         lbl:SetPoint("LEFT", cb, "RIGHT", 10, 0)
         -- text nesmie prebehnúť mimo okna (do Logu vedľa)
@@ -431,6 +444,7 @@ function UI:RefreshSettings()
     f.theme:SetText(self:Theme().name)
     f.scaleText:SetText(math.floor(self:Scale() * 100 + 0.5) .. "%")
     f.bindBtn:SetText(self:BindingText())
+    f.langBtn:SetText(ns.LangLabel())
     for _, srt in ipairs(ns.Loot.SORTS) do if srt[1] == ns.Loot:DungeonSort() then f.sortBtn:SetText(srt[2]) end end
     for i, def in ipairs(self.SETTINGS) do
         local on = SettingValue(def)

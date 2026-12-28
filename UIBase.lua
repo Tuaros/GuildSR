@@ -335,8 +335,8 @@ function W.Tip(frame, title, text)
     end
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(title)
-        if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+        GameTooltip:SetText(ns.L(title))
+        if text then GameTooltip:AddLine(ns.L(text), 1, 1, 1, true) end
         GameTooltip:Show()
     end)
     frame:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -571,7 +571,7 @@ local function SetRowBtn(b, spec)
             if not self.tipText then return end
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(self.tipTitle or "")
-            GameTooltip:AddLine(self.tipText, 1, 1, 1, true)
+            GameTooltip:AddLine(ns.L(self.tipText), 1, 1, 1, true)
             GameTooltip:Show()
         end)
         b:HookScript("OnLeave", function() GameTooltip:Hide() end)

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.4 (in progress)
+
+- **Slovak and Czech**: tooltips and the Help guide can now be in Slovenčina or Čeština. Switch in Settings -> Language, or with the language button at the bottom left of Help. Button and tab names and words like SR, data owner or officer stay in English, so they match what you see in the addon. Chat messages stay in English. The setting is per account and changes nothing for other players.
+
 ## v0.7.3
 
 - **Move a raid to another day**: Raid tab -> Move (or Officer tab -> Planned raids -> Edit -> Move to another day): next day, in 2 days, in a week (same time) or any date and time. Signups and SRs stay. If the raid hasn't started yet, locked SRs open again and lock by themselves at the new time. Everyone with GuildSR gets a chat message, and you can announce the new date in guild chat. GuildSR warns when another raid of the same instance is within 12 hours, or when the raid already has attendance.

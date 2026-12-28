@@ -385,7 +385,7 @@ function CD:Refresh()
                 if not self.e then return end
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(self.e.name, 1, 1, 1)
-                GameTooltip:AddLine(self.tip or "", 0.8, 0.8, 0.8, true)
+                GameTooltip:AddLine(ns.L(self.tip or ""), 0.8, 0.8, 0.8, true)
                 GameTooltip:Show()
             end)
             r:SetScript("OnLeave", function() GameTooltip:Hide() end)

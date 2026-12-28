@@ -196,11 +196,26 @@ function H:Create()
         UI:Toggle()
     end)
     open:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
+    -- jazyk návodu (rovnaké nastavenie ako Settings -> Language)
+    self.langBtn = W.Btn(f, ns.LangLabel(), 110, function(btn)
+        local items = {}
+        for _, l in ipairs(ns.LANGS) do
+            items[#items + 1] = { text = l.label, checked = ns.Lang() == l.key, fn = function() ns.SetLang(l.key) H:Show(H.current) end }
+        end
+        UI:ShowMenu(btn, items)
+    end)
+    self.langBtn:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 14)
 end
 
 -- pri otvorení: vpravo vedľa hlavného okna (zarovnané dole), inak v strede obrazovky
 function H:Place()
     ns.UI:DockBeside(self.frame, "BOTTOM")
+end
+
+-- téma v zvolenom jazyku (Settings -> Language); chýbajúci preklad = anglicky
+function H:Local(t)
+    local tr = self.LANG and self.LANG[ns.Lang()] and self.LANG[ns.Lang()][t.key]
+    return (tr and tr.label) or t.label, (tr and tr.text) or t.text
 end
 
 function H:Index(key)
@@ -220,13 +235,19 @@ function H:Show(key)
     local i = self:Index(key)
     local t = self.TOPICS[i]
     self.current = t.key
+    for _, tt in ipairs(self.TOPICS) do
+        local b = self.tabs[tt.key]
+        if b then b.label:SetText((self:Local(tt))) end
+    end
+    self.langBtn:SetText(ns.LangLabel())
     for k, b in pairs(self.tabs) do
         local on = k == t.key
         local a = ns.UI:Accent()
         if on then W.SetBorderColor(b, a) else W.SetBorderColor(b, W.C.border2) end
         b.label:SetTextColor(on and 1 or 0.75, on and 1 or 0.75, on and 1 or 0.75)
     end
-    self.text:SetText(table.concat(t.text, "\n"))
+    local _, text = self:Local(t)
+    self.text:SetText(table.concat(text, "\n"))
     self.scroll.content:SetSize(460, (self.text:GetStringHeight() or 300) + 12)
     self.scroll:SetVerticalScroll(0)
     if self.scroll.UpdateThumb then self.scroll:UpdateThumb() end

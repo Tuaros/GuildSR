@@ -2,7 +2,7 @@
 ## Title: |cff33ff99GuildSR|r - Soft Reserve & points
 ## Notes: Guild loot system: soft reserve (SR) with stacking roll bonus for raid attendance.
 ## Author: Tuaros
-## Version: 0.7.3
+## Version: 0.7.4
 ## X-Website: https://github.com/Tuaros/GuildSR
 ## X-License: MIT
 ## SavedVariables: GuildSRDB
@@ -13,6 +13,9 @@ Libs\LibStub\LibStub.lua
 Libs\LibDeflate\LibDeflate.lua
 
 Core.lua
+Locale.lua
+Locale_sk.lua
+Locale_cs.lua
 Serialize.lua
 Data\LootTables.lua
 Loot.lua
@@ -40,4 +43,6 @@ Tooltip.lua
 RaidCheck.lua
 Cooldowns.lua
 HowTo.lua
+HowTo_sk.lua
+HowTo_cs.lua
 Minimap.lua

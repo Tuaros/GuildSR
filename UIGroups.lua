@@ -50,12 +50,12 @@ local function PlayerButton(parent)
         if not p then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.player, 1, 1, 1)
-        GameTooltip:AddLine((ROLE_NAME[p.role] or "?") .. (p.spec and (" - " .. p.spec) or ""), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine(ns.L((ROLE_NAME[p.role] or "?") .. (p.spec and (" - " .. p.spec) or "")), 0.8, 0.8, 0.8)
         local st = p.placeholder and "Spec without a player (planning slot)" or p.status == "signed" and "Signed up" or p.status == "tentative" and "Tentative" or p.status == "bench" and "Bench OK"
             or p.status == "raid" and "In the raid (no signup)" or nil
-        if st then GameTooltip:AddLine(st, 0.6, 0.6, 0.6) end
-        if p.inRaid then GameTooltip:AddLine("In the raid now: group " .. tostring(p.sub), 0.4, 0.8, 1) end
-        if UI:GBCanEdit() then GameTooltip:AddLine("Drag to a group, or click and then click a group. Right-click: back to the list.", 0.6, 0.6, 0.6, true) end
+        if st then GameTooltip:AddLine(ns.L(st), 0.6, 0.6, 0.6) end
+        if p.inRaid then GameTooltip:AddLine(ns.L("In the raid now: group " .. tostring(p.sub)), 0.4, 0.8, 1) end
+        if UI:GBCanEdit() then GameTooltip:AddLine(ns.L("Drag to a group, or click and then click a group. Right-click: back to the list."), 0.6, 0.6, 0.6, true) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -169,12 +169,12 @@ function UI:BuildGroupsPage(p)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(self.hint.name, 1, 1, 1)
                 local h = self.hint
-                if h.debuff then GameTooltip:AddLine("Debuff on the boss", 1, 0.45, 0.45)
-                elseif h.raid then GameTooltip:AddLine("Whole raid", 0.4, 0.8, 1)
-                else GameTooltip:AddLine("This group only", 1, 0.82, 0) end
-                GameTooltip:AddLine(h.desc, 0.8, 0.8, 0.8, true)
-                if h.who then GameTooltip:AddLine("From: " .. h.who, 1, 1, 1, true) end
-                if self.more then GameTooltip:AddLine("Also: " .. self.more, 0.6, 0.6, 0.6, true) end
+                if h.debuff then GameTooltip:AddLine(ns.L("Debuff on the boss"), 1, 0.45, 0.45)
+                elseif h.raid then GameTooltip:AddLine(ns.L("Whole raid"), 0.4, 0.8, 1)
+                else GameTooltip:AddLine(ns.L("This group only"), 1, 0.82, 0) end
+                GameTooltip:AddLine(ns.L(h.desc), 0.8, 0.8, 0.8, true)
+                if h.who then GameTooltip:AddLine(ns.L("From: " .. h.who), 1, 1, 1, true) end
+                if self.more then GameTooltip:AddLine(ns.L("Also: " .. self.more), 0.6, 0.6, 0.6, true) end
                 GameTooltip:Show()
             end)
             bf:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -272,8 +272,8 @@ function UI:BuildGroupsPage(p)
                 local cname = (type(LOCALIZED_CLASS_NAMES_MALE) == "table" and LOCALIZED_CLASS_NAMES_MALE[cls]) or cls
                 GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
                 GameTooltip:SetText(spec .. " " .. cname, cc and cc.r or 1, cc and cc.g or 1, cc and cc.b or 1)
-                GameTooltip:AddLine(ROLE_NAME[role] or role, 0.8, 0.8, 0.8)
-                GameTooltip:AddLine("Drag into a group to plan a slot for this spec before everyone signs up (click: add it to the list). Right-click a slot in the list to remove it, right-click here to remove all slots.", 0.6, 0.6, 0.6, true)
+                GameTooltip:AddLine(ns.L(ROLE_NAME[role] or role), 0.8, 0.8, 0.8)
+                GameTooltip:AddLine(ns.L("Drag into a group to plan a slot for this spec before everyone signs up (click: add it to the list). Right-click a slot in the list to remove it, right-click here to remove all slots."), 0.6, 0.6, 0.6, true)
                 GameTooltip:Show()
             end)
             ib:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -352,7 +352,7 @@ function UI:GBUsePreset(key)
     d.map = preset.run(self:GBPlayers(r, d))
     d.dirty = true
     -- krátko (celý popis by prebehol cez tlačidlá); celý popis je v tooltipe Ideas...
-    self.gbNote = H.yellow .. preset.name .. ":|r " .. ((preset.desc or ""):match("^(.-%.)%s") or preset.desc or "")
+    self.gbNote = H.yellow .. preset.name .. ":|r " .. ((ns.L(preset.desc or "")):match("^(.-%.)%s") or ns.L(preset.desc or ""))
     self:RefreshGroups()
 end
 
