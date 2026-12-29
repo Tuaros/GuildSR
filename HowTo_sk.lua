@@ -122,6 +122,13 @@ H.LANG.sk = {
         "",
         Y .. "Po raide" .. E,
         btn("Close raid") .. " vypočíta body. Zálohy sa robia samy (záložka Officer -> Backups).",
+        "",
+        Y .. "Oprava bodov po raide" .. E,
+        "Dochádzku po zatvorení raidu zmeniť nejde, body áno (GM, alebo officer, ktorý vedie raid tej inštancie):",
+        "1. Záložka " .. btn("Points") .. " -> vyber inštanciu -> klikni na item.",
+        "2. Pri hráčovi stlač " .. btn("Edit") .. ".",
+        "3. Pole nechaj " .. Y .. "prázdne" .. E .. " = bonus sa zmaže, ako keby ho hráč nikdy nemal (čistý štart, bez penalty). Alebo napíš správne číslo.",
+        "Urob to pri každom iteme, ktorý mal hráč rezervovaný. Na čistý štart nepíš 0: 0 znamená, že už na item zbiera body. Zmena sa pošle celej guilde a log zapíše, kto ju urobil.",
     } },
     tools = { text = {
         Y .. "Raid control panel" .. E,

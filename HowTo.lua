@@ -123,6 +123,13 @@ H.TOPICS = {
         "",
         Y .. "After the raid" .. E,
         btn("Close raid") .. " calculates the points. Backups are made by themselves (Officer tab -> Backups).",
+        "",
+        Y .. "Fixing points after the raid" .. E,
+        "Attendance can't be changed once the raid is closed, but points can (the GM, or the officer running a raid of that instance):",
+        "1. " .. btn("Points") .. " tab -> pick the instance -> click the item.",
+        "2. Next to the player press " .. btn("Edit") .. ".",
+        "3. Leave the box " .. Y .. "empty" .. E .. " = the bonus is removed, as if the player had never had it (a fresh start, no penalty). Or type the right number.",
+        "Do it for each item the player reserved. Don't type 0 for a fresh start: 0 means they already collect points for the item. The change goes to the whole guild and the log records who made it.",
     } },
     { key = "tools", label = "Raid tools", icon = "Interface\\RaidFrame\\ReadyCheck-Ready", text = {
         Y .. "Raid control panel" .. E,

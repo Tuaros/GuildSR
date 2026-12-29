@@ -122,6 +122,13 @@ H.LANG.cs = {
         "",
         Y .. "Po raidu" .. E,
         btn("Close raid") .. " spočítá body. Zálohy se dělají samy (záložka Officer -> Backups).",
+        "",
+        Y .. "Oprava bodů po raidu" .. E,
+        "Docházku po uzavření raidu změnit nejde, body ano (GM, nebo officer, který vede raid té instance):",
+        "1. Záložka " .. btn("Points") .. " -> vyber instanci -> klikni na předmět.",
+        "2. U hráče stiskni " .. btn("Edit") .. ".",
+        "3. Pole nech " .. Y .. "prázdné" .. E .. " = bonus se smaže, jako by ho hráč nikdy neměl (čistý start, bez penalizace). Nebo napiš správné číslo.",
+        "Udělej to u každého předmětu, který měl hráč rezervovaný. Na čistý start nepiš 0: 0 znamená, že už na předmět sbírá body. Změna se pošle celé guildě a log zapíše, kdo ji udělal.",
     } },
     tools = { text = {
         Y .. "Raid control panel" .. E,
