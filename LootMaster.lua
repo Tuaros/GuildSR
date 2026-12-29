@@ -160,6 +160,10 @@ ns:On("CHAT_MSG_LOOT", function(text)
         if ns.FindDrop(raid, key) then return end
         ns:DoOp({ op = "drop", id = raid.id, key = key, item = id, boss = "", holder = who })
     end
+    -- výhra už je zapísaná (roll prebehol skôr, ako item prišiel do tašky): spojiť ju s dropom
+    LM:LinkAwards(raid)
+    local nd = ns.FindDrop(raid, key)
+    if nd and nd.status ~= "pending" then return end
     -- Voľný loot (bez collectora a bez master lootu): každý si rolloval need/greed sám.
     -- Zapíšeme, kto item vyhral. Ak ho mal v SR, je to výhra SR itemu -> bonus sa resetuje.
     if not raid.collector and not LM:IsMasterLoot() then
@@ -175,6 +179,52 @@ ns:On("CHAT_MSG_LOOT", function(text)
         end
     end
 end)
+
+-- Výhra bez dropu: roll a award prebehli skôr, ako sa drop zapísal (drop vznikol až zo správy
+-- "receives loot", keď item prišiel výhercovi cez master loot). Také výhry spojí s pending dropmi
+-- toho istého itemu, aby v Loot záložke nezostali ako "pending" (a nedali sa prideliť druhýkrát).
+function LM:LinkAwards(raid)
+    if type(raid) ~= "table" or type(raid.drops) ~= "table" or type(raid.awards) ~= "table" then return 0 end
+    if not ns:CanManage(raid) then return 0 end
+    -- výhry, ktoré už nejaký drop má (meno:item, aj viackrát)
+    local linked = {}
+    for _, d in ipairs(raid.drops) do
+        if d.winner and d.item and d.status ~= "pending" then
+            local k = ns.Short(d.winner) .. ":" .. d.item
+            linked[k] = (linked[k] or 0) + 1
+        end
+    end
+    local free = {}
+    for _, a in ipairs(raid.awards) do
+        if type(a) == "table" and a.name and a.item then
+            local k = ns.Short(a.name) .. ":" .. a.item
+            if (linked[k] or 0) > 0 then linked[k] = linked[k] - 1 else free[#free + 1] = a end
+        end
+    end
+    if #free == 0 then return 0 end
+    local n = 0
+    -- 1. kolo: drop je u výhercu (master loot mu ho dal); 2. kolo: drop je u niekoho iného (treba trade)
+    for pass = 1, 2 do
+        for _, d in ipairs(raid.drops) do
+            if d.status == "pending" and not d.winner and d.item then
+                local pick
+                for i, a in ipairs(free) do
+                    local near = math.abs((tonumber(d.t) or 0) - (tonumber(a.t) or 0)) < 3600
+                    local own = d.holder and ns.SameName(a.name, d.holder)
+                    if a.item == d.item and near and (pass == 2 or own) then pick = i break end
+                end
+                if pick then
+                    local a = table.remove(free, pick)
+                    local own = d.holder and ns.SameName(a.name, d.holder)
+                    if ns:DoOp({ op = "dropset", id = raid.id, key = d.key, winner = a.name, status = own and "done" or "awarded" }) then
+                        n = n + 1
+                    end
+                end
+            end
+        end
+    end
+    return n
+end
 
 function LM:IsMasterLoot()
     local f = (C_PartyInfo and C_PartyInfo.GetLootMethod) or GetLootMethod
@@ -557,4 +607,13 @@ ns:On("GROUP_ROSTER_UPDATE", CheckSoon)
 ns:On("PLAYER_REGEN_ENABLED", CheckSoon)
 ns:On("GSR_READY", function()
     if C_Timer.NewTicker then C_Timer.NewTicker(60, CheckSoon) end
+    -- oprava starších raidov (v0.7.3 a staršie): výhry bez dropu -> drop už nie je "pending"
+    C_Timer.After(20, function()
+        if InCombatLockdown and InCombatLockdown() then return end
+        local n = 0
+        for _, r in ipairs(ns:AllRaids()) do
+            if (ns.Now() - (tonumber(r.date) or 0)) < 45 * 86400 then n = n + LM:LinkAwards(r) end
+        end
+        if n > 0 then ns:Print(n .. " awarded item(s) in the Loot tab were still shown as pending - fixed.") end
+    end)
 end)

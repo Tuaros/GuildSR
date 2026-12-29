@@ -3,6 +3,8 @@
 ## v0.7.4 (in progress)
 
 - **Slovak and Czech**: tooltips and the Help guide can now be in Slovenčina or Čeština. Switch in Settings -> Language, or with the language button at the bottom left of Help. Button and tab names and words like SR, data owner or officer stay in English, so they match what you see in the addon. Chat messages stay in English. The setting is per account and changes nothing for other players.
+- Fix: items given by master loot right after a roll stayed **pending** in the Loot tab (the roll ran before the drop was listed, so the award and the drop weren't joined). They are joined now, and GuildSR fixes the raids of the last 45 days by itself when the data owner logs in.
+- Fix: GuildSR didn't recognise some raids by the zone name the game gives (for example The Barrow Deeps), so the boss loot wasn't listed when you opened it. Zone names are matched more loosely now, and if the name is still unknown, the open raid whose loot table has the item is used.
 
 ## v0.7.3
 

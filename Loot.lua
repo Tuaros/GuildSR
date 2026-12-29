@@ -32,14 +32,44 @@ end
 
 -- Vráti zoznam { id = itemID, boss = "meno" } pre inštanciu
 -- Inštancia, v ktorej hráč práve je (podľa názvu z GetInstanceInfo)
+-- názov zóny bez rozdielov, ktoré sa medzi hrou a loot tabuľkou líšia ("The ", veľké písmená, interpunkcia)
+local function NormZone(n)
+    n = tostring(n or ""):lower():gsub("^the%s+", ""):gsub("[%p%s]+", " ")
+    return (n:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 function Loot:CurrentInstance()
     local name, instType = GetInstanceInfo()
     if (instType ~= "raid" and instType ~= "party") or not name or ns.IsSecret(name) then return nil end
+    local want = NormZone(name)
     for _, key in ipairs(ns.LootData.order) do
         local d = ns.LootData[key]
         if d.name == name or d.zone == name then return key end
         for _, alias in ipairs(d.aliases or {}) do
             if alias == name then return key end
+        end
+    end
+    for _, key in ipairs(ns.LootData.order) do
+        local d = ns.LootData[key]
+        if NormZone(d.name) == want or (d.zone and NormZone(d.zone) == want) then return key end
+        for _, alias in ipairs(d.aliases or {}) do
+            if NormZone(alias) == want then return key end
+        end
+    end
+    return nil
+end
+
+-- V inštancii, ktorej názov GuildSR nepozná: otvorený raid, ku ktorému patrí aspoň jeden item
+-- z loot okna (vybraný raid má prednosť). Mimo inštancie nič.
+function Loot:RaidForLootWindow(items)
+    local _, instType = GetInstanceInfo()
+    if instType ~= "raid" and instType ~= "party" then return nil end
+    local open = ns:OpenRaids()
+    local sel = ns.UI and ns.UI.selectedRaid
+    table.sort(open, function(a, b) return (a.id == sel) and b.id ~= sel end)
+    for _, r in ipairs(open) do
+        for _, it in ipairs(items) do
+            if self:IsInInstance(r.instance, it.id) then return r end
         end
     end
     return nil
@@ -204,11 +234,15 @@ ns:On("LOOT_OPENED", function()
     if not ns:IsOfficer() then return end
     -- loot zapisovať iba v inštancii, ku ktorej patrí otvorený raid (nie pri farmení vonku)
     local here = Loot:CurrentInstance()
-    if not here then return end
     local raid
-    local open = ns:OpenRaids()
-    for i = #open, 1, -1 do
-        if Loot:SameZone(open[i].instance, here) then raid = open[i] break end
+    if here then
+        local open = ns:OpenRaids()
+        for i = #open, 1, -1 do
+            if Loot:SameZone(open[i].instance, here) then raid = open[i] break end
+        end
+    else
+        -- názov zóny nepoznáme: raid podľa itemov v loot okne
+        raid = Loot:RaidForLootWindow(Loot:ScanLootWindow(nil))
     end
     if not raid or raid.status == "closed" then return end
     if not ns:CanManage(raid) then return end -- raid má iného správcu
