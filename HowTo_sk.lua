@@ -147,7 +147,7 @@ H.LANG.sk = {
         "",
         Y .. "Buff assignments" .. E,
         "Tlačidlo " .. btn("Buff assignments") .. " (alebo " .. btn("/gsr assign") .. ", alebo Buffs v záložke Groups) ukáže, kto dáva ktorý buff: paladin Blessing, aura a judgement, shaman totemy, warlock curse, sunder a Fortitude / Mark of the Wild / Intellect po skupinách.",
-        btn("Auto") .. " to vyplní podľa skupín, kliknutím na políčko to zmeníš, " .. btn("Save & share") .. " to ukáže všetkým (každý dostane správu so svojimi buffmi), " .. btn("Announce") .. " to pošle do raid chatu.",
+        btn("Auto") .. " to vyplní podľa skupín, kliknutím na políčko to zmeníš, " .. btn("Save & share") .. " to ukáže všetkým (každý dostane správu so svojimi buffmi), " .. btn("Announce") .. " to pošle do raid chatu. Bez naplánovaného raidu vyber hore " .. btn("Current group") .. " pre raid alebo partiu, v ktorej si práve teraz.",
         "",
         Y .. "Príkazy" .. E,
         btn("/gsr rc") .. " ready check, " .. btn("/gsr buffs") .. " prehľad buffov, " .. btn("/gsr break") .. " prestávka, " .. btn("/gsr panel") .. " ukáže panel, " .. btn("/gsr cd") .. " raid cooldowny.",

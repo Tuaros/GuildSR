@@ -148,7 +148,7 @@ H.TOPICS = {
         "",
         Y .. "Buff assignments" .. E,
         "The " .. btn("Buff assignments") .. " button (or " .. btn("/gsr assign") .. ", or Buffs in the Groups tab) opens who gives which buff: paladin Blessing, aura and judgement, shaman totems, warlock curses, sunder, and Fortitude / Mark of the Wild / Intellect by groups.",
-        btn("Auto") .. " fills it in from the groups, click any cell to change it, " .. btn("Save & share") .. " shows it to everyone (each player gets a message with their own buffs), " .. btn("Announce") .. " posts it to raid chat.",
+        btn("Auto") .. " fills it in from the groups, click any cell to change it, " .. btn("Save & share") .. " shows it to everyone (each player gets a message with their own buffs), " .. btn("Announce") .. " posts it to raid chat. No planned raid? Pick " .. btn("Current group") .. " at the top for the raid or party you are in now.",
         "",
         Y .. "Commands" .. E,
         btn("/gsr rc") .. " ready check, " .. btn("/gsr buffs") .. " buff overview, " .. btn("/gsr break") .. " break, " .. btn("/gsr panel") .. " show the panel, " .. btn("/gsr cd") .. " raid cooldowns.",

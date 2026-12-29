@@ -266,4 +266,6 @@ ns.LOCALE.cs = {
     "Uloží přiřazení k tomuto raidu a pošle je guildě. Každý je vidí tady (tlačítko Buffs v záložce Groups) a každý paladin, shaman a buffer dostane zprávu se svými buffy.",
   ["Throws away your unsaved changes."] =
     "Zahodí tvoje neuložené změny.",
+  ["Raid: the assignments are saved with the planned raid and everyone sees them (Save & share).\n\nCurrent group: for the raid or party you are in right now, with no planned raid. The assignments stay only on this computer - use Announce so the group knows."] =
+    "Raid: přiřazení se uloží k naplánovanému raidu a vidí je každý (Save & share).\n\nCurrent group: pro raid nebo partu, ve které jsi právě teď, bez naplánovaného raidu. Přiřazení zůstanou jen na tomto počítači - skupině je pošli přes Announce.",
 }

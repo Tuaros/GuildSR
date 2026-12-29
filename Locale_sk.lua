@@ -266,4 +266,6 @@ ns.LOCALE.sk = {
     "Uloží priradenia k tomuto raidu a pošle ich guilde. Každý ich vidí tu (tlačidlo Buffs v záložke Groups) a každý paladin, shaman a buffer dostane správu so svojimi buffmi.",
   ["Throws away your unsaved changes."] =
     "Zahodí tvoje neuložené zmeny.",
+  ["Raid: the assignments are saved with the planned raid and everyone sees them (Save & share).\n\nCurrent group: for the raid or party you are in right now, with no planned raid. The assignments stay only on this computer - use Announce so the group knows."] =
+    "Raid: priradenia sa uložia k naplánovanému raidu a vidí ich každý (Save & share).\n\nCurrent group: pre raid alebo partiu, v ktorej si práve teraz, bez naplánovaného raidu. Priradenia ostanú len na tomto počítači - skupine ich pošli cez Announce.",
 }

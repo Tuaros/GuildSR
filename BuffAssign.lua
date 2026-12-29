@@ -37,9 +37,18 @@ local function DB()
 end
 
 -- raid z Groups záložky (vybraný, nezatvorený)
-function BA:Raid()
+-- Raid, ku ktorému sa priradenia ukladajú. nil = aktuálna skupina z hry (raid alebo party),
+-- priradenia sa vtedy ukladajú len lokálne. Aktuálnu skupinu okno berie aj samo, keď je vybraný
+-- raid zatvorený a hráč je v skupine.
+function BA:SelectedRaid()
     local UI = ns.UI
     return UI and UI.GBRaid and UI:GBRaid() or nil
+end
+function BA:Raid()
+    if self.useGroup then return nil end
+    local r = self:SelectedRaid()
+    if r and r.status == "closed" and IsInGroup and IsInGroup() then return nil end
+    return r
 end
 function BA:CanEdit()
     local r = self:Raid()
@@ -121,6 +130,25 @@ function BA:Players()
         plan = G and G.CurrentPlan and G:CurrentPlan() or nil
     end
     local out = {}
+    -- party (nie raid) bez naplánovaného raidu: hráči z partie, všetci v skupine 1
+    if not raid and not inRaid then
+        if not (IsInGroup and IsInGroup()) then return out, false end
+        local S = ns.Signups
+        for i = 0, 4 do
+            local unit = i == 0 and "player" or ("party" .. i)
+            if UnitExists(unit) then
+                local name = ns.Short(UnitName(unit))
+                local _, cls = UnitClass(unit)
+                if name and cls and not ns.IsSecret(name) and not ns.IsSecret(cls) then
+                    local poll = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+                    local role = (poll == "TANK" and "TANK") or (poll == "HEALER" and "HEAL") or (S and S:DefaultRole(cls)) or "MDPS"
+                    out[#out + 1] = { name = name, class = cls, role = role, group = 1 }
+                end
+            end
+        end
+        table.sort(out, function(a, b) return a.name < b.name end)
+        return out, false
+    end
     for _, p in ipairs(G and G:Players(raid) or {}) do
         local grp = p.sub
         if not inRaid and type(plan) == "table" then
@@ -387,6 +415,20 @@ function BA:Create()
     f.revert = W.Btn(f, "Revert", 70, function() BA:Revert() end)
     f.revert:SetPoint("RIGHT", f.save, "LEFT", -6, 0)
     W.Tip(f.revert, "Revert", "Throws away your unsaved changes.")
+    -- prepínač: naplánovaný raid / aktuálna skupina z hry
+    f.src = W.Btn(f, "", 200, function(btn)
+        local r = BA:SelectedRaid()
+        local entries = {}
+        if r and r.status ~= "closed" then
+            entries[#entries + 1] = { text = "Raid: " .. ns.Loot:InstanceName(r.instance) .. " " .. date("%d.%m.", r.date or 0),
+                checked = not BA.useGroup, fn = function() BA.useGroup = nil BA:Refresh() end }
+        end
+        entries[#entries + 1] = { text = "Current group (raid or party now)", checked = BA:Raid() == nil,
+            fn = function() BA.useGroup = true BA:Refresh() end }
+        ns.UI:ShowMenu(btn, entries)
+    end, nil, 20)
+    f.src:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -26)
+    W.Tip(f.src, "Raid or current group", "Raid: the assignments are saved with the planned raid and everyone sees them (Save & share).\n\nCurrent group: for the raid or party you are in right now, with no planned raid. The assignments stay only on this computer - use Announce so the group knows.")
     f.status = W.Label(f, "", "GameFontHighlightSmall")
     f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -82)
     f.status:SetPoint("RIGHT", f, "RIGHT", -16, 0)
@@ -480,14 +522,15 @@ function BA:Refresh()
     local _, d = self:Store()
     local H = W.HEX
     if type(f.title) == "table" then f.title:SetText("BUFF ASSIGNMENTS" .. (raid and ("  ·  " .. ns.Loot:InstanceName(raid.instance) .. " " .. date("%d.%m.", raid.date or 0)) or "")) end
-    f.sub:SetText(inRaid and "Players and groups from your game raid." or (raid and "Not in a raid: players from the signups of this raid, groups from its plan in the Groups tab." or "No raid selected: players and groups from your game raid."))
+    f.sub:SetText(inRaid and "Players and groups from your game raid." or (raid and "Not in a raid: players from the signups of this raid, groups from its plan." or "Players from your party."))
     for _, b in ipairs({ f.auto, f.ann, f.clear }) do b:SetShown(edit) end
     f.save:SetShown(edit and raid ~= nil)
     f.revert:SetShown(edit and raid ~= nil)
     f.save:SetEnabled(d and d.dirty or false)
     f.revert:SetEnabled(d and d.dirty or false)
     local st
-    if not raid then st = H.muted .. "No raid selected: the assignments are kept only on this computer.|r"
+    f.src:SetText(raid and ("Raid: " .. ns.Loot:InstanceName(raid.instance) .. " " .. date("%d.%m.", raid.date or 0)) or "Current group")
+    if not raid then st = H.muted .. "Current group: the assignments are kept only on this computer - use Announce so everyone knows.|r"
     elseif d and d.dirty then st = H.yellow .. "Unsaved changes - press Save & share so everyone sees them.|r"
     elseif raid.assignT then st = H.green .. "Saved and shared.|r"
     else st = H.muted .. "Nothing assigned for this raid yet." .. (edit and " Press Auto, or click a cell." or "") .. "|r" end
