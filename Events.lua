@@ -1,0 +1,453 @@
+-- GuildSR - guild eventy (v0.8): dáta, oprávnenia, operácie, spájanie dát, sezóna event bodov.
+-- Eventy sú oddelené od SR: nikdy nemenia SR body, raidy ani loot.
+--
+-- st.events[id] = {
+--   id, kind, title, host, date (epoch), status = "planned" | "live" | "done" | "cancelled",
+--   prize (text), pts = { join, win, second }, note,
+--   joined = { [meno] = { t, out } },            -- prihlásení (out = odhlásil sa)
+--   results = { [meno] = { pts, place } },       -- výsledok po skončení (host)
+--   owed = { [meno] = { g, paid } },             -- zlato, ktoré host dlží výhercom
+--   data = { ... },                              -- podľa druhu eventu (tombola, death roll, ...)
+--   mt,                                          -- čas poslednej zmeny (novší vyhrá pri spájaní)
+-- }
+-- st.eventDel[id] = čas zmazania; st.evHosts[meno] = { t, del }; st.season = { name, from, to, t }
+local ADDON, ns = ...
+
+local E = {}
+ns.Events = E
+
+E.KINDS = {
+    { key = "raffle",     label = "Raffle" },
+    { key = "duel",       label = "Duel cup" },
+    { key = "hideseek",   label = "Hide & seek" },
+    { key = "deathroll",  label = "Death roll" },
+    { key = "quiz",       label = "Quiz" },
+    { key = "race",       label = "Leveling race" },
+    { key = "fishing",    label = "Fishing derby" },
+    { key = "checkpoint", label = "Checkpoint race" },
+    { key = "treasure",   label = "Treasure hunt" },
+    { key = "custom",     label = "Custom" },
+}
+local KIND = {}
+for _, k in ipairs(E.KINDS) do KIND[k.key] = k end
+function E.KindLabel(k) return KIND[k] and KIND[k].label or tostring(k) end
+
+local STATUS = { planned = true, live = true, done = true, cancelled = true }
+local MAX_EVENTS = 80
+
+local function Short(n) return ns.Short(n) end
+
+---------------------------------------------------------------------------
+-- Stav
+---------------------------------------------------------------------------
+function E:State()
+    local st = ns:S()
+    st.events = type(st.events) == "table" and st.events or {}
+    st.eventDel = type(st.eventDel) == "table" and st.eventDel or {}
+    st.evHosts = type(st.evHosts) == "table" and st.evHosts or {}
+    return st
+end
+
+function E:Get(id)
+    return type(id) == "string" and self:State().events[id] or nil
+end
+
+-- eventy zoradené: živé, plánované (podľa času), skončené (najnovšie prvé)
+function E:List()
+    local live, up, past = {}, {}, {}
+    for _, e in pairs(self:State().events) do
+        if type(e) == "table" then
+            if e.status == "live" then live[#live + 1] = e
+            elseif e.status == "planned" then up[#up + 1] = e
+            else past[#past + 1] = e end
+        end
+    end
+    local function asc(a, b) return (tonumber(a.date) or 0) < (tonumber(b.date) or 0) end
+    local function desc(a, b) return (tonumber(a.date) or 0) > (tonumber(b.date) or 0) end
+    table.sort(live, asc) table.sort(up, asc) table.sort(past, desc)
+    return live, up, past
+end
+
+---------------------------------------------------------------------------
+-- Oprávnenia: officeri a Event hosts (zoznam mien, ktorý spravujú officeri)
+---------------------------------------------------------------------------
+function E:IsHost(name)
+    name = Short(name or ns.PlayerName())
+    if not name then return false end
+    for n, h in pairs(self:State().evHosts) do
+        if type(h) == "table" and not h.del and ns.SameName(n, name) then return true end
+    end
+    return false
+end
+
+function E:Hosts()
+    local out = {}
+    for n, h in pairs(self:State().evHosts) do
+        if type(h) == "table" and not h.del then out[#out + 1] = n end
+    end
+    table.sort(out)
+    return out
+end
+
+-- smie vytvárať eventy
+function E:CanCreate(name)
+    name = name or ns.PlayerName()
+    return ns:IsOfficer(name) or self:IsHost(name)
+end
+
+-- smie meniť tento event: jeho host alebo officer
+function E:CanEdit(e, name)
+    name = name or ns.PlayerName()
+    if type(e) ~= "table" then return false end
+    return ns:IsOfficer(name) or (e.host and ns.SameName(e.host, name)) or false
+end
+
+---------------------------------------------------------------------------
+-- Kontrola dát z operácií: len text, čísla, áno/nie a malé tabuľky (žiadne funkcie, žiadne obrie dáta)
+---------------------------------------------------------------------------
+local function Clean(v, depth, budget)
+    local t = type(v)
+    if t == "number" then
+        if v ~= v or v == math.huge or v == -math.huge then return nil end
+        return v
+    elseif t == "boolean" then return v
+    elseif t == "string" then
+        if #v > 300 then v = v:sub(1, 300) end
+        return (v:gsub("[%c]", " "))
+    elseif t == "table" then
+        if depth > 5 then return nil end
+        local out = {}
+        for k, x in pairs(v) do
+            budget.n = budget.n + 1
+            if budget.n > 1500 then return out end
+            local kt = type(k)
+            if (kt == "string" and #k <= 60) or (kt == "number" and k == math.floor(k) and k >= -100000 and k <= 100000) then
+                local cx = Clean(x, depth + 1, budget)
+                if cx ~= nil then out[kt == "string" and (k:gsub("[%c|]", "")) or k] = cx end
+            end
+        end
+        return out
+    end
+    return nil
+end
+E.Clean = function(v) return Clean(v, 1, { n = 0 }) end
+
+local function Num(v, lo, hi, def)
+    v = tonumber(v)
+    if not v then return def end
+    if v < lo then v = lo elseif v > hi then v = hi end
+    return math.floor(v)
+end
+
+local function Text(v, max)
+    if type(v) ~= "string" then return nil end
+    v = v:gsub("[%c|]", " ")
+    if #v > max then v = v:sub(1, max) end
+    return v
+end
+
+local function Touch(e) e.mt = math.max(tonumber(e.mt) or 0, ns.OpNow()) end
+
+---------------------------------------------------------------------------
+-- Operácie (ns.Ops.ev*). Oprávnenia kontroluje každá operácia sama (hostia nemusia byť officeri).
+---------------------------------------------------------------------------
+local Ops = ns.Ops
+
+-- nový event
+function Ops.evcreate(st, op, sender)
+    E:State()
+    if not E:CanCreate(sender) then return false, "only officers and event hosts can create events" end
+    local id = op.id
+    if type(id) ~= "string" or #id > 40 or not id:match("^[%w%-]+$") then return false, "bad event id" end
+    if st.events[id] then return false, "event exists" end
+    if st.eventDel[id] then return false, "event was deleted" end
+    if not KIND[op.kind] then return false, "unknown event type" end
+    local title = Text(op.title, 60)
+    if not title or title:match("^%s*$") then return false, "the event needs a title" end
+    local e = {
+        id = id, kind = op.kind, title = title, host = Short(sender),
+        date = Num(op.date, 0, 4102444800, ns.OpNow()), status = "planned",
+        prize = Text(op.prize, 120), note = Text(op.note, 300),
+        pts = { join = Num(op.pts and op.pts.join, 0, 1000, 10), win = Num(op.pts and op.pts.win, 0, 1000, 50),
+            second = Num(op.pts and op.pts.second, 0, 1000, 25) },
+        joined = {}, results = {}, owed = {},
+        data = E.Clean(op.data) or {},
+        createdAt = ns.OpNow(),
+    }
+    Touch(e)
+    st.events[id] = e
+    E:Prune(st)
+    return true
+end
+
+-- zmena eventu (host alebo officer): názov, čas, stav, výhra, body, poznámka, dáta podľa druhu
+function Ops.evset(st, op, sender)
+    local e = E:Get(op.id)
+    if not e then return false, "event does not exist" end
+    if not E:CanEdit(e, sender) then return false, "only the host or an officer can change this event" end
+    if op.title ~= nil then
+        local t = Text(op.title, 60)
+        if not t or t:match("^%s*$") then return false, "the event needs a title" end
+        e.title = t
+    end
+    if op.date ~= nil then e.date = Num(op.date, 0, 4102444800, e.date) end
+    if op.status ~= nil then
+        if not STATUS[op.status] then return false, "bad status" end
+        e.status = op.status
+        if op.status == "live" and not e.startedAt then e.startedAt = ns.OpNow() end
+        if op.status == "done" then e.endedAt = ns.OpNow() end
+    end
+    if op.prize ~= nil then e.prize = Text(op.prize, 120) end
+    if op.note ~= nil then e.note = Text(op.note, 300) end
+    if type(op.pts) == "table" then
+        e.pts = { join = Num(op.pts.join, 0, 1000, 0), win = Num(op.pts.win, 0, 1000, 0), second = Num(op.pts.second, 0, 1000, 0) }
+    end
+    if op.data ~= nil then
+        if type(op.data) ~= "table" then return false, "bad event data" end
+        e.data = E.Clean(op.data) or {}
+    end
+    if op.newHost ~= nil then
+        local h = Short(op.newHost)
+        if not h then return false, "bad host" end
+        e.host = h
+    end
+    Touch(e)
+    return true
+end
+
+function Ops.evdel(st, op, sender)
+    local e = E:Get(op.id)
+    if not e then return false, "event does not exist" end
+    if not E:CanEdit(e, sender) then return false, "only the host or an officer can delete this event" end
+    st.events[op.id] = nil
+    st.eventDel[op.id] = math.max(ns.OpNow(), tonumber(e.mt) or 0)
+    return true
+end
+
+-- prihlásiť / odhlásiť seba (ktokoľvek v guilde); host môže prihlásiť aj iného hráča (op.name)
+function Ops.evjoin(st, op, sender)
+    local e = E:Get(op.id)
+    if not e then return false, "event does not exist" end
+    if e.status == "done" or e.status == "cancelled" then return false, "the event is over" end
+    local who = Short(sender)
+    if op.name ~= nil then
+        local n = Short(op.name)
+        if not n then return false, "bad name" end
+        if not ns.SameName(n, who) and not E:CanEdit(e, sender) then return false, "you can only sign up yourself" end
+        who = n
+    end
+    if not who then return false, "bad name" end
+    e.joined = type(e.joined) == "table" and e.joined or {}
+    local n = 0
+    for _, j in pairs(e.joined) do if type(j) == "table" and not j.out then n = n + 1 end end
+    if not op.out and n >= 200 and not (e.joined[who] and not e.joined[who].out) then return false, "the event is full" end
+    e.joined[who] = { t = ns.OpNow(), out = op.out and true or nil }
+    -- prihlásenie nemení mt eventu (spája sa po hráčoch, ako signupy raidov)
+    return true
+end
+
+-- výsledok: body pre hráčov, poradie, zlato na vyplatenie (host)
+function Ops.evresult(st, op, sender)
+    local e = E:Get(op.id)
+    if not e then return false, "event does not exist" end
+    if not E:CanEdit(e, sender) then return false, "only the host or an officer can set results" end
+    if type(op.results) ~= "table" then return false, "bad results" end
+    local res, n = {}, 0
+    for name, r in pairs(op.results) do
+        local key = Short(name)
+        if not key or type(r) ~= "table" then return false, "bad results" end
+        n = n + 1
+        if n > 200 then return false, "too many players" end
+        res[key] = { pts = Num(r.pts, -1000, 1000, 0), place = r.place and Num(r.place, 1, 200, nil) or nil }
+    end
+    local owed = {}
+    for name, o in pairs(type(op.owed) == "table" and op.owed or {}) do
+        local key = Short(name)
+        if key and type(o) == "table" and tonumber(o.g) then
+            owed[key] = { g = Num(o.g, 0, 1000000, 0), paid = o.paid and true or nil }
+        end
+    end
+    e.results, e.owed = res, owed
+    if op.finish then e.status = "done" e.endedAt = ns.OpNow() end
+    Touch(e)
+    return true
+end
+
+-- vyplatené / nevyplatené zlato
+function Ops.evpaid(st, op, sender)
+    local e = E:Get(op.id)
+    if not e then return false, "event does not exist" end
+    if not E:CanEdit(e, sender) then return false, "only the host or an officer can tick this" end
+    local key = Short(op.name)
+    if not key or type(e.owed) ~= "table" or not e.owed[key] then return false, "nothing owed to this player" end
+    e.owed[key].paid = op.paid and true or nil
+    Touch(e)
+    return true
+end
+
+-- Event hosts: zoznam mien (spravujú officeri)
+function Ops.evhost(st, op, sender)
+    E:State()
+    if not ns:IsOfficer(sender) then return false, "only officers can change the event hosts" end
+    local key = Short(op.name)
+    if not key or #key > 40 or key:find("[|%c]") then return false, "bad name" end
+    st.evHosts[key] = { t = ns.OpNow(), del = op.del and true or nil }
+    return true
+end
+
+-- sezóna event bodov (officeri)
+function Ops.evseason(st, op, sender)
+    if not ns:IsOfficer(sender) then return false, "only officers can set the season" end
+    local name = Text(op.name, 40)
+    if not name or name:match("^%s*$") then return false, "the season needs a name" end
+    local from, to = Num(op.from, 0, 4102444800, nil), Num(op.to, 0, 4102444800, nil)
+    if not from or not to or to <= from then return false, "bad season dates" end
+    st.season = { name = name, from = from, to = to, t = ns.OpNow() }
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Údržba: najviac MAX_EVENTS eventov (najstaršie skončené idú preč)
+---------------------------------------------------------------------------
+function E:Prune(st)
+    local list = {}
+    for id, e in pairs(st.events) do list[#list + 1] = { id = id, e = e } end
+    if #list <= MAX_EVENTS then return end
+    table.sort(list, function(a, b)
+        local da = (a.e.status == "done" or a.e.status == "cancelled") and 0 or 1
+        local db = (b.e.status == "done" or b.e.status == "cancelled") and 0 or 1
+        if da ~= db then return da < db end
+        return (tonumber(a.e.date) or 0) < (tonumber(b.e.date) or 0)
+    end)
+    for i = 1, #list - MAX_EVENTS do
+        local x = list[i]
+        if x.e.status == "done" or x.e.status == "cancelled" then
+            st.events[x.id] = nil
+            st.eventDel[x.id] = math.max(ns.OpNow(), tonumber(x.e.mt) or 0)
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Spájanie dát (z MergeStates): eventy podľa mt, prihlásení po hráčoch, hostia po menách, sezóna novšia
+---------------------------------------------------------------------------
+local function MergeJoined(a, b)
+    local out = {}
+    for _, src in ipairs({ type(a) == "table" and a or {}, type(b) == "table" and b or {} }) do
+        for n, j in pairs(src) do
+            if type(j) == "table" and (not out[n] or (tonumber(j.t) or 0) > (tonumber(out[n].t) or 0)) then out[n] = j end
+        end
+    end
+    return out
+end
+
+function E.MergeStates(out, mine, new)
+    local del = {}
+    for _, src in ipairs({ type(mine.eventDel) == "table" and mine.eventDel or {}, type(new.eventDel) == "table" and new.eventDel or {} }) do
+        for id, t in pairs(src) do if tonumber(t) then del[id] = math.max(del[id] or 0, tonumber(t)) end end
+    end
+    local events = {}
+    local me = type(mine.events) == "table" and mine.events or {}
+    local ne = type(new.events) == "table" and new.events or {}
+    for id, e in pairs(ne) do if type(e) == "table" then events[id] = e end end
+    for id, e in pairs(me) do
+        if type(e) == "table" then
+            local o = events[id]
+            if not o then events[id] = e
+            else
+                local base = ((tonumber(e.mt) or 0) > (tonumber(o.mt) or 0)) and e or o
+                local joined = MergeJoined(o.joined, e.joined)
+                base.joined = joined
+                events[id] = base
+            end
+        end
+    end
+    for id, t in pairs(del) do
+        local e = events[id]
+        if e and (tonumber(e.mt) or 0) <= t then events[id] = nil end
+    end
+    out.events, out.eventDel = events, del
+    local hosts = {}
+    for _, src in ipairs({ type(new.evHosts) == "table" and new.evHosts or {}, type(mine.evHosts) == "table" and mine.evHosts or {} }) do
+        for n, h in pairs(src) do
+            if type(h) == "table" and (not hosts[n] or (tonumber(h.t) or 0) > (tonumber(hosts[n].t) or 0)) then hosts[n] = h end
+        end
+    end
+    out.evHosts = hosts
+    local ms, nsn = type(mine.season) == "table" and mine.season or nil, type(new.season) == "table" and new.season or nil
+    if ms and (not nsn or (tonumber(ms.t) or 0) > (tonumber(nsn.t) or 0)) then out.season = ms else out.season = nsn end
+end
+
+---------------------------------------------------------------------------
+-- Sezóna: body hráčov zo skončených eventov v čase sezóny
+---------------------------------------------------------------------------
+function E:Season()
+    local st = self:State()
+    return type(st.season) == "table" and st.season or nil
+end
+
+function E:SeasonLadder()
+    local s = self:Season()
+    local rows = {}
+    for _, e in pairs(self:State().events) do
+        local d = tonumber(e.date) or 0
+        if type(e) == "table" and e.status == "done" and (not s or (d >= s.from and d < s.to)) then
+            for n, r in pairs(type(e.results) == "table" and e.results or {}) do
+                local row = rows[n] or { name = n, pts = 0, events = 0, wins = 0 }
+                row.pts = row.pts + (tonumber(r.pts) or 0)
+                row.events = row.events + 1
+                if r.place == 1 then row.wins = row.wins + 1 end
+                rows[n] = row
+            end
+        end
+    end
+    local list = {}
+    for _, r in pairs(rows) do list[#list + 1] = r end
+    table.sort(list, function(a, b)
+        if a.pts ~= b.pts then return a.pts > b.pts end
+        return a.name < b.name
+    end)
+    return list
+end
+
+-- zlato, ktoré ešte treba vyplatiť (zo všetkých eventov)
+function E:Owed()
+    local list = {}
+    for _, e in pairs(self:State().events) do
+        for n, o in pairs(type(e) == "table" and type(e.owed) == "table" and e.owed or {}) do
+            list[#list + 1] = { event = e, name = n, g = o.g, paid = o.paid }
+        end
+    end
+    table.sort(list, function(a, b)
+        if (a.paid and 1 or 0) ~= (b.paid and 1 or 0) then return not a.paid end
+        return (tonumber(a.event.date) or 0) > (tonumber(b.event.date) or 0)
+    end)
+    return list
+end
+
+-- prihlásení (bez odhlásených), zoradení
+function E:Joined(e)
+    local out = {}
+    for n, j in pairs(type(e) == "table" and type(e.joined) == "table" and e.joined or {}) do
+        if type(j) == "table" and not j.out then out[#out + 1] = n end
+    end
+    table.sort(out)
+    return out
+end
+
+function E:IsJoined(e, name)
+    name = Short(name or ns.PlayerName())
+    local j = type(e) == "table" and type(e.joined) == "table" and e.joined[name]
+    return type(j) == "table" and not j.out or false
+end
+
+function E:NewId()
+    local me = (ns.PlayerName() or "x"):gsub("[^%w]", "")
+    return "E" .. tostring(ns.Now()) .. "-" .. me:sub(1, 6) .. tostring(math.random(100, 999))
+end
+
+-- odtlačok pre porovnanie dát (časť "extra" v StateHash)
+function E.HashPart(st, canon)
+    if type(st.events) ~= "table" and type(st.evHosts) ~= "table" and type(st.season) ~= "table" then return "" end
+    return "|ev" .. canon({ st.events or {}, st.evHosts or {}, st.season or {} })
+end

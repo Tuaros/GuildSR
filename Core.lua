@@ -454,6 +454,8 @@ function ns:MergeStates(mine, new)
     out.orev = math.max(tonumber(mine.orev) or 0, tonumber(new.orev) or 0)
     out.lastOpT = math.max(tonumber(mine.lastOpT) or 0, tonumber(new.lastOpT) or 0)
     out.rev = math.max(tonumber(mine.rev) or 0, tonumber(new.rev) or 0) + 1
+    -- guild eventy (spájajú sa po eventoch, prihlásení po hráčoch)
+    if ns.Events and ns.Events.MergeStates then ns.Events.MergeStates(out, mine, new) end
     return out
 end
 
@@ -474,6 +476,7 @@ local function computeHashes(st)
     local extra = ""
     if (tonumber(st.epoch) or 0) > 0 then extra = extra .. "|epoch" .. st.epoch end
     if type(st.resetPw) == "table" then extra = extra .. "|pw" .. tostring(st.resetPw.t) end
+    if ns.Events and ns.Events.HashPart then extra = extra .. ns.Events.HashPart(st, canon) end
     local h = extra == "" and lh or hashStr(base .. extra)
     hashCache = { st = st, rev = st.rev, h = h, lh = lh }
     return h, lh

@@ -28,6 +28,7 @@ LootMaster.lua
 Pug.lua
 Signups.lua
 Groups.lua
+Events.lua
 UIBase.lua
 UIMain.lua
 UISR.lua
