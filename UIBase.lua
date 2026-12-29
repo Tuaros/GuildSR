@@ -1004,7 +1004,7 @@ end
 function UI:ApplyScale()
     local sc = self:Scale()
     for _, f in ipairs({ self.frame, self.rollFrame, self.lootPanel, self.settingsFrame, self.exportFrame,
-        ns.RaidCheck and ns.RaidCheck.frame, ns.Cooldowns and ns.Cooldowns.frame, ns.HowTo and ns.HowTo.frame }) do
+        ns.RaidCheck and ns.RaidCheck.frame, ns.Cooldowns and ns.Cooldowns.frame, ns.HowTo and ns.HowTo.frame, ns.BuffAssign and ns.BuffAssign.frame }) do
         if f then f:SetScale(sc) end
     end
     -- raid control panel a break bar: panel má zabezpečené tlačidlá, v boji počkať

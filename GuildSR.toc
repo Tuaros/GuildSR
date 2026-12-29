@@ -42,6 +42,7 @@ UIGroups.lua
 Tooltip.lua
 RaidCheck.lua
 Cooldowns.lua
+BuffAssign.lua
 HowTo.lua
 HowTo_sk.lua
 HowTo_cs.lua

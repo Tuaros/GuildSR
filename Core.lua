@@ -988,6 +988,8 @@ SlashCmdList.GUILDSR = function(msg)
         ns.LootMaster:AskLootMode(nil, true)
     elseif cmd == "cd" or cmd == "cooldowns" then
         if ns.Cooldowns then ns.Cooldowns:Toggle() end
+    elseif cmd == "assign" or cmd == "assignments" then
+        if ns.BuffAssign then ns.BuffAssign:Toggle() end
     elseif cmd == "help" or cmd == "howto" or cmd == "guide" then
         if ns.HowTo then ns.HowTo:Toggle() end
     elseif cmd == "roll" then

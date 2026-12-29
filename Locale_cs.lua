@@ -246,4 +246,18 @@ ns.LOCALE.cs = {
     "Má SR na tento předmět, ale ještě nerolloval.",
   ["Language of the tooltips and the Help guide. Button names and words like SR, data owner or officer stay in English."] =
     "Jazyk tooltipů a návodu Help. Názvy tlačítek a slova jako SR, data owner nebo officer zůstávají anglicky.",
+  ["Who gives which buff: paladin Blessings and auras, shaman totems, curses, sunder and Fortitude / Mark of the Wild / Intellect by groups. Auto fills it in, Announce posts it to raid chat."] =
+    "Kdo dává který buff: paladin Blessingy a aury, shaman totemy, curse, sunder a Fortitude / Mark of the Wild / Intellect podle skupin. Auto to vyplní, Announce to pošle do raid chatu.",
+  ["Fills in everything from the groups: one Blessing per paladin (Kings, Wisdom, Might, Salvation...), auras by group, Windfury / Grace of Air taken in turns, curses, sunder for the main tank and Fortitude / Mark of the Wild / Intellect split by groups. Change anything by hand afterwards."] =
+    "Vyplní všechno podle skupin: jeden Blessing na paladina (Kings, Wisdom, Might, Salvation...), aury podle skupiny, Windfury / Grace of Air se střídají, curse, sunder pro main tanka a Fortitude / Mark of the Wild / Intellect rozdělené podle skupin. Pak můžeš cokoli změnit ručně.",
+  ["Posts the assignments to raid chat (party chat in a party), so players without GuildSR see them too."] =
+    "Pošle přiřazení do raid chatu (v partě do party chatu), takže je vidí i hráči bez GuildSR.",
+  ["Removes the assignments of the players listed here."] =
+    "Smaže přiřazení hráčů v tomto seznamu.",
+  ["Blessing: the Greater Blessing this paladin keeps on everyone. Aura: the aura in their own group."] =
+    "Blessing: Greater Blessing, který tento paladin udržuje na všech. Aura: aura v jeho skupině.",
+  ["Totems reach the shaman's group. Windfury, Grace of Air and Strength of Earth reach the whole raid on WoW Forever, so one shaman per totem is enough."] =
+    "Totemy působí na skupinu shamana. Windfury, Grace of Air a Strength of Earth působí ve WoW Forever na celý raid, takže na každý totem stačí jeden shaman.",
+  ["Groups: which groups this player buffs (Fortitude, Mark of the Wild, Arcane Intellect...)."] =
+    "Groups: které skupiny tento hráč buffuje (Fortitude, Mark of the Wild, Arcane Intellect...).",
 }
