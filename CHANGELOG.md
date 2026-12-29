@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.8.0 (in progress)
+
+- **Guild events**: a new Events tab (under PUG; Officer moved above Help). Raffle, duel cup, death roll, quiz, leveling race, fishing derby, checkpoint race, treasure hunt, hide & seek and custom events. Everyone can sign up; officers and **Event hosts** (a list of names officers keep) create and run them. Events are shared with the guild like raids, and players who were offline get them when they log in.
+- **Event points and seasons**: every finished event gives event points (for joining, the winner and 2nd place). The Season ladder shows the season's standings and the prize gold hosts still owe (tick it off with Paid). Event points never change SR points, raids or loot.
+- **Raffle**: tickets bought by trading gold to the host (the host's addon counts every trade), plus free tickets the host switches on or off: raid attendance, on time, bench, flask and world buffs at the ready check, other guild events, and tickets given by hand with a reason. The draw is a /roll everyone sees; an optional 2nd place.
+- **Death roll**: tables of 4-5 players roll down from 1000; the host's addon checks the turn and the range of each /roll, table winners play the final table. Optional buy-in by trade, pot split.
+- **Duel cup** (bracket, results from the game's duel message), **quiz** (questions in guild chat, answers in the addon or by whisper "!a B", points and a fastest bonus), **leveling race** (levels from the guild roster), **fishing derby** (each fisher's addon counts their catch), **checkpoint race** and **treasure hunt** (positions checked by the addon, outdoors only), **hide & seek** (hot / cold from the host's addon, works across layers).
+- Reminders in guild chat 1 hour before an event and at its start (sent by the host's addon).
+- The ready check now stores flask and world buffs with the raid (for raffle tickets).
+
 ## v0.7.4
 
 - **Slovak and Czech**: tooltips and the Help guide can now be in Slovenčina or Čeština. Switch in Settings -> Language, or with the language button at the bottom left of Help. Button and tab names and words like SR, data owner or officer stay in English, so they match what you see in the addon. Chat messages stay in English. The setting is per account and changes nothing for other players.

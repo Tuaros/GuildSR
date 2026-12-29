@@ -268,4 +268,40 @@ ns.LOCALE.cs = {
     "Zahodí tvoje neuložené změny.",
   ["Raid: the assignments are saved with the planned raid and everyone sees them (Save & share).\n\nCurrent group: for the raid or party you are in right now, with no planned raid. The assignments stay only on this computer - use Announce so the group knows."] =
     "Raid: přiřazení se uloží k naplánovanému raidu a vidí je každý (Save & share).\n\nCurrent group: pro raid nebo partu, ve které jsi právě teď, bez naplánovaného raidu. Přiřazení zůstanou jen na tomto počítači - skupině je pošli přes Announce.",
+  ["Change the time, prize or event points, cancel or delete the event."] =
+    "Změň čas, výhru nebo event body, zruš nebo smaž event.",
+  ["Closes the question, posts the right answer and the fastest player to guild chat, and counts the points."] =
+    "Uzavře otázku, pošle správnou odpověď a nejrychlejšího hráče do guild chatu a spočítá body.",
+  ["Draws the bracket from everyone who signed up (random order, byes if needed). The host's addon then reads each duel result by itself when the host is nearby; or set it with a click."] =
+    "Sestaví pavouka ze všech přihlášených (náhodné pořadí, volné postupy podle potřeby). Addon hosta pak sám čte výsledek každého duelu, když je host poblíž; nebo ho nastav kliknutím.",
+  ["Event points of everyone in this season, and the prize gold hosts still owe. Event points never change SR points."] =
+    "Event body všech v této sezóně a výherní zlato, které hosté ještě dluží. Event body nikdy nemění SR body.",
+  ["Give a player tickets by hand, with a reason (e.g. a gift to the guild bank). Everyone sees the reason."] =
+    "Dej hráči tikety ručně, s důvodem (např. dar do guild banky). Důvod vidí všichni.",
+  ["Name and dates of the season (officers). The ladder counts finished events between these dates."] =
+    "Název a data sezóny (officeři). Žebříček počítá skončené eventy mezi těmito daty.",
+  ["Plan a guild event from a template. Officers and Event hosts (a list of names kept by officers) can do this."] =
+    "Naplánuj guild event ze šablony. Můžou to officeři a Event hosts (seznam jmen, který spravují officeři).",
+  ["Players trade the gold to the host. The host's addon counts every trade by itself - nobody types anything."] =
+    "Hráči pošlou zlato hostovi tradem. Addon hosta započítá každý trade sám - nikdo nic nepíše.",
+  ["Players who may create and run events without being officers. They can't touch SR points, raids or loot."] =
+    "Hráči, kteří můžou vytvářet a vést eventy, aniž by byli officeři. Nemůžou měnit SR body, raidy ani loot.",
+  ["Posts the event to guild chat (one line): what, when, host and prize."] =
+    "Pošle event do guild chatu (jeden řádek): co, kdy, host a výhra.",
+  ["Posts the next question to guild chat and opens the answers for the set time."] =
+    "Pošle další otázku do guild chatu a otevře odpovědi na nastavený čas.",
+  ["Posts the top 10 of the season to guild chat (two lines)."] =
+    "Pošle top 10 sezóny do guild chatu (dva řádky).",
+  ["Season points for everyone who joined, extra for the winner and 2nd place. They never change SR points."] =
+    "Sezónní body pro každého, kdo se zúčastnil, navíc pro vítěze a 2. místo. Nikdy nemění SR body.",
+  ["Shuffles everyone who signed up (and paid the buy-in) into tables of 4-5 and posts them to the raid. Then the first player at each table types /roll 1000."] =
+    "Náhodně rozdělí všechny přihlášené (kteří zaplatili vklad) do stolů po 4-5 a pošle je do raidu. Pak první hráč u každého stolu napíše /roll 1000.",
+  ["The player on turn didn't roll in time - put them out."] =
+    "Hráč na tahu nehodil včas - vyřaď ho.",
+  ["Trades are counted by themselves. Use this only for gold paid another way (mail, or before you had GuildSR)."] =
+    "Trady se započítají samy. Tohle použij jen pro zlato zaplacené jinak (poštou, nebo předtím, než jsi měl GuildSR).",
+  ["Writes down the level of everyone who signed up (from the guild roster) and starts the race."] =
+    "Zapíše level každého přihlášeného (z guild rosteru) a spustí závod.",
+  ["Your addon types /roll 1-N for you. The server's roll picks the ticket, everyone sees it in chat, and the winner is posted to guild chat."] =
+    "Tvůj addon za tebe napíše /roll 1-N. Hod serveru vybere tiket, všichni ho vidí v chatu a vítěz se pošle do guild chatu.",
 }
