@@ -22,12 +22,29 @@ BA.OPT = {
 BA.TASKS = {
     PRIEST = { { "Fortitude", true }, { "Shadow Protection", true }, { "Divine Spirit", true } },
     MAGE = { { "Arcane Intellect", true }, { "Decurse" } },
-    DRUID = { { "Mark of the Wild", true }, { "Faerie Fire" }, { "Innervate" } },
+    DRUID = { { "Mark of the Wild", true }, { "Faerie Fire" }, { "Innervate", false, true } },
     WARLOCK = { { "Curse of the Elements" }, { "Curse of Recklessness" }, { "Curse of Shadow" }, { "Curse of Weakness" }, { "Curse of Tongues" }, { "Curse of Doom" } },
     WARRIOR = { { "Sunder Armor" }, { "Demoralizing Shout" }, { "Thunder Clap" } },
 }
-local BUFF_TASK = {}
-for _, list in pairs(BA.TASKS) do for _, t in ipairs(list) do if t[2] then BUFF_TASK[t[1]] = true end end end
+-- buff = rozdeľuje sa po skupinách; target = dáva sa jednému hráčovi (Innervate)
+local BUFF_TASK, TARGET_TASK = {}, {}
+for _, list in pairs(BA.TASKS) do for _, t in ipairs(list) do
+    if t[2] then BUFF_TASK[t[1]] = true end
+    if t[3] then TARGET_TASK[t[1]] = true end
+end end
+-- komu dať Innervate: najprv healeri, potom ostatní s manou
+local MANA_CLASS = { PRIEST = true, DRUID = true, PALADIN = true, SHAMAN = true, MAGE = true, WARLOCK = true, HUNTER = true }
+local function TargetOptions(players, self)
+    local heal, other = {}, {}
+    for _, q in ipairs(players or {}) do
+        if MANA_CLASS[q.class] and q.name ~= self then
+            if q.role == "HEAL" then heal[#heal + 1] = q.name else other[#other + 1] = q.name end
+        end
+    end
+    table.sort(heal) table.sort(other)
+    for _, n in ipairs(other) do heal[#heal + 1] = n end
+    return heal
+end
 
 local function val(x) return x and x ~= NONE and x ~= "" end
 
@@ -108,6 +125,7 @@ function BA:Summary(e)
     end
     if val(e.task) then
         local gr = (BUFF_TASK[e.task] and val(e.groups) and e.groups ~= "All") and (" (groups " .. e.groups .. ")") or ""
+        if TARGET_TASK[e.task] and val(e.target) then gr = " on " .. e.target end
         t[#t + 1] = e.task .. gr
     end
     return table.concat(t, ", ")
@@ -295,6 +313,10 @@ function BA:Auto()
         local a = self:Get(p.name)
         a.task, a.groups = wt[i] and wt[i][1] or NONE, nil
     end
+    for _, p in ipairs(other) do
+        local a = self:Get(p.name)
+        if not TARGET_TASK[a.task or ""] then a.target = nil end
+    end
     self:Touch()
 end
 
@@ -330,6 +352,8 @@ function BA:Lines()
             elseif BUFF_TASK[a.task] then
                 local gr = val(a.groups) and a.groups or "All"
                 buffs[#buffs + 1] = a.task .. " " .. (gr == "All" and "all" or ("G" .. gr)) .. " - " .. p.name
+            elseif TARGET_TASK[a.task] then
+                deb[#deb + 1] = a.task .. (val(a.target) and (" on " .. a.target) or "") .. " - " .. p.name
             else deb[#deb + 1] = a.task .. " - " .. p.name end
         end
     end
@@ -377,12 +401,12 @@ local ROW_H = 26
 local COLS = {
     pal = { { "bless", "Blessing", 130 }, { "aura", "Aura", 130 }, { "judge", "Judgement", 110 } },
     sham = { { "earth", "Earth", 106 }, { "air", "Air", 106 }, { "water", "Water", 106 }, { "fire", "Fire", 106 } },
-    other = { { "task", "Task", 170 }, { "groups", "Groups", 80 } },
+    other = { { "task", "Task", 170 }, { "groups", "Groups / target", 150 } },
 }
 local TIPS = {
     pal = "Blessing: the Greater Blessing this paladin keeps on everyone. Aura: the aura in their own group. Judgement: the judgement this paladin keeps on the boss (Wisdom, Light, Crusader).",
     sham = "Totems reach the shaman's group. Windfury, Grace of Air and Strength of Earth reach the whole raid on WoW Forever, so one shaman per totem is enough.",
-    other = "Groups: which groups this player buffs (Fortitude, Mark of the Wild, Arcane Intellect...).",
+    other = "Groups: which groups this player buffs (Fortitude, Mark of the Wild, Arcane Intellect...). For Innervate: who gets it (healers first).",
 }
 
 function BA:Create()
@@ -497,7 +521,8 @@ local function Row(self, i)
     return r
 end
 
-local function OptionsFor(col, p, a)
+local function OptionsFor(col, p, a, players)
+    if col == "groups" and TARGET_TASK[a.task or ""] then return TargetOptions(players, p.name) end
     if col == "task" then
         local t = {}
         for _, x in ipairs(BA.TASKS[p.class] or {}) do t[#t + 1] = x[1] end
@@ -580,18 +605,21 @@ function BA:Refresh()
                 local c, b = COLS[key][j], r.btns[j]
                 b:ClearAllPoints()
                 if c then
-                    local opts = OptionsFor(c[1], p, a)
+                    local opts = OptionsFor(c[1], p, a, players)
+                    -- druhý stĺpec "ostatných": pri Innervate cieľ (target), inak skupiny
+                    local key = (c[1] == "groups" and TARGET_TASK[a.task or ""]) and "target" or c[1]
                     b:SetWidth(c[3])
                     b:SetPoint("LEFT", r, "LEFT", bx, 0)
                     bx = bx + c[3] + 4
-                    local v = a[c[1]]
+                    local v = a[key]
                     b:SetText(val(v) and v or (opts and "-" or ""))
                     b:SetEnabled(edit and opts ~= nil)
                     b:SetScript("OnClick", function(btn)
-                        local entries = { { text = "-", checked = not val(a[c[1]]), fn = function() a[c[1]] = NONE BA:Touch() BA:Refresh() end } }
+                        local entries = { { text = "-", checked = not val(a[key]), fn = function() a[key] = NONE BA:Touch() BA:Refresh() end } }
                         for _, o in ipairs(opts or {}) do
-                            entries[#entries + 1] = { text = o, checked = a[c[1]] == o, fn = function()
-                                a[c[1]] = o
+                            entries[#entries + 1] = { text = o, checked = a[key] == o, fn = function()
+                                a[key] = o
+                                if c[1] == "task" and not TARGET_TASK[o] then a.target = nil end
                                 if c[1] == "task" and not BUFF_TASK[o] then a.groups = nil end
                                 if c[1] == "task" and BUFF_TASK[o] and not val(a.groups) then a.groups = "All" end
                                 BA:Touch()

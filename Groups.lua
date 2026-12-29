@@ -55,7 +55,7 @@ end
 -- Operácia: priradenie buffov (kto dáva ktorý blessing, auru, judgement, totem, curse, buff)
 -- raid.assign = { [meno] = { bless =, aura =, judge =, earth =, air =, water =, fire =, task =, groups = } }
 ---------------------------------------------------------------------------
-local ASSIGN_KEYS = { bless = true, aura = true, judge = true, earth = true, air = true, water = true, fire = true, task = true, groups = true }
+local ASSIGN_KEYS = { bless = true, aura = true, judge = true, earth = true, air = true, water = true, fire = true, task = true, groups = true, target = true }
 function ns.Ops.assign(st, op)
     local r = st.raids[op.id]
     if not r then return false, "raid does not exist" end

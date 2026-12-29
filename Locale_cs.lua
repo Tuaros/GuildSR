@@ -256,8 +256,8 @@ ns.LOCALE.cs = {
     "Smaže přiřazení hráčů v tomto seznamu.",
   ["Totems reach the shaman's group. Windfury, Grace of Air and Strength of Earth reach the whole raid on WoW Forever, so one shaman per totem is enough."] =
     "Totemy působí na skupinu shamana. Windfury, Grace of Air a Strength of Earth působí ve WoW Forever na celý raid, takže na každý totem stačí jeden shaman.",
-  ["Groups: which groups this player buffs (Fortitude, Mark of the Wild, Arcane Intellect...)."] =
-    "Groups: které skupiny tento hráč buffuje (Fortitude, Mark of the Wild, Arcane Intellect...).",
+  ["Groups: which groups this player buffs (Fortitude, Mark of the Wild, Arcane Intellect...). For Innervate: who gets it (healers first)."] =
+    "Groups: které skupiny tento hráč buffuje (Fortitude, Mark of the Wild, Arcane Intellect...). U Innervate: kdo ho dostane (nejdřív healeři).",
   ["Blessing: the Greater Blessing this paladin keeps on everyone. Aura: the aura in their own group. Judgement: the judgement this paladin keeps on the boss (Wisdom, Light, Crusader)."] =
     "Blessing: Greater Blessing, který tento paladin udržuje na všech. Aura: aura v jeho skupině. Judgement: judgement, který tento paladin udržuje na bossovi (Wisdom, Light, Crusader).",
   ["Who gives which buff in this raid: paladin Blessing, aura and judgement, shaman totems, curses, sunder and Fortitude / Mark of the Wild / Intellect by groups. The raid lead fills it in, everyone can look."] =
