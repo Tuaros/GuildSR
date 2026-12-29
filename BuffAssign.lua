@@ -78,10 +78,6 @@ function BA:Save()
     end
     if ns:DoOp({ op = "assign", id = r.id, map = out }) then
         d.dirty, d.t = false, r.assignT
-        -- staršie verzie (do 0.7.3) priradenia nepoznajú: pošle sa im celý raid, aby mali rovnaké dáta
-        if ns.IsSource and ns:IsSource() and ns:S().raids[r.id] then
-            ns:DoOp({ op = "raidsync", id = r.id, raid = ns.DeepCopy(ns:S().raids[r.id]) })
-        end
         ns:Print("Buff assignments saved and shared with the guild.")
     end
     self:Refresh()
