@@ -47,7 +47,8 @@ end
 
 -- Ktoré písmo z hry vie nakresliť č, ľ, ť...: chýbajúce písmeno hra kreslí ako štvorček rovnakej šírky
 -- ako iné chýbajúce písmeno (U+FFFF), takže porovnáme šírky. Výsledok sa zapamätá.
-local CANDIDATES = { "Fonts\\FRIZQT___CYR.TTF", "TOOLTIP", "Fonts\\ARIALN.TTF", "Fonts\\FRIENDS.TTF", "Fonts\\skurri.ttf" }
+-- Arial Narrow (písmo chatu) má všetky tieto písmená; Friz s cyrilikou kreslí š ako "љ", preto nie je v zozname
+local CANDIDATES = { "Fonts\\ARIALN.TTF", "TOOLTIP", "Fonts\\FRIENDS.TTF" }
 local probe, extFile, extTried
 local function Width(file, text)
     if not probe then
@@ -74,7 +75,7 @@ function ns.ExtFontFile()
             local good = Width(file, "\196\141\196\190\197\165\197\161\197\190") -- č ľ ť š ž
             local bad = Width(file, "\239\191\191\239\191\191\239\191\191\239\191\191\239\191\191")
             local plain = Width(file, "clts z")
-            local has = good and bad and good > 0 and math.abs(good - bad) > 0.5
+            local has = good and bad and good > 0 and math.abs(good - bad) > 4 -- tesný rozdiel = aj tak štvorčeky
             ns.extFontReport[#ns.extFontReport + 1] = string.format("%s: %s (%.1f / missing %.1f)", tostring(file), has and "OK" or "no", good or -1, bad or -1)
             if has and not extFile then extFile = file end
         end
