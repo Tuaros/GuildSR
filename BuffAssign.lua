@@ -44,7 +44,7 @@ end
 function BA:CanEdit()
     local r = self:Raid()
     if not r then return true end
-    return ns:CanManage(r) and true or false
+    return r.status ~= "closed" and ns:CanManage(r) and true or false
 end
 -- priradenia, ktoré okno ukazuje: rozpracovaná kópia raid.assign, bez raidu lokálne
 function BA:Store()
@@ -109,10 +109,17 @@ end
 ---------------------------------------------------------------------------
 function BA:Players()
     local G = ns.Groups
-    local raid = ns.UI and ns.UI.selectedRaid and ns:GetRaid(ns.UI.selectedRaid)
-    if raid and raid.status == "closed" then raid = nil end
+    local raid = self:Raid()
     local inRaid = IsInRaid and IsInRaid()
-    local plan = (not inRaid) and G and G.CurrentPlan and G:CurrentPlan() or nil
+    -- mimo raidu: skupiny z plánu tohto raidu (rozpracovaný plán v Groups záložke má prednosť)
+    local plan
+    if not inRaid and raid then
+        local d = ns.UI and ns.UI.gbDraft
+        plan = (d and d.raidId == raid.id and type(d.map) == "table" and next(d.map)) and d.map
+            or (type(raid.groups) == "table" and raid.groups) or nil
+    elseif not inRaid then
+        plan = G and G.CurrentPlan and G:CurrentPlan() or nil
+    end
     local out = {}
     for _, p in ipairs(G and G:Players(raid) or {}) do
         local grp = p.sub
@@ -173,6 +180,7 @@ end
 ---------------------------------------------------------------------------
 function BA:Auto()
     local players = self:Players()
+    if #players == 0 then ns:Print("No players to assign - sign-ups or a game raid are needed.", "important") return end
     local pal, sham, other = self:Rows(players)
     local byGroup = {}
     for _, p in ipairs(players) do
@@ -472,7 +480,7 @@ function BA:Refresh()
     local _, d = self:Store()
     local H = W.HEX
     if type(f.title) == "table" then f.title:SetText("BUFF ASSIGNMENTS" .. (raid and ("  ·  " .. ns.Loot:InstanceName(raid.instance) .. " " .. date("%d.%m.", raid.date or 0)) or "")) end
-    f.sub:SetText(inRaid and "Players and groups from your raid." or "Not in a raid: players from the signups and the group plan of the selected raid.")
+    f.sub:SetText(inRaid and "Players and groups from your game raid." or (raid and "Not in a raid: players from the signups of this raid, groups from its plan in the Groups tab." or "No raid selected: players and groups from your game raid."))
     for _, b in ipairs({ f.auto, f.ann, f.clear }) do b:SetShown(edit) end
     f.save:SetShown(edit and raid ~= nil)
     f.revert:SetShown(edit and raid ~= nil)
@@ -483,7 +491,8 @@ function BA:Refresh()
     elseif d and d.dirty then st = H.yellow .. "Unsaved changes - press Save & share so everyone sees them.|r"
     elseif raid.assignT then st = H.green .. "Saved and shared.|r"
     else st = H.muted .. "Nothing assigned for this raid yet." .. (edit and " Press Auto, or click a cell." or "") .. "|r" end
-    if raid and not edit then st = st .. H.muted .. "  Only the data owner (or the officer running this raid) can change them.|r" end
+    if raid and raid.status == "closed" then st = H.muted .. "This raid is closed - the assignments can only be looked at.|r"
+    elseif raid and not edit then st = st .. H.muted .. "  Only the data owner (or the officer running this raid) can change them.|r" end
     local mine = self:Summary(raid and type(raid.assign) == "table" and raid.assign[ns.PlayerName()] or nil)
     if mine ~= "" then st = st .. "\n" .. H.yellow .. "Your buffs: " .. mine .. "|r" end
     f.status:SetText(st)
