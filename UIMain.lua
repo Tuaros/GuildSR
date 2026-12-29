@@ -14,13 +14,15 @@ UI.PAGES = {
     { key = "groups",  label = "Groups",  icon = "Interface\\Icons\\Spell_Holy_PrayerOfFortitude" },
     { key = "loot",    label = "Loot",    icon = "Interface\\Icons\\INV_Misc_Bag_10" },
     { key = "points",  label = "Points",  icon = "Interface\\Icons\\INV_Misc_Coin_02" },
-    { key = "officer", label = "Officer", icon = "Interface\\Icons\\INV_Misc_Gear_01", officer = true },
     { key = "pug",     label = "PUG",     icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+    { key = "events",  label = "Events",  icon = "Interface\\Icons\\INV_Misc_Ticket_Darkmoon_01" },
+    -- dole nad Help (bottom)
+    { key = "officer", label = "Officer", icon = "Interface\\Icons\\INV_Misc_Gear_01", officer = true, bottom = true },
 }
 
 local function RailButton(parent, label, icon, fn)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(48, 50)
+    b:SetSize(48, 48)
     W.Skin(b, C.rail, C.rail)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
@@ -110,10 +112,10 @@ function UI:Create()
         self.railButtons[pg.key] = b
     end
     self.railHelp = RailButton(rail, "Help", "Interface\\Icons\\INV_Misc_QuestionMark", function() if ns.HowTo then ns.HowTo:Toggle() end end)
-    self.railHelp:SetPoint("BOTTOM", rail, "BOTTOM", 0, 120)
+    self.railHelp:SetPoint("BOTTOM", rail, "BOTTOM", 0, 108)
     W.Tip(self.railHelp, "How to use GuildSR", "Opens a short guide for raiders, officers, rolls, PUG and the raid tools.")
     self.railLog = RailButton(rail, "Log", "Interface\\Icons\\INV_Misc_Book_09", function() UI:ToggleLogPanel() end)
-    self.railLog:SetPoint("BOTTOM", rail, "BOTTOM", 0, 64)
+    self.railLog:SetPoint("BOTTOM", rail, "BOTTOM", 0, 58)
     self.railSettings = RailButton(rail, "Settings", "Interface\\Icons\\Trade_Engineering", function() UI:ToggleSettings() end)
     self.railSettings:SetPoint("BOTTOM", rail, "BOTTOM", 0, 8)
     local sep = W.Line(f, true)
@@ -141,6 +143,7 @@ function UI:Create()
     self:BuildPugPage(self.pages.pug)
     self:BuildSignupsPage(self.pages.signups)
     self:BuildGroupsPage(self.pages.groups)
+    self:BuildEventsPage(self.pages.events)
     f.close:Raise()
 
     self:CreateLogPanel(f)
@@ -172,14 +175,16 @@ function UI:Refresh()
         b:SetActiveState(pg.key == self.page)
         self.pages[pg.key]:SetShown(pg.key == self.page)
     end
-    -- rozostupy lišty podľa viditeľných tlačidiel
-    local y = -66
+    -- rozostupy lišty podľa viditeľných tlačidiel (Officer dole nad Help)
+    local y = -62
     for _, pg in ipairs(self.PAGES) do
         local b = self.railButtons[pg.key]
-        if b:IsShown() then
-            b:ClearAllPoints()
+        b:ClearAllPoints()
+        if pg.bottom then
+            b:SetPoint("BOTTOM", b:GetParent(), "BOTTOM", 0, 158)
+        elseif b:IsShown() then
             b:SetPoint("TOP", b:GetParent(), "TOP", 0, y)
-            y = y - 56
+            y = y - 52
         end
     end
     -- Log panel
@@ -196,7 +201,8 @@ function UI:Refresh()
         or ("GuildSR v" .. ns.VERSION))
 
     local fn = ({ sr = self.RefreshSR, raid = self.RefreshRaid, loot = self.RefreshLoot,
-        points = self.RefreshPoints, officer = self.RefreshOfficer, pug = self.RefreshPug, signups = self.RefreshSignups, groups = self.RefreshGroups })[self.page]
+        points = self.RefreshPoints, officer = self.RefreshOfficer, pug = self.RefreshPug, signups = self.RefreshSignups, groups = self.RefreshGroups,
+        events = self.RefreshEvents })[self.page]
     if fn then
         local ok, err = pcall(fn, self)
         if not ok and err ~= self.lastUIError then

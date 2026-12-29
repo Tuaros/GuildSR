@@ -40,6 +40,7 @@ UIRoll.lua
 UIPug.lua
 UISignups.lua
 UIGroups.lua
+UIEvents.lua
 Tooltip.lua
 RaidCheck.lua
 Cooldowns.lua
