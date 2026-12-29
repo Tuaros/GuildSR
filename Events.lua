@@ -451,3 +451,109 @@ function E.HashPart(st, canon)
     if type(st.events) ~= "table" and type(st.evHosts) ~= "table" and type(st.season) ~= "table" then return "" end
     return "|ev" .. canon({ st.events or {}, st.evHosts or {}, st.season or {} })
 end
+
+---------------------------------------------------------------------------
+-- Flask a world buffy z ready checku (pre tikety do tomboly): uloží ich ten, kto vedie raid
+-- raid.rcb[meno] = { f = 1 (mal flask), w = počet world buffov (najviac 9) }
+---------------------------------------------------------------------------
+function Ops.rcbuffs(st, op)
+    local r = st.raids[op.id]
+    if not r or r.status == "closed" then return false, "raid does not exist or is closed" end
+    if type(op.b) ~= "table" then return false, "bad data" end
+    r.rcb = type(r.rcb) == "table" and r.rcb or {}
+    local n = 0
+    for name, v in pairs(op.b) do
+        local key = Short(name)
+        if key and type(v) == "table" then
+            n = n + 1
+            if n > 60 then break end
+            local cur = type(r.rcb[key]) == "table" and r.rcb[key] or {}
+            cur.f = (cur.f == 1 or v.f == 1) and 1 or nil
+            cur.w = math.max(tonumber(cur.w) or 0, Num(v.w, 0, 9, 0))
+            if cur.w == 0 then cur.w = nil end
+            r.rcb[key] = (cur.f or cur.w) and cur or nil
+        end
+    end
+    return true
+end
+
+-- raid, ktorý práve beží (otvorený, začal pred chvíľou alebo začne o chvíľu) a ktorý vediem
+function E:CurrentGuildRaid()
+    local best, bestD
+    for _, r in ipairs(ns:OpenRaids()) do
+        local d = (ns.RaidDate and ns.RaidDate(r)) or r.date or 0
+        local diff = ns.Now() - d
+        if diff > -2 * 3600 and diff < 6 * 3600 and ns:CanManage(r) then
+            if not best or math.abs(diff) < bestD then best, bestD = r, math.abs(diff) end
+        end
+    end
+    return best
+end
+
+---------------------------------------------------------------------------
+-- Pripomienky v guild chate (posiela ich addon hosta): 1 hodinu pred začiatkom a pri začiatku
+---------------------------------------------------------------------------
+local function Remind()
+    local cdb = ns:CharDB()
+    cdb.evReminded = type(cdb.evReminded) == "table" and cdb.evReminded or {}
+    local now = ns.Now()
+    local me = ns.PlayerName()
+    for id, e in pairs(E:State().events) do
+        if type(e) == "table" and e.status == "planned" and e.host and ns.SameName(e.host, me) then
+            local d = tonumber(e.date) or 0
+            local sent = cdb.evReminded[id] or 0
+            local msg
+            if now >= d - 3600 and now < d - 3000 and sent < 1 then
+                msg, cdb.evReminded[id] = string.format("[GSR] %s \"%s\" starts in 1 hour. Sign up in GuildSR > Events.", E.KindLabel(e.kind), e.title), 1
+            elseif now >= d and now < d + 600 and sent < 2 then
+                msg, cdb.evReminded[id] = string.format("[GSR] %s \"%s\" starts now - host %s.", E.KindLabel(e.kind), e.title, e.host), 2
+            end
+            if msg and E.Chat then E.Chat(msg, "GUILD") end
+        end
+    end
+    -- staré záznamy preč
+    for id in pairs(cdb.evReminded) do if not E:State().events[id] then cdb.evReminded[id] = nil end end
+end
+
+ns:On("GSR_READY", function()
+    if C_Timer.NewTicker then C_Timer.NewTicker(30, function() pcall(Remind) end) end
+end)
+
+---------------------------------------------------------------------------
+-- Trade s hostom: zlato za tikety do tomboly / vklad do death rollu (zapisuje addon hosta)
+---------------------------------------------------------------------------
+local trade = {}
+ns:On("TRADE_SHOW", function()
+    local n = UnitName("NPC")
+    trade.name = (n and not ns.IsSecret(n)) and Short(n) or nil
+    trade.money = 0
+end)
+local function TradeMoney()
+    local m = GetTargetTradeMoney and GetTargetTradeMoney()
+    if type(m) == "number" and not (ns.IsSecret and ns.IsSecret(m)) then trade.money = m end
+end
+ns:On("TRADE_MONEY_CHANGED", TradeMoney)
+ns:On("TRADE_ACCEPT_UPDATE", TradeMoney)
+ns:On("UI_INFO_MESSAGE", function(_, msg)
+    if msg ~= ERR_TRADE_COMPLETE or not trade.name then return end
+    local who, gold = trade.name, math.floor((trade.money or 0) / 10000)
+    trade.name, trade.money = nil, 0
+    if gold <= 0 then return end
+    -- najbližší môj otvorený event, ktorý berie zlato (tombola s cenou tiketu, death roll so vstupom)
+    local best
+    for _, e in pairs(E:State().events) do
+        if type(e) == "table" and (e.status == "planned" or e.status == "live") and e.host and ns.SameName(e.host, ns.PlayerName())
+            and E.TakesGold and E.TakesGold(e) then
+            if not best or (tonumber(e.date) or 0) < (tonumber(best.date) or 0) then best = e end
+        end
+    end
+    if best and E.AddGold then E.AddGold(best, who, gold) end
+end)
+ns:On("TRADE_CLOSED", function()
+    C_Timer.After(1, function() if not (TradeFrame and TradeFrame:IsShown()) then trade.name = nil end end)
+end)
+
+-- Ktoré eventy berú zlato a ako ho zapísať (doplnia moduly tomboly a death rollu)
+E.GoldTakers = {}
+function E.TakesGold(e) local t = E.GoldTakers[e.kind] return t and t.takes(e) end
+function E.AddGold(e, who, gold) local t = E.GoldTakers[e.kind] if t then t.add(e, who, gold) end end

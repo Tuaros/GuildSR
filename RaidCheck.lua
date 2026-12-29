@@ -219,6 +219,19 @@ ns:On("READY_CHECK_FINISHED", function()
     for _, m in pairs(RC.members) do if not m.ready then m.ready = "afk" end end
     RC:Scan()
     RC:Refresh()
+    -- flask a world buffy k raidu, ktorý vediem (tikety do tomboly)
+    local raid = ns.Events and ns.Events.CurrentGuildRaid and ns.Events:CurrentGuildRaid()
+    if raid then
+        local b, any = {}, false
+        for n, m in pairs(RC.members) do
+            local s = m.s
+            if s and (s.flask or #(s.world or {}) > 0) then
+                b[n] = { f = s.flask and 1 or nil, w = #(s.world or {}) }
+                any = true
+            end
+        end
+        if any then ns:DoOp({ op = "rcbuffs", id = raid.id, b = b }) end
+    end
     -- okno otvorené ready checkom sa po jeho konci zavrie (otvorené cez Buffs ostane)
     if RC.autoShown and RC.frame and RC.frame:IsShown() then
         local token = {}

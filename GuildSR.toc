@@ -41,6 +41,8 @@ UIPug.lua
 UISignups.lua
 UIGroups.lua
 UIEvents.lua
+EvRaffle.lua
+EvDeathRoll.lua
 Tooltip.lua
 RaidCheck.lua
 Cooldowns.lua

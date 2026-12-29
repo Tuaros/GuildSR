@@ -64,6 +64,8 @@ local function ParseRoll(msg)
     return ns.Short(name), tonumber(roll), tonumber(lo), tonumber(hi)
 end
 
+ns.ParseRoll = function(msg) return ParseRoll(msg) end
+
 local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
 
 local function RealAnnounce(text)
