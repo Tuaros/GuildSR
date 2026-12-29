@@ -43,6 +43,12 @@ UIGroups.lua
 UIEvents.lua
 EvRaffle.lua
 EvDeathRoll.lua
+EvDuel.lua
+EvQuiz.lua
+EvRace.lua
+EvFishing.lua
+EvCheckpoint.lua
+EvHideSeek.lua
 Tooltip.lua
 RaidCheck.lua
 Cooldowns.lua

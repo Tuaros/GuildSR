@@ -299,8 +299,10 @@ function UI:EvRefreshDetail()
     d.more:SetShown(edit)
     d.main:SetShown(edit and not over)
     if e.status == "planned" then
-        d.main:SetText("Start event")
-        d.main:SetScript("OnClick", function() ns:DoOp({ op = "evset", id = e.id, status = "live" }) end)
+        d.main:SetText((ku and ku.startLabel) or "Start event")
+        d.main:SetScript("OnClick", function()
+            if ku and ku.Start then ku.Start(e) else ns:DoOp({ op = "evset", id = e.id, status = "live" }) end
+        end)
     else
         d.main:SetText("Finish")
         d.main:SetScript("OnClick", function() UI:EvFinish(e) end)
@@ -697,3 +699,16 @@ function UI:EvRefreshHosts()
     if #data == 0 then data[1] = { noIcon = true, wide = true, cols = { W.HEX.muted .. "No event hosts yet - only officers can create events.|r" } } end
     hf.list:SetData(data)
 end
+
+-- odpočty (ťah v death rolle, čas na odpoveď v kvíze...): obnoviť detail raz za sekundu
+local acc = 0
+local ticker = CreateFrame("Frame")
+ticker:SetScript("OnUpdate", function(_, el)
+    acc = acc + el
+    if acc < 1 then return end
+    acc = 0
+    if not (UI.frame and UI.frame:IsShown() and UI.page == "events" and UI.evView == "list") then return end
+    local e = UI:EvSelected()
+    local ku = e and E.KindUI[e.kind]
+    if e and e.status == "live" and ku and ku.tick then pcall(UI.EvRefreshDetail, UI) end
+end)

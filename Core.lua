@@ -700,10 +700,11 @@ function ns:RefreshRoster()
     wipe(self.roster)
     local n = GetNumGuildMembers() or 0
     for i = 1, n do
-        local name, rankName, rankIndex, _, _, _, _, _, online, _, class = GetGuildRosterInfo(i)
+        local name, rankName, rankIndex, level, _, _, _, _, online, _, class = GetGuildRosterInfo(i)
         local short = ns.Short(name)
         if short then
-            self.roster[short] = { rankIndex = rankIndex, rank = rankName, online = online, class = class }
+            self.roster[short] = { rankIndex = rankIndex, rank = rankName, online = online, class = class,
+                level = (type(level) == "number" and not (ns.IsSecret and ns.IsSecret(level))) and level or nil }
         end
     end
     if changed then self:MigrateNames() end

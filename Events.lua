@@ -246,6 +246,33 @@ function Ops.evjoin(st, op, sender)
     return true
 end
 
+-- Postup hráča počas eventu (odpoveď v kvíze, ulovené ryby, checkpoint, nájdená stopa...).
+-- e.me[meno] = { t, ... } - každý hráč mení iba svoje (host aj za iných). Čo je povolené, rozhodne
+-- modul druhu eventu: E.MeCheck[kind](e, name, op, sender) -> tabuľka hodnôt alebo nil, chyba
+E.MeCheck = {}
+function Ops.evme(st, op, sender)
+    local e = E:Get(op.id)
+    if not e then return false, "event does not exist" end
+    if e.status ~= "live" then return false, "the event is not running" end
+    local who = Short(sender)
+    if op.name ~= nil then
+        local n = Short(op.name)
+        if not n then return false, "bad name" end
+        if not ns.SameName(n, who) and not E:CanEdit(e, sender) then return false, "you can only report for yourself" end
+        who = n
+    end
+    local check = E.MeCheck[e.kind]
+    if not check then return false, "this event takes no reports" end
+    e.me = type(e.me) == "table" and e.me or {}
+    local cur = type(e.me[who]) == "table" and e.me[who] or {}
+    local new, err = check(e, who, op, sender, cur)
+    if not new then return false, err or "not accepted" end
+    new = E.Clean(new) or {}
+    new.t = ns.OpNow()
+    e.me[who] = new
+    return true
+end
+
 -- výsledok: body pre hráčov, poradie, zlato na vyplatenie (host)
 function Ops.evresult(st, op, sender)
     local e = E:Get(op.id)
@@ -358,6 +385,7 @@ function E.MergeStates(out, mine, new)
                 local base = ((tonumber(e.mt) or 0) > (tonumber(o.mt) or 0)) and e or o
                 local joined = MergeJoined(o.joined, e.joined)
                 base.joined = joined
+                base.me = MergeJoined(o.me, e.me)
                 events[id] = base
             end
         end
@@ -557,3 +585,33 @@ end)
 E.GoldTakers = {}
 function E.TakesGold(e) local t = E.GoldTakers[e.kind] return t and t.takes(e) end
 function E.AddGold(e, who, gold) local t = E.GoldTakers[e.kind] if t then t.add(e, who, gold) end end
+
+---------------------------------------------------------------------------
+-- Poloha vo svete (checkpointy, lov pokladov, schovávačka): iba vonku, v dungeonoch ju hra nedá
+---------------------------------------------------------------------------
+function E.MyPos()
+    if not UnitPosition then return nil end
+    local ok, y, x, _, inst = pcall(UnitPosition, "player")
+    if not ok or type(x) ~= "number" or type(y) ~= "number" then return nil end
+    if ns.IsSecret and (ns.IsSecret(x) or ns.IsSecret(y)) then return nil end
+    return x, y, inst
+end
+
+function E.Dist(x1, y1, i1, x2, y2, i2)
+    if not x1 or not x2 or (i1 and i2 and i1 ~= i2) then return nil end
+    local dx, dy = x1 - x2, y1 - y2
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+function E.ZoneName()
+    local z = GetRealZoneText and GetRealZoneText()
+    if type(z) ~= "string" or (ns.IsSecret and ns.IsSecret(z)) then return nil end
+    return z
+end
+
+-- Štart s odpočtom (checkpointy, rybárske preteky...): host nastaví čas štartu, všetci ho vidia
+function E.StartIn(e, sec)
+    local d = ns.DeepCopy(type(e.data) == "table" and e.data or {})
+    d.startAt = ns.Now() + (sec or 0)
+    ns:DoOp({ op = "evset", id = e.id, data = d, status = "live" })
+end

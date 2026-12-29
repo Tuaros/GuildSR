@@ -39,7 +39,7 @@ local GUILD_ONLY = { OP = true, HELLO = true, SUREQ = true, SUSYNC = true, REQSR
 -- FULL príde buď celej guilde, alebo šepotom iba tomu, kto ho potrebuje
 local GUILD_OR_WHISPER = { FULL = true, ACK = true, SUACK = true, BACKUP = true }
 -- od hráča z iného realmu (cross-realm skupina) iba toto
-local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true, RCINFO = true, BREAK = true, CD = true, CDREQ = true }
+local FOREIGN_OK = { PUGINFO = true, PUGREQ = true, PUGSR = true, PUGACK = true, VER = true, VERR = true, RCINFO = true, BREAK = true, CD = true, CDREQ = true, HSPOS = true, HSHOT = true }
 local LD = LibStub and LibStub:GetLibrary("LibDeflate", true)
 local inbox = {}
 local msgCounter = 0
@@ -281,6 +281,7 @@ end
 -- Príjem
 ---------------------------------------------------------------------------
 local handlers = {}
+Comm.handlers = handlers -- moduly (napr. schovávačka) si pridajú vlastné správy
 Comm.versions = {}
 Comm.oldWarned = {}
 Comm.awaitAck = {}

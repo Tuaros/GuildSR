@@ -244,6 +244,7 @@ local function TableText(t, title)
 end
 
 E.KindUI.deathroll = {
+    tick = true,
     desc = "Tables of 4-5 players roll down from 1000; whoever rolls 1 is out. Table winners meet at the final table.",
     SetupBuild = function(f)
         local o = {}
@@ -353,18 +354,8 @@ E.KindUI.deathroll = {
         end
         return o
     end,
+    Start = function(e) DR:MakeTables(e) end,
+    startLabel = "Make tables",
     Finish = function(e) DR:Finish(e) end,
 }
 
--- odpočet ťahu: obnoviť detail raz za sekundu, kým beží death roll
-local acc = 0
-local ticker = CreateFrame("Frame")
-ticker:SetScript("OnUpdate", function(_, el)
-    acc = acc + el
-    if acc < 1 then return end
-    acc = 0
-    local UI2 = ns.UI
-    if not (UI2 and UI2.frame and UI2.frame:IsShown() and UI2.page == "events" and UI2.evView == "list") then return end
-    local e = UI2.EvSelected and UI2:EvSelected()
-    if e and e.kind == "deathroll" and e.status == "live" then UI2:EvRefreshDetail() end
-end)
