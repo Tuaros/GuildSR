@@ -109,3 +109,25 @@ function ns.SetFitText(fs, text)
     end
     fs:SetText(text)
 end
+
+-- tlačidlo: písmo pre všetky stavy tlačidla (normálne, myš nad ním, vypnuté), inak ho hra vráti späť
+function ns.SetFitButton(b, text)
+    if not b then return end
+    local fs = b:GetFontString()
+    if not fs then b:SetText(text) return end
+    if not fs.gsrFont then fs.gsrFont = fs:GetFontObject() end
+    local base = fs.gsrFont
+    local obj = base
+    if base and ns.HasExtChars(text) then
+        local ok, f = pcall(ExtFont, base)
+        if ok and f then obj = f end
+    end
+    if obj then
+        for _, m in ipairs({ "SetNormalFontObject", "SetHighlightFontObject", "SetDisabledFontObject" }) do
+            if b[m] then pcall(b[m], b, obj) end
+        end
+        fs:SetFontObject(obj)
+    end
+    b:SetText(text)
+    if ns.UI and ns.UI.W and ns.UI.W.PaintBtn then ns.UI.W.PaintBtn(b) end -- farba textu podľa štýlu
+end

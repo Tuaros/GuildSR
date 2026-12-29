@@ -250,7 +250,7 @@ function H:Show(key)
         local b = self.tabs[tt.key]
         if b then ns.SetFitText(b.label, (self:Local(tt))) end
     end
-    ns.SetFitText(self.langBtn:GetFontString(), ns.LangLabel())
+    ns.SetFitButton(self.langBtn, ns.LangLabel())
     for k, b in pairs(self.tabs) do
         local on = k == t.key
         local a = ns.UI:Accent()
