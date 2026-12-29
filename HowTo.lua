@@ -248,9 +248,9 @@ function H:Show(key)
     self.current = t.key
     for _, tt in ipairs(self.TOPICS) do
         local b = self.tabs[tt.key]
-        if b then b.label:SetText((self:Local(tt))) end
+        if b then ns.SetFitText(b.label, (self:Local(tt))) end
     end
-    self.langBtn:SetText(ns.LangLabel())
+    ns.SetFitText(self.langBtn:GetFontString(), ns.LangLabel())
     for k, b in pairs(self.tabs) do
         local on = k == t.key
         local a = ns.UI:Accent()
@@ -258,7 +258,7 @@ function H:Show(key)
         b.label:SetTextColor(on and 1 or 0.75, on and 1 or 0.75, on and 1 or 0.75)
     end
     local _, text = self:Local(t)
-    self.text:SetText(table.concat(text, "\n"))
+    ns.SetFitText(self.text, table.concat(text, "\n"))
     self.scroll.content:SetSize(460, (self.text:GetStringHeight() or 300) + 12)
     self.scroll:SetVerticalScroll(0)
     if self.scroll.UpdateThumb then self.scroll:UpdateThumb() end

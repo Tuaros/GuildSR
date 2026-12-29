@@ -444,7 +444,7 @@ function UI:RefreshSettings()
     f.theme:SetText(self:Theme().name)
     f.scaleText:SetText(math.floor(self:Scale() * 100 + 0.5) .. "%")
     f.bindBtn:SetText(self:BindingText())
-    f.langBtn:SetText(ns.LangLabel())
+    ns.SetFitText(f.langBtn:GetFontString(), ns.LangLabel())
     for _, srt in ipairs(ns.Loot.SORTS) do if srt[1] == ns.Loot:DungeonSort() then f.sortBtn:SetText(srt[2]) end end
     for i, def in ipairs(self.SETTINGS) do
         local on = SettingValue(def)

@@ -770,7 +770,7 @@ function UI:ShowMenu(anchor, entries)
             m.buttons[i] = b
         end
         b:ClearAllPoints()
-        b.text:SetText(e.text)
+        if ns.SetFitText then ns.SetFitText(b.text, e.text) else b.text:SetText(e.text) end
         local a = UI:Accent()
         b.mark:SetColorTexture(a[1], a[2], a[3], 1)
         b.mark:SetShown(e.checked and true or false)

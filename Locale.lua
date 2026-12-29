@@ -34,3 +34,37 @@ function ns.SetLang(l)
     if ns.HowTo and ns.HowTo.frame and ns.HowTo.frame:IsShown() then ns.HowTo:Show(ns.HowTo.current) end
     if ns.UI and ns.UI.Refresh then pcall(ns.UI.Refresh, ns.UI) end
 end
+
+---------------------------------------------------------------------------
+-- Písmo pre č, ď, ľ, ň, ř, š, ť, ů, ž, ě...: hlavné písmo hry (Friz Quadrata) ich nemá a ukáže štvorčeky.
+-- V UTF-8 tieto písmená (Latin Extended-A, U+0100-U+017F) začínajú bajtom 0xC4 alebo 0xC5.
+-- Text s nimi sa vykreslí písmom tooltipov (to ich má), v rovnakej veľkosti, inak ostane pôvodné písmo.
+---------------------------------------------------------------------------
+local extFonts, extN = {}, 0
+function ns.HasExtChars(s)
+    return type(s) == "string" and s:find("[\196\197]") ~= nil
+end
+local function ExtFont(base)
+    if extFonts[base] then return extFonts[base] end
+    extN = extN + 1
+    local f = CreateFont("GuildSRExtFont" .. extN)
+    f:CopyFontObject(base)
+    local file = GameTooltipText and GameTooltipText.GetFont and GameTooltipText:GetFont()
+    local _, size, flags = base:GetFont()
+    f:SetFont(file or "Fonts\\ARIALN.TTF", (tonumber(size) or 12) + 1, flags or "")
+    extFonts[base] = f
+    return f
+end
+-- nastaví text a podľa neho písmo (pôvodné si zapamätá pri prvom volaní)
+function ns.SetFitText(fs, text)
+    if not fs then return end
+    if not fs.gsrFont then fs.gsrFont = fs:GetFontObject() end
+    local base = fs.gsrFont
+    if base and ns.HasExtChars(text) then
+        local ok, f = pcall(ExtFont, base)
+        fs:SetFontObject(ok and f or base)
+    elseif base then
+        fs:SetFontObject(base)
+    end
+    fs:SetText(text)
+end
