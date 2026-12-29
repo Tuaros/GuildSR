@@ -474,12 +474,6 @@ function E:NewId()
     return "E" .. tostring(ns.Now()) .. "-" .. me:sub(1, 6) .. tostring(math.random(100, 999))
 end
 
--- odtlačok pre porovnanie dát (časť "extra" v StateHash)
-function E.HashPart(st, canon)
-    if type(st.events) ~= "table" and type(st.evHosts) ~= "table" and type(st.season) ~= "table" then return "" end
-    return "|ev" .. canon({ st.events or {}, st.evHosts or {}, st.season or {} })
-end
-
 ---------------------------------------------------------------------------
 -- Flask a world buffy z ready checku (pre tikety do tomboly): uloží ich ten, kto vedie raid
 -- raid.rcb[meno] = { f = 1 (mal flask), w = počet world buffov (najviac 9) }

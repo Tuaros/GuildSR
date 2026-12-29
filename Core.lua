@@ -476,10 +476,20 @@ local function computeHashes(st)
     local extra = ""
     if (tonumber(st.epoch) or 0) > 0 then extra = extra .. "|epoch" .. st.epoch end
     if type(st.resetPw) == "table" then extra = extra .. "|pw" .. tostring(st.resetPw.t) end
-    if ns.Events and ns.Events.HashPart then extra = extra .. ns.Events.HashPart(st, canon) end
     local h = extra == "" and lh or hashStr(base .. extra)
     hashCache = { st = st, rev = st.rev, h = h, lh = lh }
     return h, lh
+end
+
+-- Odtlačok guild eventov (zvlášť: porovnávajú ho iba verzie, ktoré eventy poznajú - staršie by sa
+-- s novšími inak nikdy nezhodli a dáta by sa im posielali dookola)
+local evHashCache = {}
+function ns:EventsHash(st)
+    st = st or self:S()
+    if evHashCache.st == st and evHashCache.rev == st.rev then return evHashCache.h end
+    local h = hashStr(canon({ st.events or {}, st.evHosts or {}, st.season or {} }))
+    evHashCache = { st = st, rev = st.rev, h = h }
+    return h
 end
 
 function ns:StateHash(st)

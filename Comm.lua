@@ -679,7 +679,7 @@ end
 -- Celé dáta zakódované a skomprimované iba raz pre rovnakú verziu dát (aj pre viac príjemcov)
 local fullCache = {}
 function Comm:FullPayload(fix, handover, force)
-    local key = table.concat({ tostring(ns:S().rev), tostring(ns:StateHash()), fix and "f" or "", handover and "h" or "", force and "F" or "" }, ":")
+    local key = table.concat({ tostring(ns:S().rev), tostring(ns:StateHash()), tostring(ns:EventsHash()), fix and "f" or "", handover and "h" or "", force and "F" or "" }, ":")
     local c = fullCache[key]
     if c and GetTime() - c.t < 120 then return c.payload end
     wipe(fullCache)
@@ -692,7 +692,7 @@ end
 local function MyHello()
     local st = ns:S()
     -- h = odtlačok bez resetu/hesla (staršie verzie), h2 = úplný, ep = obdobie po resete guildy
-    return { rev = st.rev, orev = st.orev or 0, h = ns:LegacyHash(st), h2 = ns:StateHash(st), ep = st.epoch, lt = st.lastOpT or 0 }
+    return { rev = st.rev, orev = st.orev or 0, h = ns:LegacyHash(st), h2 = ns:StateHash(st), he = ns:EventsHash(st), ep = st.epoch, lt = st.lastOpT or 0 }
 end
 Comm.MyHello = MyHello
 
@@ -765,13 +765,15 @@ local function HelloAgain()
 end
 
 local fullPending = {} -- komu sa dáta práve posielajú (aby sa neposlali dvakrát)
+-- odtlačok dát aj s eventmi (či sa od posledného poslania niečo zmenilo)
+local function DataKey() return tostring(ns:StateHash()) .. ":" .. tostring(ns:EventsHash()) end
 Comm.tooBig = {}       -- stará verzia, ktorej celé dáta nevieme doručiť (neskúšať znova hneď)
 Comm.fullPending = fullPending
 
 local function FullDone(names, ok)
     for _, n in ipairs(names) do
         fullPending[n] = nil
-        if ok then fullSentTo[n] = { t = GetTime(), h = ns:StateHash() } end
+        if ok then fullSentTo[n] = { t = GetTime(), h = DataKey() } end
     end
 end
 
@@ -782,7 +784,7 @@ local function QueueFull(name, raw, fix)
     -- rovnakému hráčovi najviac raz za 2 minúty (officer data ownerovi raz za 10 min) - s novými zmenami skôr
     local last = fullSentTo[name]
     local window = ns:IsSource() and 120 or 600
-    if last and GetTime() - last.t < window and last.h == ns:StateHash() then return end
+    if last and GetTime() - last.t < window and last.h == DataKey() then return end
     fullFor[name] = { raw = raw or name, fix = fix }
     if fullTimer then return end
     -- počkať na ďalších (viac prihlásení naraz = jedno poslanie celej guilde); odpovie iba jeden officer
@@ -836,8 +838,10 @@ handlers.HELLO = function(d, sender, channel, rawSender)
     end
     if not tonumber(d.orev) then return end -- stará verzia addonu (nové dáta by aj tak nerozbalila)
     local h, h2 = tonumber(d.h), tonumber(d.h2)
+    -- he = odtlačok eventov (iba verzie s eventmi; staršie ho neposielajú a eventy sa s nimi neporovnávajú)
+    local he = tonumber(d.he)
     if h2 then
-        if h2 == ns:StateHash() then return end
+        if h2 == ns:StateHash() and (not he or he == ns:EventsHash()) then return end
     elseif not h or h == ns:LegacyHash() then
         return
     end
@@ -847,7 +851,7 @@ handlers.HELLO = function(d, sender, channel, rawSender)
     local behind = theirE < myE
     -- tej istej odpovedi od toho istého hráča sa znova ozveme najviac raz za 10 minút
     -- (inak by sa dvaja, ktorých dáta sa nevedia zhodnúť, donekonečna striedali)
-    local key = tostring(h2 or h)
+    local key = tostring(h2 or h) .. ":" .. tostring(he or "")
     local last = helloAgainFor[sender]
     local again = not behind and not (last and last.h == key and GetTime() - last.t < 600)
     if again then helloAgainFor[sender] = { h = key, t = GetTime() } end
@@ -990,7 +994,7 @@ handlers.FULLFOR = function(d, sender)
         local name = type(n) == "string" and ns.Short(n)
         if name then
             fullFor[name] = nil
-            fullSentTo[name] = { t = GetTime(), h = ns:StateHash() }
+            fullSentTo[name] = { t = GetTime(), h = DataKey() }
             if ns.SameName(name, me) then Comm.fullExpected[sender] = GetTime() end
         end
     end
@@ -1040,8 +1044,9 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     -- prepísané dáta (obnova zálohy / reset / odovzdanie): potvrdenia SR už nemusia platiť -> pri Sync SRs poslať znova
     if force then ns:CharDB().ackSR = {} end
     local theirHash = ns:StateHash(new)
+    local theirEv = ns:EventsHash(new)
     local freshFromOwner = Comm.freshAsked and ns:Leader() and ns.SameName(sender, ns:Leader())
-    if not force and theirHash == ns:StateHash(mine) then -- rovnaké dáta
+    if not force and theirHash == ns:StateHash(mine) and theirEv == ns:EventsHash(mine) then -- rovnaké dáta
         if freshFromOwner then Comm.freshAsked = nil ns:Print("Your data is already the same as " .. sender .. "'s.", "important") end
         return
     end
@@ -1095,7 +1100,7 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     Comm:ResendMySR(officerRaids)
     ns.Signups:ResendMine(officerRaids)
     -- mal som niečo, čo officer nemal -> dať o sebe vedieť (officer si to vypýta a spojí)
-    if ns:IsSource() and ns:StateHash() ~= theirHash then HelloAgain() end
+    if ns:IsSource() and (ns:StateHash() ~= theirHash or ns:EventsHash() ~= theirEv) then HelloAgain() end
     if freshFromOwner then Comm.freshAsked = nil ns:Print("Fresh data from " .. sender .. " synced.", "important") end
     -- odovzdanie: potvrdiť súčasnému data ownerovi, aké dáta mám (porovná si ich so svojimi)
     if handover then Comm:Send("LEADOK", { from = sender, h = ns:StateHash() }) end
