@@ -287,6 +287,9 @@ function UI:BuildGroupsPage(p)
     end, nil, 30)
     self.gbAutoGroups:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16 - 130 - 8, 22)
     W.Tip(self.gbAutoGroups, "Auto groups", "On (lit): everyone who joins the raid - for example after Invite signups - goes straight into their planned group - the plan you see here (saved or not), otherwise the saved plan of the nearest open raid. Players already in the raid are not moved; if the group is full or the player isn't in the plan, chat says so. During combat it waits until the fight ends.\n\nOff: players join the group the game puts them in; use Apply to raid to move everyone.")
+    self.gbBuffs = W.Btn(p, "Buffs", 80, function() if ns.BuffAssign then ns.BuffAssign:Toggle() end end, nil, 30)
+    self.gbBuffs:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16 - 130 - 8 - 120 - 8, 22)
+    W.Tip(self.gbBuffs, "Buffs", "Who gives which buff in this raid: paladin Blessing, aura and judgement, shaman totems, curses, sunder and Fortitude / Mark of the Wild / Intellect by groups. The raid lead fills it in, everyone can look.")
     self.gbApply = W.Btn(p, "Apply to raid", 130, function() UI:GBApply() end, "success", 30)
     self.gbApply:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -16, 22)
     W.Tip(self.gbApply, "Apply to raid", "Moves the players in your game raid into their planned groups (raid leader or assistant, not in combat). Players who are not in the raid are skipped.")
@@ -589,6 +592,8 @@ function UI:RefreshGroups()
     else lines[#lines + 1] = H.muted .. "No plan for this raid yet." .. (edit and " Use Auto or Ideas..., or drag players into the groups." or "") .. "|r" end
     if self.gbNote and edit then lines[#lines + 1] = self.gbNote end
     if not edit and r then lines[#lines + 1] = H.muted .. "Only the data owner (or the officer running this raid) can change the plan.|r" end
+    local myBuffs = r and ns.BuffAssign and ns.BuffAssign:Summary(type(r.assign) == "table" and r.assign[ns.PlayerName()] or nil) or ""
+    if myBuffs ~= "" then lines[#lines + 1] = H.yellow .. "Your buffs: " .. myBuffs .. "|r  " .. H.muted .. "(Buffs button)|r" end
     lines[#lines + 1] = H.muted .. "Buff frames: |cfff2bf33gold|r" .. H.muted .. " = only this group, |cff4d99ffblue|r" .. H.muted .. " = whole raid, |cfff24d4dred|r" .. H.muted .. " = debuff on the boss. Hover an icon to see who gives it.|r"
     self.gbInfo:SetText(table.concat(lines, "\n"))
     -- tlačidlá

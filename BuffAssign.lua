@@ -1,7 +1,8 @@
 -- GuildSR - Buff assignments: kto dáva ktorý buff (paladin blessing + aura, shaman totemy,
 -- warlock curse, sunder, Fortitude / Mark of the Wild / Intellect po skupinách).
--- Samostatné okno (raid control panel alebo /gsr assign). Announce pošle prehľad do raid chatu.
--- Priradenia sú uložené lokálne (GuildSRDB.ui.assign, podľa mena hráča) a ostávajú aj na ďalší raid.
+-- Samostatné okno (Groups záložka, raid control panel alebo /gsr assign). Announce pošle prehľad do raid chatu.
+-- S vybraným raidom sú priradenia uložené v raide (raid.assign, op "assign") a vidí ich celá guilda;
+-- meniť ich môže ten, kto mení plán skupín. Bez raidu (napr. PUG) sú uložené lokálne (GuildSRDB.ui.assign).
 local ADDON, ns = ...
 
 local BA = {}
@@ -10,6 +11,7 @@ ns.BuffAssign = BA
 local NONE = "-"
 BA.OPT = {
     bless = { "Kings", "Wisdom", "Might", "Salvation", "Light", "Sanctuary" },
+    judge = { "Wisdom", "Light", "Crusader", "Justice" },
     aura = { "Devotion", "Retribution", "Concentration", "Shadow Resistance", "Frost Resistance", "Fire Resistance", "Sanctity" },
     earth = { "Strength of Earth", "Stoneskin", "Tremor" },
     air = { "Windfury", "Grace of Air", "Tranquil Air", "Nature Resistance", "Grounding", "Windwall" },
@@ -27,14 +29,83 @@ BA.TASKS = {
 local BUFF_TASK = {}
 for _, list in pairs(BA.TASKS) do for _, t in ipairs(list) do if t[2] then BUFF_TASK[t[1]] = true end end end
 
+local function val(x) return x and x ~= NONE and x ~= "" end
+
 local function DB()
     GuildSRDB.ui.assign = type(GuildSRDB.ui.assign) == "table" and GuildSRDB.ui.assign or {}
     return GuildSRDB.ui.assign
 end
+
+-- raid z Groups záložky (vybraný, nezatvorený)
+function BA:Raid()
+    local UI = ns.UI
+    return UI and UI.GBRaid and UI:GBRaid() or nil
+end
+function BA:CanEdit()
+    local r = self:Raid()
+    if not r then return true end
+    return ns:CanManage(r) and true or false
+end
+-- priradenia, ktoré okno ukazuje: rozpracovaná kópia raid.assign, bez raidu lokálne
+function BA:Store()
+    local r = self:Raid()
+    if not r then return DB(), nil end
+    local d = self.draft
+    if not d or d.raidId ~= r.id or (not d.dirty and d.t ~= r.assignT) then
+        d = { raidId = r.id, map = ns.DeepCopy(type(r.assign) == "table" and r.assign or {}), t = r.assignT, dirty = false }
+        self.draft = d
+    end
+    return d.map, d
+end
 function BA:Get(name)
-    local db = DB()
-    db[name] = type(db[name]) == "table" and db[name] or {}
-    return db[name]
+    local m = self:Store()
+    m[name] = type(m[name]) == "table" and m[name] or {}
+    return m[name]
+end
+function BA:Touch()
+    local _, d = self:Store()
+    if d then d.dirty = true end
+end
+function BA:Save()
+    local r = self:Raid()
+    local m, d = self:Store()
+    if not r or not d then return end
+    local out = {}
+    for n, e in pairs(m) do
+        local t = {}
+        for k, v in pairs(e) do if val(v) then t[k] = v end end
+        if next(t) then out[n] = t end
+    end
+    if ns:DoOp({ op = "assign", id = r.id, map = out }) then
+        d.dirty, d.t = false, r.assignT
+        -- staršie verzie (do 0.7.3) priradenia nepoznajú: pošle sa im celý raid, aby mali rovnaké dáta
+        if ns.IsSource and ns:IsSource() and ns:S().raids[r.id] then
+            ns:DoOp({ op = "raidsync", id = r.id, raid = ns.DeepCopy(ns:S().raids[r.id]) })
+        end
+        ns:Print("Buff assignments saved and shared with the guild.")
+    end
+    self:Refresh()
+end
+function BA:Revert()
+    self.draft = nil
+    self:Refresh()
+end
+
+-- "Blessing of Kings, Devotion Aura, Judgement of Wisdom" (pre správu hráčovi)
+function BA:Summary(e)
+    if type(e) ~= "table" then return "" end
+    local t = {}
+    if val(e.bless) then t[#t + 1] = "Blessing of " .. e.bless end
+    if val(e.aura) then t[#t + 1] = e.aura .. " Aura" end
+    if val(e.judge) then t[#t + 1] = "Judgement of " .. (e.judge == "Crusader" and "the Crusader" or e.judge) end
+    for _, k in ipairs({ "earth", "air", "water", "fire" }) do
+        if val(e[k]) then t[#t + 1] = e[k] .. " Totem" end
+    end
+    if val(e.task) then
+        local gr = (BUFF_TASK[e.task] and val(e.groups) and e.groups ~= "All") and (" (groups " .. e.groups .. ")") or ""
+        t[#t + 1] = e.task .. gr
+    end
+    return table.concat(t, ", ")
 end
 
 ---------------------------------------------------------------------------
@@ -116,7 +187,12 @@ function BA:Auto()
         elseif p.role == "MDPS" then b.melee = b.melee + 1
         else b.caster = b.caster + 1 end
     end
-    -- paladini: blessing v poradí dôležitosti, aura podľa skupiny
+    -- paladini: blessing v poradí dôležitosti, aura podľa skupiny,
+    -- judgement (Wisdom, Light, Crusader) najprv paladini, ktorí neliečia
+    local judgers = {}
+    for _, p in ipairs(pal) do if p.role ~= "HEAL" then judgers[#judgers + 1] = p end end
+    for _, p in ipairs(pal) do if p.role == "HEAL" then judgers[#judgers + 1] = p end end
+    for i, p in ipairs(judgers) do self:Get(p.name).judge = BA.OPT.judge[i] and i <= 3 and BA.OPT.judge[i] or NONE end
     local usedAura = {}
     for i, p in ipairs(pal) do
         local a = self:Get(p.name)
@@ -187,13 +263,12 @@ function BA:Auto()
         local a = self:Get(p.name)
         a.task, a.groups = wt[i] and wt[i][1] or NONE, nil
     end
+    self:Touch()
 end
 
 ---------------------------------------------------------------------------
 -- Announce do raid chatu (hráči bez addonu to vidia tiež)
 ---------------------------------------------------------------------------
-local function val(x) return x and x ~= NONE and x ~= "" end
-
 function BA:Lines()
     local players = self:Players()
     local pal, sham, other = self:Rows(players)
@@ -205,6 +280,9 @@ function BA:Lines()
     t = {}
     for _, p in ipairs(pal) do local a = self:Get(p.name) if val(a.aura) then t[#t + 1] = p.name .. g(p) .. " " .. a.aura end end
     if #t > 0 then lines[#lines + 1] = { "Auras: ", t } end
+    t = {}
+    for _, p in ipairs(pal) do local a = self:Get(p.name) if val(a.judge) then t[#t + 1] = a.judge .. " - " .. p.name end end
+    if #t > 0 then lines[#lines + 1] = { "Judgements: ", t } end
     t = {}
     for _, p in ipairs(sham) do
         local a, tot = self:Get(p.name), {}
@@ -265,12 +343,12 @@ end
 ---------------------------------------------------------------------------
 local ROW_H = 26
 local COLS = {
-    pal = { { "bless", "Blessing", 140 }, { "aura", "Aura", 140 } },
-    sham = { { "earth", "Earth", 118 }, { "air", "Air", 118 }, { "water", "Water", 118 }, { "fire", "Fire", 118 } },
+    pal = { { "bless", "Blessing", 130 }, { "aura", "Aura", 130 }, { "judge", "Judgement", 110 } },
+    sham = { { "earth", "Earth", 106 }, { "air", "Air", 106 }, { "water", "Water", 106 }, { "fire", "Fire", 106 } },
     other = { { "task", "Task", 170 }, { "groups", "Groups", 80 } },
 }
 local TIPS = {
-    pal = "Blessing: the Greater Blessing this paladin keeps on everyone. Aura: the aura in their own group.",
+    pal = "Blessing: the Greater Blessing this paladin keeps on everyone. Aura: the aura in their own group. Judgement: the judgement this paladin keeps on the boss (Wisdom, Light, Crusader).",
     sham = "Totems reach the shaman's group. Windfury, Grace of Air and Strength of Earth reach the whole raid on WoW Forever, so one shaman per totem is enough.",
     other = "Groups: which groups this player buffs (Fortitude, Mark of the Wild, Arcane Intellect...).",
 }
@@ -279,7 +357,7 @@ function BA:Create()
     if self.frame then return end
     local UI = ns.UI
     local W, C = UI.W, UI.W.C
-    local f = W.Window("GuildSRBuffAssignFrame", 640, 520, "BUFF ASSIGNMENTS")
+    local f = W.Window("GuildSRBuffAssignFrame", 640, 560, "BUFF ASSIGNMENTS")
     f:SetPoint("CENTER")
     f:Hide()
     self.frame = f
@@ -292,15 +370,26 @@ function BA:Create()
     f.ann:SetPoint("LEFT", f.auto, "RIGHT", 6, 0)
     W.Tip(f.ann, "Announce", "Posts the assignments to raid chat (party chat in a party), so players without GuildSR see them too.")
     f.clear = W.Btn(f, "Clear", 70, function()
-        local db = DB()
-        for _, p in ipairs(BA:Players()) do db[p.name] = nil end
+        local m = BA:Store()
+        for _, p in ipairs(BA:Players()) do m[p.name] = nil end
+        BA:Touch()
         BA:Refresh()
     end, "danger")
     f.clear:SetPoint("LEFT", f.ann, "RIGHT", 6, 0)
     W.Tip(f.clear, "Clear", "Removes the assignments of the players listed here.")
+    f.save = W.Btn(f, "Save & share", 120, function() BA:Save() end, "primary")
+    f.save:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -50)
+    W.Tip(f.save, "Save & share", "Saves the assignments with this raid and sends them to the guild. Everyone sees them here (Buffs button in the Groups tab), and each paladin, shaman and buffer gets a message with their own buffs.")
+    f.revert = W.Btn(f, "Revert", 70, function() BA:Revert() end)
+    f.revert:SetPoint("RIGHT", f.save, "LEFT", -6, 0)
+    W.Tip(f.revert, "Revert", "Throws away your unsaved changes.")
+    f.status = W.Label(f, "", "GameFontHighlightSmall")
+    f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -82)
+    f.status:SetPoint("RIGHT", f, "RIGHT", -16, 0)
+    f.status:SetJustifyH("LEFT")
 
     local sc = W.Scroll(f)
-    sc:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -84)
+    sc:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -104)
     sc:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
     self.scroll = sc
     self.rows, self.heads = {}, {}
@@ -349,9 +438,9 @@ local function Row(self, i)
         r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
         r.name = W.Label(r, "", "GameFontHighlightSmall")
         r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-        r.name:SetWidth(120)
+        r.name:SetWidth(108)
         r.grp = W.Label(r, "", "GameFontHighlightSmall", W.C.muted)
-        r.grp:SetPoint("LEFT", r, "LEFT", 150, 0)
+        r.grp:SetPoint("LEFT", r, "LEFT", 138, 0)
         r.btns = {}
         for j = 1, 4 do
             local b = W.Btn(r, "", 110, nil, nil, 22)
@@ -382,7 +471,26 @@ function BA:Refresh()
     local W = ns.UI.W
     local players, inRaid = self:Players()
     local pal, sham, other = self:Rows(players)
+    local raid = self:Raid()
+    local edit = self:CanEdit()
+    local _, d = self:Store()
+    local H = W.HEX
+    if type(f.title) == "table" then f.title:SetText("BUFF ASSIGNMENTS" .. (raid and ("  ·  " .. ns.Loot:InstanceName(raid.instance) .. " " .. date("%d.%m.", raid.date or 0)) or "")) end
     f.sub:SetText(inRaid and "Players and groups from your raid." or "Not in a raid: players from the signups and the group plan of the selected raid.")
+    for _, b in ipairs({ f.auto, f.ann, f.clear }) do b:SetShown(edit) end
+    f.save:SetShown(edit and raid ~= nil)
+    f.revert:SetShown(edit and raid ~= nil)
+    f.save:SetEnabled(d and d.dirty or false)
+    f.revert:SetEnabled(d and d.dirty or false)
+    local st
+    if not raid then st = H.muted .. "No raid selected: the assignments are kept only on this computer.|r"
+    elseif d and d.dirty then st = H.yellow .. "Unsaved changes - press Save & share so everyone sees them.|r"
+    elseif raid.assignT then st = H.green .. "Saved and shared.|r"
+    else st = H.muted .. "Nothing assigned for this raid yet." .. (edit and " Press Auto, or click a cell." or "") .. "|r" end
+    if raid and not edit then st = st .. H.muted .. "  Only the data owner (or the officer running this raid) can change them.|r" end
+    local mine = self:Summary(raid and type(raid.assign) == "table" and raid.assign[ns.PlayerName()] or nil)
+    if mine ~= "" then st = st .. "\n" .. H.yellow .. "Your buffs: " .. mine .. "|r" end
+    f.status:SetText(st)
     local y, hi, ri = 0, 0, 0
     for _, h in ipairs(self.heads) do h:Hide() end
     for _, r in ipairs(self.rows) do r:Hide() end
@@ -394,7 +502,7 @@ function BA:Refresh()
         h:SetPoint("TOPLEFT", self.scroll.content, "TOPLEFT", 0, -y)
         h.lbl:SetText(title)
         h.tipText = TIPS[key]
-        local x = 180
+        local x = 166
         for j = 1, 4 do
             local c = COLS[key][j]
             h.cols[j]:ClearAllPoints()
@@ -419,7 +527,7 @@ function BA:Refresh()
             if cc then r.name:SetTextColor(cc.r, cc.g, cc.b) end
             r.grp:SetText(p.group and ("G" .. p.group) or "")
             local a = self:Get(p.name)
-            local bx = 180
+            local bx = 166
             for j = 1, 4 do
                 local c, b = COLS[key][j], r.btns[j]
                 b:ClearAllPoints()
@@ -430,14 +538,15 @@ function BA:Refresh()
                     bx = bx + c[3] + 4
                     local v = a[c[1]]
                     b:SetText(val(v) and v or (opts and "-" or ""))
-                    b:SetEnabled(opts ~= nil)
+                    b:SetEnabled(edit and opts ~= nil)
                     b:SetScript("OnClick", function(btn)
-                        local entries = { { text = "-", checked = not val(a[c[1]]), fn = function() a[c[1]] = NONE BA:Refresh() end } }
+                        local entries = { { text = "-", checked = not val(a[c[1]]), fn = function() a[c[1]] = NONE BA:Touch() BA:Refresh() end } }
                         for _, o in ipairs(opts or {}) do
                             entries[#entries + 1] = { text = o, checked = a[c[1]] == o, fn = function()
                                 a[c[1]] = o
                                 if c[1] == "task" and not BUFF_TASK[o] then a.groups = nil end
                                 if c[1] == "task" and BUFF_TASK[o] and not val(a.groups) then a.groups = "All" end
+                                BA:Touch()
                                 BA:Refresh()
                             end }
                         end

@@ -254,10 +254,16 @@ ns.LOCALE.sk = {
     "Pošle priradenia do raid chatu (v partii do party chatu), takže ich vidia aj hráči bez GuildSR.",
   ["Removes the assignments of the players listed here."] =
     "Zmaže priradenia hráčov v tomto zozname.",
-  ["Blessing: the Greater Blessing this paladin keeps on everyone. Aura: the aura in their own group."] =
-    "Blessing: Greater Blessing, ktorý tento paladin udržiava na všetkých. Aura: aura v jeho skupine.",
   ["Totems reach the shaman's group. Windfury, Grace of Air and Strength of Earth reach the whole raid on WoW Forever, so one shaman per totem is enough."] =
     "Totemy pôsobia na skupinu shamana. Windfury, Grace of Air a Strength of Earth pôsobia vo WoW Forever na celý raid, takže na každý totem stačí jeden shaman.",
   ["Groups: which groups this player buffs (Fortitude, Mark of the Wild, Arcane Intellect...)."] =
     "Groups: ktoré skupiny tento hráč buffuje (Fortitude, Mark of the Wild, Arcane Intellect...).",
+  ["Blessing: the Greater Blessing this paladin keeps on everyone. Aura: the aura in their own group. Judgement: the judgement this paladin keeps on the boss (Wisdom, Light, Crusader)."] =
+    "Blessing: Greater Blessing, ktorý tento paladin udržiava na všetkých. Aura: aura v jeho skupine. Judgement: judgement, ktorý tento paladin udržiava na bossovi (Wisdom, Light, Crusader).",
+  ["Who gives which buff in this raid: paladin Blessing, aura and judgement, shaman totems, curses, sunder and Fortitude / Mark of the Wild / Intellect by groups. The raid lead fills it in, everyone can look."] =
+    "Kto dáva ktorý buff v tomto raide: paladin Blessing, aura a judgement, shaman totemy, curse, sunder a Fortitude / Mark of the Wild / Intellect po skupinách. Raid lead to vyplní, pozrieť sa môže každý.",
+  ["Saves the assignments with this raid and sends them to the guild. Everyone sees them here (Buffs button in the Groups tab), and each paladin, shaman and buffer gets a message with their own buffs."] =
+    "Uloží priradenia k tomuto raidu a pošle ich guilde. Každý ich vidí tu (tlačidlo Buffs v záložke Groups) a každý paladin, shaman a buffer dostane správu so svojimi buffmi.",
+  ["Throws away your unsaved changes."] =
+    "Zahodí tvoje neuložené zmeny.",
 }

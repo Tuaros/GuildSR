@@ -52,6 +52,41 @@ function ns.Ops.groups(st, op)
 end
 
 ---------------------------------------------------------------------------
+-- Operácia: priradenie buffov (kto dáva ktorý blessing, auru, judgement, totem, curse, buff)
+-- raid.assign = { [meno] = { bless =, aura =, judge =, earth =, air =, water =, fire =, task =, groups = } }
+---------------------------------------------------------------------------
+local ASSIGN_KEYS = { bless = true, aura = true, judge = true, earth = true, air = true, water = true, fire = true, task = true, groups = true }
+function ns.Ops.assign(st, op)
+    local r = st.raids[op.id]
+    if not r then return false, "raid does not exist" end
+    if r.status == "closed" then return false, "raid is closed" end
+    if type(op.map) ~= "table" then return false, "bad assignments" end
+    local map, n = {}, 0
+    for name, e in pairs(op.map) do
+        if type(name) ~= "string" or #name > 40 or type(e) ~= "table" then return false, "bad assignments" end
+        n = n + 1
+        if n > 60 then return false, "too many players" end
+        local t = {}
+        for k, v in pairs(e) do
+            if not ASSIGN_KEYS[k] or type(v) ~= "string" or #v > 40 then return false, "bad assignments" end
+            if v ~= "" and v ~= "-" then t[k] = v end
+        end
+        if next(t) then map[Short(name)] = t end
+    end
+    local me = ns.PlayerName()
+    local BA = ns.BuffAssign
+    local old = BA and BA.Summary and BA:Summary(r.assign and r.assign[me]) or ""
+    r.assign = map
+    r.assignT = ns.OpNow()
+    local new = BA and BA.Summary and BA:Summary(map[me]) or ""
+    if new ~= "" and new ~= old then
+        ns:Print(string.format("Your buffs for %s: %s", ns.Loot:InstanceName(r.instance), new), "important")
+    end
+    if BA and BA.Refresh then BA:Refresh() end
+    return true
+end
+
+---------------------------------------------------------------------------
 -- Hráči pre plán: signupy (Signed up, Tentative, Bench OK) + kto je práve v hernom raide
 ---------------------------------------------------------------------------
 local ROLE_FROM_POLL = { TANK = "TANK", HEALER = "HEAL" }
