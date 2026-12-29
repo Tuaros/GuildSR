@@ -161,7 +161,7 @@ ns:On("CHAT_MSG_LOOT", function(text)
         ns:DoOp({ op = "drop", id = raid.id, key = key, item = id, boss = "", holder = who })
     end
     -- výhra už je zapísaná (roll prebehol skôr, ako item prišiel do tašky): spojiť ju s dropom
-    LM:LinkAwards(raid)
+    LM:LinkAwards(raid, key)
     local nd = ns.FindDrop(raid, key)
     if nd and nd.status ~= "pending" then return end
     -- Voľný loot (bez collectora a bez master lootu): každý si rolloval need/greed sám.
@@ -183,7 +183,9 @@ end)
 -- Výhra bez dropu: roll a award prebehli skôr, ako sa drop zapísal (drop vznikol až zo správy
 -- "receives loot", keď item prišiel výhercovi cez master loot). Také výhry spojí s pending dropmi
 -- toho istého itemu, aby v Loot záložke nezostali ako "pending" (a nedali sa prideliť druhýkrát).
-function LM:LinkAwards(raid)
+-- onlyKey: spojiť len tento drop (správa "receives loot"); repair: oprava starých raidov - len drop,
+-- ktorý je už u výhercu ("done"), nikdy "awarded" (to by neskôr vkladalo item do trade okna)
+function LM:LinkAwards(raid, onlyKey, repair)
     if type(raid) ~= "table" or type(raid.drops) ~= "table" or type(raid.awards) ~= "table" then return 0 end
     if not ns:CanManage(raid) then return 0 end
     -- výhry, ktoré už nejaký drop má (meno:item, aj viackrát)
@@ -196,17 +198,20 @@ function LM:LinkAwards(raid)
     end
     local free = {}
     for _, a in ipairs(raid.awards) do
-        if type(a) == "table" and a.name and a.item then
+        -- výhra s kľúčom dropu, ktorý existuje, k nemu už patrí
+        if type(a) == "table" and a.name and a.item and not (a.key and ns.FindDrop(raid, a.key)) then
             local k = ns.Short(a.name) .. ":" .. a.item
             if (linked[k] or 0) > 0 then linked[k] = linked[k] - 1 else free[#free + 1] = a end
         end
     end
     if #free == 0 then return 0 end
     local n = 0
-    -- 1. kolo: drop je u výhercu (master loot mu ho dal); 2. kolo: drop je u niekoho iného (treba trade)
-    for pass = 1, 2 do
+    -- 1. kolo: drop je u výhercu (master loot mu ho dal); 2. kolo: drop je u niekoho iného (treba trade) -
+    -- len keď loot zbiera collector alebo master looter, inak by sa výhra mohla prilepiť na cudzí drop
+    local passes = (not repair and (raid.collector or LM:IsMasterLoot())) and 2 or 1
+    for pass = 1, passes do
         for _, d in ipairs(raid.drops) do
-            if d.status == "pending" and not d.winner and d.item then
+            if d.status == "pending" and not d.winner and d.item and (not onlyKey or d.key == onlyKey) then
                 local pick
                 for i, a in ipairs(free) do
                     local near = math.abs((tonumber(d.t) or 0) - (tonumber(a.t) or 0)) < 3600
@@ -608,12 +613,24 @@ ns:On("PLAYER_REGEN_ENABLED", CheckSoon)
 ns:On("GSR_READY", function()
     if C_Timer.NewTicker then C_Timer.NewTicker(60, CheckSoon) end
     -- oprava starších raidov (v0.7.3 a staršie): výhry bez dropu -> drop už nie je "pending"
-    C_Timer.After(20, function()
-        if InCombatLockdown and InCombatLockdown() then return end
+    local tries = 0
+    local function Repair()
+        tries = tries + 1
+        if (InCombatLockdown and InCombatLockdown()) or not ns:IsOfficer() then
+            if tries < 10 then C_Timer.After(60, Repair) end
+            return
+        end
+        -- robí to len data owner (bez data ownera GM), nie každý officer
+        local leader = ns:Leader()
+        local me = ns.PlayerName()
+        if leader then
+            if not ns.SameName(leader, me) then return end
+        elseif not ns:IsGM(me) then return end
         local n = 0
         for _, r in ipairs(ns:AllRaids()) do
-            if (ns.Now() - (tonumber(r.date) or 0)) < 45 * 86400 then n = n + LM:LinkAwards(r) end
+            if (ns.Now() - (tonumber(r.date) or 0)) < 45 * 86400 then n = n + LM:LinkAwards(r, nil, true) end
         end
         if n > 0 then ns:Print(n .. " awarded item(s) in the Loot tab were still shown as pending - fixed.") end
-    end)
+    end
+    C_Timer.After(20, Repair)
 end)

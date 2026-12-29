@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.7.4 (in progress)
+## v0.7.4
 
 - **Slovak and Czech**: tooltips and the Help guide can now be in Slovenčina or Čeština. Switch in Settings -> Language, or with the language button at the bottom left of Help. Button and tab names and words like SR, data owner or officer stay in English, so they match what you see in the addon. Chat messages stay in English. The setting is per account and changes nothing for other players.
   Letters the game's main font doesn't have (č, ľ, ť, š, ž, ř, ů, ě...) are drawn with the tooltip font, so they no longer show as squares.

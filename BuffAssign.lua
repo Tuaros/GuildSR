@@ -37,7 +37,7 @@ local MANA_CLASS = { PRIEST = true, DRUID = true, PALADIN = true, SHAMAN = true,
 local function TargetOptions(players, self)
     local heal, other = {}, {}
     for _, q in ipairs(players or {}) do
-        if MANA_CLASS[q.class] and q.name ~= self then
+        if MANA_CLASS[q.class] then
             if q.role == "HEAL" then heal[#heal + 1] = q.name else other[#other + 1] = q.name end
         end
     end
@@ -59,7 +59,11 @@ end
 -- raid zatvorený a hráč je v skupine.
 function BA:SelectedRaid()
     local UI = ns.UI
-    return UI and UI.GBRaid and UI:GBRaid() or nil
+    if not UI then return nil end
+    if not UI.selectedRaid and UI.EnsureSelectedRaid then pcall(UI.EnsureSelectedRaid, UI) end
+    local r = UI.GBRaid and UI:GBRaid() or nil
+    if type(r) ~= "table" or r.pug then return nil end -- PUG nie je guild raid
+    return r
 end
 function BA:Raid()
     if self.useGroup then return nil end
@@ -73,29 +77,38 @@ function BA:CanEdit()
     return r.status ~= "closed" and ns:CanManage(r) and true or false
 end
 -- priradenia, ktoré okno ukazuje: rozpracovaná kópia raid.assign, bez raidu lokálne
+-- každý raid má vlastnú rozpracovanú kópiu: zmena vybraného raidu ju nezahodí
 function BA:Store()
     local r = self:Raid()
     if not r then return DB(), nil end
-    local d = self.draft
-    if not d or d.raidId ~= r.id or (not d.dirty and d.t ~= r.assignT) then
+    self.drafts = self.drafts or {}
+    local d = self.drafts[r.id]
+    if not d or (not d.dirty and d.t ~= r.assignT) then
         d = { raidId = r.id, map = ns.DeepCopy(type(r.assign) == "table" and r.assign or {}), t = r.assignT, dirty = false }
-        self.draft = d
+        self.drafts[r.id] = d
     end
     return d.map, d
+end
+local EMPTY = setmetatable({}, { __newindex = function() end })
+-- na čítanie: nevytvára prázdne záznamy
+function BA:Peek(name)
+    local m = self:Store()
+    return type(m[name]) == "table" and m[name] or EMPTY
 end
 function BA:Get(name)
     local m = self:Store()
     m[name] = type(m[name]) == "table" and m[name] or {}
     return m[name]
 end
-function BA:Touch()
-    local _, d = self:Store()
+function BA:Touch(d)
+    if not d then d = select(2, self:Store()) end
     if d then d.dirty = true end
 end
 function BA:Save()
     local r = self:Raid()
     local m, d = self:Store()
     if not r or not d then return end
+    if self.shownId ~= r.id then self:Refresh() return end -- okno ešte ukazovalo iný raid
     local out = {}
     for n, e in pairs(m) do
         local t = {}
@@ -109,7 +122,8 @@ function BA:Save()
     self:Refresh()
 end
 function BA:Revert()
-    self.draft = nil
+    local r = self:Raid()
+    if r and self.drafts then self.drafts[r.id] = nil end
     self:Refresh()
 end
 
@@ -172,8 +186,11 @@ function BA:Players()
         if not inRaid and type(plan) == "table" then
             for n, g in pairs(plan) do if ns.SameName(n, p.name) then grp = tonumber(g) end end
         end
-        if (not inRaid or p.inRaid) and p.class then
-            out[#out + 1] = { name = p.name, class = p.class, role = p.role, spec = p.spec, group = grp }
+        local role = p.role
+        if p.raidIndex and GetRaidRosterInfo and select(10, GetRaidRosterInfo(p.raidIndex)) == "MAINTANK" then role = "TANK" end
+        local bench = not inRaid and p.status == "bench"
+        if (not inRaid or p.inRaid) and p.class and not bench then
+            out[#out + 1] = { name = p.name, class = p.class, role = role, spec = p.spec, group = grp }
         end
     end
     table.sort(out, function(a, b)
@@ -216,8 +233,17 @@ function BA:Rows(players)
     for _, p in ipairs(players) do
         if p.class == "PALADIN" then pal[#pal + 1] = p
         elseif p.class == "SHAMAN" then sham[#sham + 1] = p
-        elseif BA.TASKS[p.class] and (p.class ~= "WARRIOR" or p.role == "TANK") then other[#other + 1] = p end
+        elseif BA.TASKS[p.class] and p.class ~= "WARRIOR" then other[#other + 1] = p end
     end
+    -- warriori: tanky (rola alebo main tank v raide); keď nikto nie je označený, všetci
+    local war, tanks = {}, {}
+    for _, p in ipairs(players) do
+        if p.class == "WARRIOR" then
+            war[#war + 1] = p
+            if p.role == "TANK" then tanks[#tanks + 1] = p end
+        end
+    end
+    for _, p in ipairs(#tanks > 0 and tanks or war) do other[#other + 1] = p end
     return pal, sham, other
 end
 
@@ -285,7 +311,8 @@ function BA:Auto()
         local parts = SplitGroups(groups, #ps)
         for i, p in ipairs(ps) do
             local a = self:Get(p.name)
-            a.task, a.groups = task, parts[i]
+            -- viac bufferov ako skupín: zvyšní nedostanú nič (inak by to vyzeralo ako "all")
+            if val(parts[i]) then a.task, a.groups = task, parts[i] else a.task, a.groups = NONE, nil end
         end
     end
     split(list("PRIEST"), "Fortitude")
@@ -329,29 +356,31 @@ function BA:Lines()
     local lines = {}
     local function g(p) return p.group and (" (G" .. p.group .. ")") or "" end
     local t = {}
-    for _, p in ipairs(pal) do local a = self:Get(p.name) if val(a.bless) then t[#t + 1] = a.bless .. " - " .. p.name end end
+    for _, p in ipairs(pal) do local a = self:Peek(p.name) if val(a.bless) then t[#t + 1] = a.bless .. " - " .. p.name end end
     if #t > 0 then lines[#lines + 1] = { "Blessings: ", t } end
     t = {}
-    for _, p in ipairs(pal) do local a = self:Get(p.name) if val(a.aura) then t[#t + 1] = p.name .. g(p) .. " " .. a.aura end end
+    for _, p in ipairs(pal) do local a = self:Peek(p.name) if val(a.aura) then t[#t + 1] = p.name .. g(p) .. " " .. a.aura end end
     if #t > 0 then lines[#lines + 1] = { "Auras: ", t } end
     t = {}
-    for _, p in ipairs(pal) do local a = self:Get(p.name) if val(a.judge) then t[#t + 1] = a.judge .. " - " .. p.name end end
+    for _, p in ipairs(pal) do local a = self:Peek(p.name) if val(a.judge) then t[#t + 1] = a.judge .. " - " .. p.name end end
     if #t > 0 then lines[#lines + 1] = { "Judgements: ", t } end
     t = {}
     for _, p in ipairs(sham) do
-        local a, tot = self:Get(p.name), {}
+        local a, tot = self:Peek(p.name), {}
         for _, k in ipairs({ "earth", "air", "water", "fire" }) do if val(a[k]) then tot[#tot + 1] = a[k] end end
         if #tot > 0 then t[#t + 1] = p.name .. g(p) .. ": " .. table.concat(tot, " / ") end
     end
     if #t > 0 then lines[#lines + 1] = { "Totems: ", t, "; " } end
     local cur, deb, buffs = {}, {}, {}
     for _, p in ipairs(other) do
-        local a = self:Get(p.name)
+        local a = self:Peek(p.name)
         if val(a.task) then
             if a.task:match("^Curse of") then cur[#cur + 1] = a.task:gsub("^Curse of ", ""):gsub("^the ", "") .. " - " .. p.name
             elseif BUFF_TASK[a.task] then
-                local gr = val(a.groups) and a.groups or "All"
-                buffs[#buffs + 1] = a.task .. " " .. (gr == "All" and "all" or ("G" .. gr)) .. " - " .. p.name
+                local gr = a.groups or "All"
+                if gr ~= NONE then
+                    buffs[#buffs + 1] = a.task .. " " .. (gr == "All" and "all" or ("G" .. gr)) .. " - " .. p.name
+                end
             elseif TARGET_TASK[a.task] then
                 deb[#deb + 1] = a.task .. (val(a.target) and (" on " .. a.target) or "") .. " - " .. p.name
             else deb[#deb + 1] = a.task .. " - " .. p.name end
@@ -380,7 +409,15 @@ function BA:Lines()
     return out
 end
 
+local function Send(msg, ch)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if send then pcall(send, msg, ch) end
+end
 function BA:Announce()
+    if self.lastAnnounce and GetTime() - self.lastAnnounce < 8 then
+        ns:Print("Just announced - wait a few seconds.", "important")
+        return
+    end
     local lines = self:Lines()
     if #lines == 0 then ns:Print("Nothing assigned yet - press Auto or pick the buffs first.", "important") return end
     local ch = (IsInRaid and IsInRaid()) and "RAID" or ((IsInGroup and IsInGroup()) and "PARTY") or nil
@@ -389,8 +426,9 @@ function BA:Announce()
         for _, l in ipairs(lines) do ns:Chat(l) end
         return
     end
+    self.lastAnnounce = GetTime()
     for i, l in ipairs(lines) do
-        C_Timer.After((i - 1) * 0.3, function() SendChatMessage("[GSR] " .. l, ch) end)
+        C_Timer.After((i - 1) * 0.3, function() Send("[GSR] " .. l, ch) end)
     end
 end
 
@@ -453,6 +491,8 @@ function BA:Create()
     end, nil, 20)
     f.src:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -26)
     W.Tip(f.src, "Raid or current group", "Raid: the assignments are saved with the planned raid and everyone sees them (Save & share).\n\nCurrent group: for the raid or party you are in right now, with no planned raid. The assignments stay only on this computer - use Announce so the group knows.")
+    f.sub:SetPoint("RIGHT", f.src, "LEFT", -8, 0)
+    f.sub:SetJustifyH("LEFT")
     f.status = W.Label(f, "", "GameFontHighlightSmall")
     f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -82)
     f.status:SetPoint("RIGHT", f, "RIGHT", -16, 0)
@@ -464,6 +504,15 @@ function BA:Create()
     self.scroll = sc
     self.rows, self.heads = {}, {}
     f:SetScript("OnShow", function() BA:Refresh() end)
+    -- iný raid vybraný v hlavnom okne -> prekresliť (rozpracované zmeny ostanú pri svojom raide)
+    local acc = 0
+    f:SetScript("OnUpdate", function(_, el)
+        acc = acc + el
+        if acc < 0.5 then return end
+        acc = 0
+        local r = BA:Raid()
+        if (r and r.id or nil) ~= BA.shownId then BA:Refresh() end
+    end)
 end
 
 local function Head(self, i)
@@ -564,6 +613,15 @@ function BA:Refresh()
     local mine = self:Summary(raid and type(raid.assign) == "table" and raid.assign[ns.PlayerName()] or nil)
     if mine ~= "" then st = st .. "\n" .. H.yellow .. "Your buffs: " .. mine .. "|r" end
     f.status:SetText(st)
+    -- čo okno práve ukazuje: kliknutie aj Save sa týkajú tohto (nie raidu vybraného medzitým)
+    local shownMap, shownDraft = self:Store()
+    self.shownId = raid and raid.id or nil
+    local shownId = self.shownId
+    local function Entry(name)
+        if shownId and (not self.drafts or self.drafts[shownId] ~= shownDraft) then return nil end
+        shownMap[name] = type(shownMap[name]) == "table" and shownMap[name] or {}
+        return shownMap[name]
+    end
     local y, hi, ri = 0, 0, 0
     for _, h in ipairs(self.heads) do h:Hide() end
     for _, r in ipairs(self.rows) do r:Hide() end
@@ -599,7 +657,7 @@ function BA:Refresh()
             r.name:SetText(p.name)
             if cc then r.name:SetTextColor(cc.r, cc.g, cc.b) end
             r.grp:SetText(p.group and ("G" .. p.group) or "")
-            local a = self:Get(p.name)
+            local a = self:Peek(p.name)
             local bx = 166
             for j = 1, 4 do
                 local c, b = COLS[key][j], r.btns[j]
@@ -615,16 +673,19 @@ function BA:Refresh()
                     b:SetText(val(v) and v or (opts and "-" or ""))
                     b:SetEnabled(edit and opts ~= nil)
                     b:SetScript("OnClick", function(btn)
-                        local entries = { { text = "-", checked = not val(a[key]), fn = function() a[key] = NONE BA:Touch() BA:Refresh() end } }
+                        local function set(o)
+                            local e = Entry(p.name)
+                            if not e then BA:Refresh() return end -- dáta sa medzitým zmenili
+                            e[key] = o
+                            if c[1] == "task" and not TARGET_TASK[o] then e.target = nil end
+                            if c[1] == "task" and not BUFF_TASK[o] then e.groups = nil end
+                            if c[1] == "task" and BUFF_TASK[o] and not val(e.groups) then e.groups = "All" end
+                            BA:Touch(shownDraft)
+                            BA:Refresh()
+                        end
+                        local entries = { { text = "-", checked = not val(a[key]), fn = function() set(NONE) end } }
                         for _, o in ipairs(opts or {}) do
-                            entries[#entries + 1] = { text = o, checked = a[key] == o, fn = function()
-                                a[key] = o
-                                if c[1] == "task" and not TARGET_TASK[o] then a.target = nil end
-                                if c[1] == "task" and not BUFF_TASK[o] then a.groups = nil end
-                                if c[1] == "task" and BUFF_TASK[o] and not val(a.groups) then a.groups = "All" end
-                                BA:Touch()
-                                BA:Refresh()
-                            end }
+                            entries[#entries + 1] = { text = o, checked = a[key] == o, fn = function() set(o) end }
                         end
                         ns.UI:ShowMenu(btn, entries)
                     end)
@@ -657,10 +718,12 @@ function BA:Toggle()
     end
 end
 
-ns:On("GROUP_ROSTER_UPDATE", function()
+local function RefreshSoon()
     if BA.frame and BA.frame:IsShown() then
         if BA.pending then return end
         BA.pending = true
-        C_Timer.After(0.5, function() BA.pending = nil BA:Refresh() end)
+        C_Timer.After(0.5, function() BA.pending = nil pcall(BA.Refresh, BA) end)
     end
-end)
+end
+ns:On("GROUP_ROSTER_UPDATE", RefreshSoon)
+ns:On("GSR_STATE_CHANGED", RefreshSoon)

@@ -123,9 +123,7 @@ function ns.SetFitButton(b, text)
         if ok and f then obj = f end
     end
     if obj then
-        for _, m in ipairs({ "SetNormalFontObject", "SetHighlightFontObject", "SetDisabledFontObject" }) do
-            if b[m] then pcall(b[m], b, obj) end
-        end
+        if b.SetNormalFontObject then pcall(b.SetNormalFontObject, b, obj) end
         fs:SetFontObject(obj)
     end
     b:SetText(text)

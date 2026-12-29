@@ -61,28 +61,49 @@ function ns.Ops.assign(st, op)
     if not r then return false, "raid does not exist" end
     if r.status == "closed" then return false, "raid is closed" end
     if type(op.map) ~= "table" then return false, "bad assignments" end
+    local BA = ns.BuffAssign
+    -- povolené hodnoty: len to, čo ponúka okno (nič iné sa nedostane do raid chatu)
+    local allowed = {}
+    if BA then
+        for k, list in pairs(BA.OPT or {}) do
+            allowed[k] = {}
+            for _, v in ipairs(list) do allowed[k][v] = true end
+        end
+        allowed.task = {}
+        for _, list in pairs(BA.TASKS or {}) do for _, t in ipairs(list) do allowed.task[t[1]] = true end end
+    end
+    local function ok(k, v)
+        if k == "groups" then return v == "All" or v:match("^[1-8]$") ~= nil or v:match("^[1-8]%-[1-8]$") ~= nil end
+        if k == "target" then return v:find("[|%c%s]") == nil end
+        return allowed[k] == nil and v:find("[|%c]") == nil or (allowed[k] and allowed[k][v]) or false
+    end
     local map, n = {}, 0
     for name, e in pairs(op.map) do
         if type(name) ~= "string" or #name > 40 or type(e) ~= "table" then return false, "bad assignments" end
+        local key = Short(name)
+        if not key or key == "" or key:find("[|%c]") then return false, "bad assignments" end
         n = n + 1
         if n > 60 then return false, "too many players" end
         local t = {}
         for k, v in pairs(e) do
             if not ASSIGN_KEYS[k] or type(v) ~= "string" or #v > 40 then return false, "bad assignments" end
-            if v ~= "" and v ~= "-" then t[k] = v end
+            if v ~= "" and v ~= "-" then
+                if not ok(k, v) then return false, "bad assignments" end
+                t[k] = v
+            end
         end
-        if next(t) then map[Short(name)] = t end
+        if next(t) then map[key] = t end
     end
     local me = ns.PlayerName()
-    local BA = ns.BuffAssign
-    local old = BA and BA.Summary and BA:Summary(r.assign and r.assign[me]) or ""
+    local oldMap = type(r.assign) == "table" and r.assign or {}
+    local old = BA and BA.Summary and BA:Summary(oldMap[me]) or ""
     r.assign = map
     r.assignT = ns.OpNow()
     local new = BA and BA.Summary and BA:Summary(map[me]) or ""
     if new ~= "" and new ~= old then
         ns:Print(string.format("Your buffs for %s: %s", ns.Loot:InstanceName(r.instance), new), "important")
     end
-    if BA and BA.Refresh then BA:Refresh() end
+    if BA and BA.Refresh then C_Timer.After(0, function() pcall(BA.Refresh, BA) end) end
     return true
 end
 

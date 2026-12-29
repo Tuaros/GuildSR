@@ -595,7 +595,9 @@ function UI:RefreshGroups()
     local myBuffs = r and ns.BuffAssign and ns.BuffAssign:Summary(type(r.assign) == "table" and r.assign[ns.PlayerName()] or nil) or ""
     if myBuffs ~= "" then lines[#lines + 1] = H.yellow .. "Your buffs: " .. myBuffs .. "|r  " .. H.muted .. "(Buffs button)|r" end
     lines[#lines + 1] = H.muted .. "Buff frames: |cfff2bf33gold|r" .. H.muted .. " = only this group, |cff4d99ffblue|r" .. H.muted .. " = whole raid, |cfff24d4dred|r" .. H.muted .. " = debuff on the boss. Hover an icon to see who gives it.|r"
-    self.gbInfo:SetText(table.concat(lines, "\n"))
+    -- preložený popis presetu môže mať č, ľ, š... (písmo hry ich nemá)
+    ns.SetFitText(self.gbInfo, table.concat(lines, "\n"))
+    self.gbInfo:SetTextColor(C.text[1], C.text[2], C.text[3])
     -- tlačidlá
     for _, b in ipairs({ self.gbAuto, self.gbIdeas, self.gbFromRaid, self.gbClear, self.gbSave, self.gbRevert, self.gbAddSpec }) do b:SetShown(edit) end
     self.gbSave:SetEnabled(edit and d and d.dirty or false)

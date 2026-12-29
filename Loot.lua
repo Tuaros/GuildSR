@@ -197,10 +197,10 @@ end
 ---------------------------------------------------------------------------
 -- Loot okno: officer vidí itemy a môže spustiť roll; addon sa nové itemy naučí
 ---------------------------------------------------------------------------
-function Loot:ScanLootWindow(inst)
+function Loot:ScanLootWindow(inst, minOverride)
     local items = {}
     local n = GetNumLootItems and GetNumLootItems() or 0
-    local minQ = self:MinQuality(inst)
+    local minQ = minOverride or self:MinQuality(inst)
     local seen = {}
     for slot = 1, n do
         local link = GetLootSlotLink(slot)
@@ -234,7 +234,7 @@ ns:On("LOOT_OPENED", function()
     if not ns:IsOfficer() then return end
     -- loot zapisovať iba v inštancii, ku ktorej patrí otvorený raid (nie pri farmení vonku)
     local here = Loot:CurrentInstance()
-    local raid
+    local raid, guessed
     if here then
         local open = ns:OpenRaids()
         for i = #open, 1, -1 do
@@ -242,7 +242,8 @@ ns:On("LOOT_OPENED", function()
         end
     else
         -- názov zóny nepoznáme: raid podľa itemov v loot okne
-        raid = Loot:RaidForLootWindow(Loot:ScanLootWindow(nil))
+        raid = Loot:RaidForLootWindow(Loot:ScanLootWindow(nil, 2))
+        guessed = true
     end
     if not raid or raid.status == "closed" then return end
     if not ns:CanManage(raid) then return end -- raid má iného správcu
@@ -252,8 +253,15 @@ ns:On("LOOT_OPENED", function()
     -- naučiť sa nové itemy do loot tabuľky inštancie
     local boss = UnitExists("target") and UnitName("target") or ""
     if ns.IsSecret(boss) then boss = "" end
+    if guessed then
+        -- raid len odhadnutý podľa itemov: neučiť nové itemy, zapísať len itemy z jeho loot tabuľky
+        local own = {}
+        for _, it in ipairs(items) do if Loot:IsInInstance(raid.instance, it.id) then own[#own + 1] = it end end
+        items = own
+        if #items == 0 then return end
+    end
     for _, it in ipairs(items) do
-        if not Loot:IsInInstance(raid.instance, it.id) and not Loot:IsHidden(raid.instance, it.id) then
+        if not guessed and not Loot:IsInInstance(raid.instance, it.id) and not Loot:IsHidden(raid.instance, it.id) then
             ns:DoOp({ op = "additem", inst = raid.instance, item = it.id, boss = boss })
         end
         -- zapísať drop do zoznamu lootu raidu
