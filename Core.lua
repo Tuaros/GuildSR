@@ -988,6 +988,10 @@ SlashCmdList.GUILDSR = function(msg)
         ns.LootMaster:AskLootMode(nil, true)
     elseif cmd == "cd" or cmd == "cooldowns" then
         if ns.Cooldowns then ns.Cooldowns:Toggle() end
+    elseif cmd == "font" then
+        ns.ExtFontFile()
+        ns:Chat("Font for č, ľ, ť, š, ž: " .. tostring(ns.ExtFontFile() or "none found"))
+        for _, l in ipairs(ns.extFontReport or {}) do ns:Chat("  " .. l) end
     elseif cmd == "assign" or cmd == "assignments" then
         if ns.BuffAssign then ns.BuffAssign:Toggle() end
     elseif cmd == "help" or cmd == "howto" or cmd == "guide" then

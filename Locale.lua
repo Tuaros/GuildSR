@@ -44,14 +44,54 @@ local extFonts, extN = {}, 0
 function ns.HasExtChars(s)
     return type(s) == "string" and s:find("[\196\197]") ~= nil
 end
+
+-- Ktoré písmo z hry vie nakresliť č, ľ, ť...: chýbajúce písmeno hra kreslí ako štvorček rovnakej šírky
+-- ako iné chýbajúce písmeno (U+FFFF), takže porovnáme šírky. Výsledok sa zapamätá.
+local CANDIDATES = { "Fonts\\FRIZQT___CYR.TTF", "TOOLTIP", "Fonts\\ARIALN.TTF", "Fonts\\FRIENDS.TTF", "Fonts\\skurri.ttf" }
+local probe, extFile, extTried
+local function Width(file, text)
+    if not probe then
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:Hide()
+        probe = f:CreateFontString(nil, "OVERLAY")
+    end
+    local ok = pcall(probe.SetFont, probe, file, 14, "")
+    if not ok then return nil end
+    local f2 = probe:GetFont()
+    -- súbor, ktorý v hre nie je, hra nenačíta a nechá predošlé písmo
+    if type(f2) ~= "string" or f2:lower():gsub("/", "\\") ~= file:lower():gsub("/", "\\") then return nil end
+    probe:SetText(text)
+    return probe:GetStringWidth() or 0
+end
+function ns.ExtFontFile()
+    if extTried then return extFile end
+    extTried = true
+    ns.extFontReport = {}
+    for _, c in ipairs(CANDIDATES) do
+        local file = c
+        if c == "TOOLTIP" then file = GameTooltipText and GameTooltipText.GetFont and GameTooltipText:GetFont() end
+        if file then
+            local good = Width(file, "\196\141\196\190\197\165\197\161\197\190") -- č ľ ť š ž
+            local bad = Width(file, "\239\191\191\239\191\191\239\191\191\239\191\191\239\191\191")
+            local plain = Width(file, "clts z")
+            local has = good and bad and good > 0 and math.abs(good - bad) > 0.5
+            ns.extFontReport[#ns.extFontReport + 1] = string.format("%s: %s (%.1f / missing %.1f)", tostring(file), has and "OK" or "no", good or -1, bad or -1)
+            if has and not extFile then extFile = file end
+        end
+    end
+    return extFile
+end
+
 local function ExtFont(base)
     if extFonts[base] then return extFonts[base] end
+    local file = ns.ExtFontFile()
+    if not file then return base end
     extN = extN + 1
     local f = CreateFont("GuildSRExtFont" .. extN)
     f:CopyFontObject(base)
-    local file = GameTooltipText and GameTooltipText.GetFont and GameTooltipText:GetFont()
     local _, size, flags = base:GetFont()
-    f:SetFont(file or "Fonts\\ARIALN.TTF", (tonumber(size) or 12) + 1, flags or "")
+    local bump = file:lower():find("arialn") and 1 or 0 -- Arial Narrow je užšie: o bod väčšie
+    f:SetFont(file, (tonumber(size) or 12) + bump, flags or "")
     extFonts[base] = f
     return f
 end
