@@ -107,7 +107,7 @@ function UI:Create()
     logo:SetTexture("Interface\\AddOns\\GuildSR\\Media\\GuildSR")
     self.railButtons = {}
     for i, pg in ipairs(self.PAGES) do
-        local b = RailButton(rail, pg.label, pg.icon, function() UI.page = pg.key UI:Refresh() end)
+        local b = RailButton(rail, pg.label, pg.icon, function() if pg.key == "events" then UI.evView = "list" UI.evEditId = nil end UI.page = pg.key UI:Refresh() end)
         b:SetPoint("TOP", rail, "TOP", 0, -66 - (i - 1) * 56)
         self.railButtons[pg.key] = b
     end

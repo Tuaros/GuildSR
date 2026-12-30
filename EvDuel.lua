@@ -241,7 +241,7 @@ E.KindUI.duel = {
                     for mi = #ms + 1, #c.rows do c.rows[mi]:Hide() end
                 end
             end
-            o.make:SetShown(edit and live and not rounds[1])
+            o.make:SetShown(edit and live and e.status ~= "planned" and not rounds[1])
             o.make:SetScript("OnClick", function() DU:MakeBracket(e) end)
             local champ, second = DU.Champion(d)
             if champ then o.info:SetText(W.HEX.green .. champ .. " wins the cup!|r  2nd: " .. (second or "-") .. (edit and live and "  Press Finish to give the points and prize." or ""))

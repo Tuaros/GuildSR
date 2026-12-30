@@ -165,7 +165,7 @@ E.KindUI.race = {
             end
             o.list:SetData(data)
             local edit = E:CanEdit(e)
-            o.start:SetShown(edit and e.status == "planned")
+            o.start:SetShown(false)
             o.start:SetScript("OnClick", function() RC:Start(e) end)
             o.info:SetText("Levels from the guild roster. Goal: level " .. goal .. ".")
         end

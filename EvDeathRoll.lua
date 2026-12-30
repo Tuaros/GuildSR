@@ -338,7 +338,7 @@ E.KindUI.deathroll = {
             end
             o.more:SetText(#boxes > 4 and (W.HEX.muted .. (#boxes - 4) .. " finished table(s) not shown|r") or "")
             local hasTables = #boxes > 0
-            o.make:SetShown(edit and live and not hasTables)
+            o.make:SetShown(edit and live and e.status ~= "planned" and not hasTables)
             o.make:SetScript("OnClick", function() DR:MakeTables(e) end)
             local paid = {}
             for n, g in pairs(type(d.paid) == "table" and d.paid or {}) do paid[#paid + 1] = n .. " " .. g .. " g" end
