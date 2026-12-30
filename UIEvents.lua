@@ -60,7 +60,7 @@ function UI:BuildEventsPage(p)
     self.evHeader = h
     h.crumb:SetText("Events")
 
-    self.evNewBtn = W.Btn(p, "New event", 110, function() UI.evView = "create" UI.evEditId = nil UI:EvLoadCreate() UI:Refresh() end, "primary", 28)
+    self.evNewBtn = W.Btn(p, "New event", 110, function() if UI.evView == "create" and not UI.evEditId then UI.evView = "list" else UI.evView = "create" UI.evEditId = nil UI:EvLoadCreate() end UI:Refresh() end, "primary", 28)
     self.evNewBtn:SetPoint("TOPRIGHT", p, "TOPRIGHT", -40, -50)
     W.Tip(self.evNewBtn, "New event", "Plan a guild event from a template. Officers and Event hosts (a list of names kept by officers) can do this.")
     self.evSeasonBtn = W.Btn(p, "Season ladder", 120, function() UI.evView = (UI.evView == "season") and "list" or "season" UI:Refresh() end, nil, 28)
