@@ -1115,6 +1115,10 @@ SlashCmdList.GUILDSR = function(msg)
     elseif cmd == "debug" then
         local st = ns:S()
         ns:Chat(string.format("guild=%s rev=%d officer=%s raids=%d", ns:GuildKey(), st.orev or 0, tostring(ns:IsOfficer()), #st.raidOrder))
+        local n = 0 for _ in pairs(ns.roster or {}) do n = n + 1 end
+        local l = ns:Leader()
+        ns:Chat(string.format("data owner=%s (officer for me: %s) epoch=%s roster=%d officer rank<=%s",
+            tostring(l or "none"), l and tostring(ns:IsOfficer(l)) or "-", tostring(st.epoch or 0), n, tostring(st.config.officerMaxRank)))
     else
         ns:Chat("Commands: /gsr (window), /gsr roll [item], /gsr sync, /gsr export, /gsr announce, /gsr autotrade, /gsr autopass, /gsr altclick, /gsr minimap, /gsr notify, /gsr whisper, /gsr hidewhispers, /gsr requestsr, /gsr fresh, /gsr rc (ready check), /gsr versions, /gsr comm, /gsr chat, /gsr log, /gsr theme, /gsr settings, /gsr debug")
     end
