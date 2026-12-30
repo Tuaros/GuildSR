@@ -183,6 +183,7 @@ E.KindUI.quiz = {
         o.add = W.Btn(f, "Add question", 120, function()
             W.Ask("Question | answer A | B | C | D | right letter, e.g.  Who drops the Head of Onyxia? | Nefarian | Onyxia | Ragnaros | Vael | B", "", function(txt)
                 local parts = {}
+                txt = (txt or ""):gsub("||", "|")
                 for p in ((txt or "") .. "|"):gmatch("(.-)|") do parts[#parts + 1] = strtrim(p) end
                 local right = parts[6] and ({ A = 1, B = 2, C = 3, D = 4 })[parts[6]:upper()]
                 if #parts < 6 or parts[1] == "" or not right then ns:Print("Write: question | A | B | C | D | right letter (A-D).", "important") return end
@@ -297,7 +298,7 @@ E.KindUI.quiz = {
             o.ask:SetShown(edit and live and qs[nextI] ~= nil and (not i or revealed))
             o.ask:SetText("Ask question " .. nextI)
             o.ask:SetScript("OnClick", function() QZ:Ask(e, nextI) end)
-            o.rev:SetShown(edit and live and i ~= nil and not revealed)
+            o.rev:SetShown(edit and live and i ~= nil and not revealed and ns.Now() > (tonumber(d.openAt) or 0) + (tonumber(d.secs) or 20) + 3)
             o.rev:SetScript("OnClick", function() QZ:Reveal(e) end)
             if edit and #qs == 0 then o.info:SetText("No questions yet - add them with ... > Change event.")
             elseif edit then o.info:SetText(#qs .. " questions. Ask one, wait for the answers, then Show answer.")

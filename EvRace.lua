@@ -153,9 +153,9 @@ E.KindUI.race = {
             for i, r in ipairs(list) do
                 local span = math.max(1, goal - r.start)
                 local pct = math.max(0, math.min(1, (r.level - r.start) / span))
-                local bar = string.rep("|", math.floor(pct * 30))
+                local bar = string.rep("=", math.floor(pct * 30))
                 data[#data + 1] = { noIcon = true, cols = { tostring(i), E.ColoredName(r.name), tostring(r.level),
-                    (r.done and W.HEX.green or W.HEX.yellow) .. bar .. "|r" .. W.HEX.muted .. string.rep("|", 30 - #bar) .. "|r",
+                    (r.done and W.HEX.green or W.HEX.yellow) .. bar .. "|r" .. W.HEX.muted .. string.rep("=", 30 - #bar) .. "|r",
                     r.done and (W.HEX.green .. "finished " .. date("%d.%m. %H:%M", r.done) .. "|r") or (W.HEX.muted .. "from level " .. r.start .. "|r") } }
             end
             if #list == 0 then

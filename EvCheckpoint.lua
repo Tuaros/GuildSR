@@ -290,7 +290,7 @@ E.KindUI.treasure = {
             local q = how == "trade" and "Riddle | item name to trade, e.g.  Hand me a Copper Ore | Copper Ore"
                 or (how == "place" and "Riddle for this spot (you must stand there now), e.g.  Under the waterfall the trolls call sacred" or "Riddle (the player waves at you), e.g.  Say hello to the host")
             W.Ask(q, "", function(txt)
-                txt = strtrim(txt or "")
+                txt = strtrim((txt or ""):gsub("||", "|"))
                 if txt == "" then return end
                 local c = { how = how }
                 if how == "trade" then

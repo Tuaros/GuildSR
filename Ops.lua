@@ -164,6 +164,7 @@ function ns:DoOp(op)
     end
     local ok, err = self:ApplyOp(op, ns.PlayerName())
     if ok then
+        if ns.Events and ns.Events.Outbox then ns.Events:Outbox(op) end
         -- ak sa správu nepodarí odoslať (napr. počas dlhého boja), skúšať ďalej až ~15 minút
         local tries = 0
         local function send()

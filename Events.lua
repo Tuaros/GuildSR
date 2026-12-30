@@ -184,6 +184,7 @@ end
 function Ops.evset(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
+    if op.re and ns.opTime and ns.opTime < (tonumber(e.mt) or 0) then return false, "stale" end
     if not E:CanEdit(e, sender) then return false, "only the host or an officer can change this event" end
     if op.title ~= nil then
         local t = Text(op.title, 60)
@@ -277,6 +278,7 @@ end
 function Ops.evresult(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
+    if op.re and ns.opTime and ns.opTime < (tonumber(e.mt) or 0) then return false, "stale" end
     if not E:CanEdit(e, sender) then return false, "only the host or an officer can set results" end
     if type(op.results) ~= "table" then return false, "bad results" end
     local res, n = {}, 0
@@ -304,6 +306,7 @@ end
 function Ops.evpaid(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
+    if op.re and ns.opTime and ns.opTime < (tonumber(e.mt) or 0) then return false, "stale" end
     if not E:CanEdit(e, sender) then return false, "only the host or an officer can tick this" end
     local key = Short(op.name)
     if not key or type(e.owed) ~= "table" or not e.owed[key] then return false, "nothing owed to this player" end
@@ -348,7 +351,9 @@ function E:Prune(st)
     end)
     for i = 1, #list - MAX_EVENTS do
         local x = list[i]
-        if x.e.status == "done" or x.e.status == "cancelled" then
+        local se = type(st.season) == "table" and st.season or nil
+        local inSeason = se and (tonumber(x.e.date) or 0) >= (tonumber(se.from) or 0) and (tonumber(x.e.date) or 0) <= (tonumber(se.to) or 0) + 86400
+        if (x.e.status == "done" or x.e.status == "cancelled") and not inSeason then
             st.events[x.id] = nil
             st.eventDel[x.id] = math.max(ns.OpNow(), tonumber(x.e.mt) or 0)
         end
@@ -569,7 +574,13 @@ ns:On("UI_INFO_MESSAGE", function(_, msg)
             if not best or (tonumber(e.date) or 0) < (tonumber(best.date) or 0) then best = e end
         end
     end
-    if best and E.AddGold then E.AddGold(best, who, gold) end
+    if best and E.AddGold then
+        local id = best.id
+        local function add() local ev = E:Get(id) if ev then E.AddGold(ev, who, gold) end end
+        if ns.UI and ns.UI.W and ns.UI.W.Confirm then
+            ns.UI.W.Confirm(who .. " traded you " .. gold .. " g. Count it for the event \"" .. tostring(best.title) .. "\"?", add)
+        else add() end
+    end
 end)
 ns:On("TRADE_CLOSED", function()
     C_Timer.After(1, function() if not (TradeFrame and TradeFrame:IsShown()) then trade.name = nil end end)
@@ -609,3 +620,49 @@ function E.StartIn(e, sec)
     d.startAt = ns.Now() + (sec or 0)
     ns:DoOp({ op = "evset", id = e.id, data = d, status = "live" })
 end
+
+---------------------------------------------------------------------------
+-- Moje zmeny eventov (hráč, ktorý nie je officer): keď ich zadám bez officera online,
+-- pošlem ich znova, keď sa officer prihlási (officer prijíma celé dáta iba od officerov)
+---------------------------------------------------------------------------
+local OUT_OPS = { evcreate = true, evset = true, evdel = true, evjoin = true, evme = true, evresult = true, evpaid = true }
+local OUT_MAX, OUT_AGE = 60, 3 * 86400
+function E:Outbox(op)
+    if type(op) ~= "table" or not OUT_OPS[op.op] or not op.uid or op.re then return end
+    if ns:IsSource() then return end
+    local cdb = ns:CharDB()
+    cdb.evOut = type(cdb.evOut) == "table" and cdb.evOut or {}
+    table.insert(cdb.evOut, { t = ns.Now(), op = ns.DeepCopy(op) })
+    while #cdb.evOut > OUT_MAX do table.remove(cdb.evOut, 1) end
+end
+function E:ResendMine()
+    local cdb = ns:CharDB()
+    if type(cdb.evOut) ~= "table" then return end
+    local keep = {}
+    for _, x in ipairs(cdb.evOut) do
+        if type(x) == "table" and type(x.op) == "table" and (tonumber(x.t) or 0) > ns.Now() - OUT_AGE then
+            keep[#keep + 1] = x
+            local op = ns.DeepCopy(x.op)
+            op.re = 1
+            ns.Comm:Send("OP", op)
+        end
+    end
+    cdb.evOut = keep
+end
+
+-- leveling race: guild roster sa sám neobnovuje - hosť si ho občas vypýta
+local rosterT = 0
+local rosterFrame = CreateFrame("Frame")
+rosterFrame:SetScript("OnUpdate", function(_, el)
+    rosterT = rosterT + el
+    if rosterT < 120 then return end
+    rosterT = 0
+    if not (IsInGuild and IsInGuild()) then return end
+    local me = ns.PlayerName()
+    for _, e in pairs(E:State().events or {}) do
+        if type(e) == "table" and e.kind == "race" and e.status == "live" and e.host and ns.SameName(e.host, me) then
+            if GuildRoster then GuildRoster() end
+            return
+        end
+    end
+end)

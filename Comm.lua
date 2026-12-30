@@ -830,6 +830,7 @@ handlers.HELLO = function(d, sender, channel, rawSender)
         C_Timer.After(3 + math.random() * 6, function()
             ns.Signups:ResendMine()
             Comm:ResendMySR()
+            if ns.Events and ns.Events.ResendMine then ns.Events:ResendMine() end
         end)
     end
     -- prihlásil sa data owner: poslať mu reporty mojich skončených PUG-ov
