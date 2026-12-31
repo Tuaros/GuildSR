@@ -520,26 +520,31 @@ local function canonPeer(v, out)
         out[#out + 1] = "}"
     else out[#out + 1] = "?" end
 end
--- zmaže z prijatých dát všetko, čo odtlačok neporovnáva
-function ns.PeerStrip(v, depth)
-    depth = depth or 0
-    if type(v) ~= "table" or depth > 40 then return v end
-    for k in pairs(v) do if type(k) == "string" and PEER_SKIP[k] then v[k] = nil end end
-    for _, x in pairs(v) do ns.PeerStrip(x, depth + 1) end
-    return v
-end
-local peerCache = {}
-ns.PEER_FIELDS = { "raids", "players", "config", "customItems", "hiddenItems", "raidOrder", "events", "evHosts", "season" }
-function ns:PeerKey(st)
+-- Rozpis raidov (iba naplánované / otvorené raidy, bez SR, signupov a bodov) - to jediné, čo si hráč
+-- môže vypýtať od ostatných hráčov, keď data owner nie je online.
+local SCHED_FIELDS = { "id", "instance", "srCount", "status", "date", "plusOne", "created", "createdBy", "plannedAt", "manager", "note" }
+ns.SCHED_FIELDS = SCHED_FIELDS
+function ns:Schedule(st)
     st = st or self:S()
-    if peerCache.st == st and peerCache.rev == st.rev and st.rev ~= nil then return peerCache.k, peerCache.len end
-    local t = {}
-    for _, k in ipairs(ns.PEER_FIELDS) do t[k] = type(st[k]) == "table" and st[k] or {} end
-    t.leader = type(st.leader) == "string" and st.leader or ""
-    t.epoch = tonumber(st.epoch) or 0
-    t.pw = type(st.resetPw) == "table" and tostring(st.resetPw.t) or ""
     local out = {}
-    canonPeer(t, out)
+    for _, id in ipairs(st.raidOrder or {}) do
+        local r = st.raids and st.raids[id]
+        if type(r) == "table" and (r.status == "open" or r.status == "locked") then
+            local e = {}
+            for _, k in ipairs(SCHED_FIELDS) do
+                local v = r[k]
+                if type(v) == "string" or type(v) == "number" then e[k] = v end
+            end
+            out[#out + 1] = e
+        end
+    end
+    table.sort(out, function(a, b) return tostring(a.id) < tostring(b.id) end)
+    return { raids = out, leader = type(st.leader) == "string" and st.leader or "", epoch = tonumber(st.epoch) or 0 }
+end
+-- odtlačok rozpisu (presný zápis s typmi + 3 nezávislé hashe)
+function ns.ScheduleKey(sched)
+    local out = {}
+    canonPeer(sched, out)
     local s = table.concat(out)
     local h1, h2 = 0, 0
     local byte = string.byte
@@ -548,10 +553,9 @@ function ns:PeerKey(st)
         h1 = (h1 * 131 + b) % 4294967291
         h2 = (h2 * 65599 + b) % 2147483629
     end
-    local k = string.format("%.0f-%.0f-%.0f-%d", hashStr(s), h1, h2, #s)
-    peerCache = { st = st, rev = st.rev, k = k, len = #s }
-    return k, #s
+    return string.format("%.0f-%.0f-%.0f-%d", hashStr(s), h1, h2, #s)
 end
+function ns:MyScheduleKey() return ns.ScheduleKey(self:Schedule()) end
 
 function ns:StateHash(st)
     local h = computeHashes(st or self:S())

@@ -2,7 +2,7 @@
 
 ## v0.8.1 (in progress)
 
-- New players (or anyone without fresh data) get the guild data even when the data owner is offline: if at least 5 online players and 70% of those who answer have exactly the same data, one of them sends it. The data is checked against what the majority has, so nobody can slip in changed data. When the data owner comes online, their data replaces it.
+- New players see the planned raids even when the data owner is offline: if at least 5 online players and 70% of those who answer have the same raid schedule, one of them sends it (only instance, date and SR count - no SRs, signups, points or history). The schedule is checked against what the majority has. The player can sign up and reserve right away; SRs, points and history come from the data owner when they are online.
 - `/gsr debug` also shows the data owner, the reset epoch and the roster size.
 
 ## v0.8.0
