@@ -539,7 +539,8 @@ function ns:Schedule(st)
         end
     end
     table.sort(out, function(a, b) return tostring(a.id) < tostring(b.id) end)
-    return { raids = out, leader = type(st.leader) == "string" and st.leader or "", epoch = tonumber(st.epoch) or 0 }
+    local ev = ns.Events and ns.Events.ScheduleList and ns.Events.ScheduleList(st) or {}
+    return { raids = out, events = ev, leader = type(st.leader) == "string" and st.leader or "", epoch = tonumber(st.epoch) or 0 }
 end
 -- odtlačok rozpisu (presný zápis s typmi + 3 nezávislé hashe)
 function ns.ScheduleKey(sched)

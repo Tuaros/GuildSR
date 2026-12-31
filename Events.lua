@@ -666,3 +666,47 @@ rosterFrame:SetScript("OnUpdate", function(_, el)
         end
     end
 end)
+
+---------------------------------------------------------------------------
+-- Rozpis eventov pre hráča bez dát (keď data owner nie je online, pošlú mu ho ostatní hráči):
+-- iba naplánované a bežiace eventy, bez prihlásených, výsledkov a vyplateného zlata
+---------------------------------------------------------------------------
+function E.ScheduleList(st)
+    local out = {}
+    for id, e in pairs(type(st.events) == "table" and st.events or {}) do
+        if type(e) == "table" and (e.status == "planned" or e.status == "live") and type(id) == "string" then
+            local x = { id = id, kind = e.kind, title = e.title, host = e.host, date = e.date, status = e.status,
+                prize = e.prize, note = e.note }
+            if type(e.pts) == "table" then x.pts = { join = e.pts.join, win = e.pts.win, second = e.pts.second } end
+            -- nastavenie druhu (otázky, stopy...) iba ak je malé (správa ostane krátka)
+            if type(e.data) == "table" and #ns.Canon(e.data) <= 1500 then x.data = e.data end
+            out[#out + 1] = x
+        end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
+-- pridá event z rozpisu (ak ho ešte nemám a nebol zmazaný); vráti true, ak pridal
+function E.AddFromSchedule(st, x)
+    if type(x) ~= "table" then return false end
+    local id = x.id
+    if type(id) ~= "string" or #id > 40 or not id:match("^[%w%-]+$") then return false end
+    st.events = type(st.events) == "table" and st.events or {}
+    st.eventDel = type(st.eventDel) == "table" and st.eventDel or {}
+    if st.events[id] or st.eventDel[id] then return false end
+    if not KIND[x.kind] or (x.status ~= "planned" and x.status ~= "live") then return false end
+    local title = Text(x.title, 60)
+    if not title or title:match("^%s*$") or type(x.host) ~= "string" then return false end
+    local pts = type(x.pts) == "table" and x.pts or {}
+    st.events[id] = {
+        id = id, kind = x.kind, title = title, host = Short(x.host),
+        date = Num(x.date, 0, 4102444800, ns.Now()), status = x.status,
+        prize = Text(x.prize, 120), note = Text(x.note, 300),
+        pts = { join = Num(pts.join, 0, 1000, 10), win = Num(pts.win, 0, 1000, 50), second = Num(pts.second, 0, 1000, 25) },
+        joined = {}, results = {}, owed = {},
+        data = E.Clean(x.data) or {},
+        createdAt = Num(x.date, 0, 4102444800, ns.Now()), mt = 0,
+    }
+    return true
+end

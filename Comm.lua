@@ -1384,7 +1384,7 @@ handlers.PEERQ = function(d, sender, channel)
     if channel ~= "GUILD" or ns.SameName(sender, ns.PlayerName()) then return end
     if ns:IsOfficer(sender) then return end
     local st = ns:S()
-    if #(st.raidOrder or {}) == 0 then return end
+    if #(st.raidOrder or {}) == 0 and not next(st.events or {}) then return end
     if st.peerSync then return end -- sám mám iba rozpis od hráčov (nehlasujem ním)
     if peerAsked[sender] and GetTime() - peerAsked[sender] < 60 then return end
     peerAsked[sender] = GetTime()
@@ -1499,16 +1499,22 @@ handlers.PEERSCHED = function(sched, sender, channel)
             end
         end
     end
+    local addedEv = 0
+    if type(sched.events) == "table" and ns.Events and ns.Events.AddFromSchedule then
+        for _, x in ipairs(sched.events) do
+            if ns.Events.AddFromSchedule(st, x) then addedEv = addedEv + 1 end
+        end
+    end
     if not ns:Leader() and type(sched.leader) == "string" and sched.leader ~= "" then st.leader = sched.leader end
-    if added == 0 then Comm.peerDone = true return end
+    if added == 0 and addedEv == 0 then Comm.peerDone = true return end
     ns.SortRaidOrder(st)
     st.peerSync = ns.Now()
     st.rev = (st.rev or 0) + 1
     ns:InvalidateHash()
     Comm.peerDone = true
     ns:Fire("GSR_STATE_CHANGED")
-    ns:Print(string.format("Got the raid schedule from %s (%d of %d players who answered have the same): %d raid(s). SRs, points and history come from the data owner when they are online.",
-        sender, w.agree, w.total, added), "important")
+    ns:Print(string.format("Got the schedule from %s (%d of %d players who answered have the same): %d raid(s), %d event(s). SRs, sign-ups, points and history come from the data owner when they are online.",
+        sender, w.agree, w.total, added, addedEv), "important")
 end
 
 ns:On("GSR_READY", function()
