@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.1 (in progress)
+
+- New players (or anyone without fresh data) get the guild data even when the data owner is offline: if at least 5 online players and 70% of those who answer have exactly the same data, one of them sends it. The data is checked against what the majority has, so nobody can slip in changed data. When the data owner comes online, their data replaces it.
+- `/gsr debug` also shows the data owner, the reset epoch and the roster size.
+
 ## v0.8.0
 
 - **Guild events**: a new Events tab (under PUG; Officer moved above Help). Raffle, duel cup, death roll, quiz, leveling race, fishing derby, checkpoint race, treasure hunt, hide & seek and custom events. Everyone can sign up; officers and **Event hosts** (a list of names officers keep) create and run them. Events are shared with the guild like raids, and players who were offline get them when they log in.

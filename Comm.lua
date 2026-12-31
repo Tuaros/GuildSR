@@ -337,6 +337,7 @@ function Comm:Deliver(payload, sender, channel, rawSender, startedAt, early)
     end
     local trusted = (channel == "GUILD" or channel == "WHISPER") and ns:IsOfficer(sender)
         or ((channel == "GUILD" or channel == "WHISPER") and ns:IsSource() and ns.roster[sender] ~= nil)
+        or (Comm.IsPeerFull and Comm:IsPeerFull(sender, channel))
     if payload:sub(1, 1) == "~" then
         -- komprimované dáta rozbaliť iba od officera (ochrana pred "komprimačnou bombou")
         if not LD or not trusted then return end
@@ -842,7 +843,10 @@ handlers.HELLO = function(d, sender, channel, rawSender)
     -- he = odtlačok eventov (iba verzie s eventmi; staršie ho neposielajú a eventy sa s nimi neporovnávajú)
     local he = tonumber(d.he)
     if h2 then
-        if h2 == ns:StateHash() and (not he or he == ns:EventsHash()) then return end
+        if h2 == ns:StateHash() and (not he or he == ns:EventsHash()) then
+            if ns:IsSource(sender) then Comm.sourceSynced = true ns:S().peerSync = nil end
+            return
+        end
     elseif not h or h == ns:LegacyHash() then
         return
     end
@@ -1016,6 +1020,7 @@ end
 
 handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     if type(d) ~= "table" or type(d.state) ~= "table" then return end
+    if Comm:IsPeerFull(sender, channel) then return Comm:ApplyPeer(d, sender) end
     -- dáta prijímam od zdroja (raid leader); raid leader prijme aj od officera (zástupca) a spojí ich
     if not ns:IsSource(sender) and not (ns:IsSource() and ns:IsOfficer(sender)) then return end
     -- šepotom iba po ohlásení v guild kanáli (cudzí hráč s rovnakým menom ho nevie poslať).
@@ -1042,6 +1047,9 @@ handlers.FULL = function(d, sender, channel, rawSender, startedAt)
     -- odovzdanie data ownera: nový data owner prevezme dáta súčasného celé
     local handover = d.handover and channel == "WHISPER" and ns:Leader() and ns.SameName(sender, ns:Leader())
     local force = (d.force and channel == "GUILD" and ns:CanForceSync(sender)) or reset or handover
+    -- mám dočasné dáta od hráčov: dáta data ownera ich nahradia celé
+    if mine.peerSync and ns:IsSource(sender) then force = true end
+    if ns:IsSource(sender) then Comm.sourceSynced = true Comm.peerWant = nil end
     -- prepísané dáta (obnova zálohy / reset / odovzdanie): potvrdenia SR už nemusia platiť -> pri Sync SRs poslať znova
     if force then ns:CharDB().ackSR = {} end
     local theirHash = ns:StateHash(new)
@@ -1329,6 +1337,171 @@ handlers.RAIDDATA = function(d, sender)
         ns:Print("Got the data of " .. ns:RaidLabel(cur) .. " (run by " .. mgr .. ") from " .. sender .. ".", "important")
     end
 end
+
+---------------------------------------------------------------------------
+-- Dáta od hráčov, keď data owner nie je online (nový alebo zaostalý hráč):
+--  1. hráč sa opýta guildy na odtlačok dát (PEERQ), ostatní odpovedajú (PEERH)
+--  2. ak sa aspoň PEER_MIN hráčov a PEER_SHARE z odpovedí zhodne, vypýta si dáta od jedného z nich
+--     (prednosť má officer) (PEERREQ) a ten mu ich pošle šepotom (FULL)
+--  3. prijaté dáta sa prijmú iba ak ich odtlačok sedí so zhodou väčšiny
+--  4. keď príde data owner, jeho dáta tieto nahradia celé (moje SR a signupy sa mu pošlú znova)
+-- Officeri takto dáta neprijímajú (vymieňajú si ich s data ownerom).
+---------------------------------------------------------------------------
+local PEER_MIN, PEER_SHARE, PEER_WAIT = 5, 0.7, 12
+Comm.PEER_MIN, Comm.PEER_SHARE = PEER_MIN, PEER_SHARE
+local peerAsked, peerSent = {}, {}
+
+-- Je online data owner (alebo mi práve niekto z officerov posiela dáta)?
+-- Nový hráč data ownera ešte nepozná - vtedy rozhodne, či mi officer ohlásil dáta.
+local function SourceOnline()
+    for _, t in pairs(Comm.fullExpected) do
+        if GetTime() - t < 300 then return true end
+    end
+    local l = ns:Leader()
+    if not l then return false end
+    local r = ns.roster[ns.Short(l)]
+    return r and r.online and ns:IsOfficer(l) and true or false
+end
+
+function Comm:PeerCheck(manual)
+    if not IsInGuild() or not Comm:RosterReady() then return end
+    if ns:IsOfficer() then return end
+    if Comm.sourceSynced or Comm.peerAsk or Comm.peerWant then return end
+    if SourceOnline() then return end
+    Comm.peerAsk = { t = GetTime(), votes = {}, manual = manual }
+    Comm:Send("PEERQ", {}, "GUILD")
+    C_Timer.After(PEER_WAIT, function() Comm:PeerTally() end)
+end
+
+handlers.PEERQ = function(d, sender, channel)
+    if channel ~= "GUILD" or ns.SameName(sender, ns.PlayerName()) then return end
+    local st = ns:S()
+    if #(st.raidOrder or {}) == 0 and not next(st.events or {}) then return end
+    if st.peerSync then return end -- sám mám iba dáta od hráčov (nehlasujem nimi)
+    if peerAsked[sender] and GetTime() - peerAsked[sender] < 60 then return end
+    peerAsked[sender] = GetTime()
+    C_Timer.After(0.5 + math.random() * 4, function()
+        Comm:Send("PEERH", { to = sender, k = ns:PeerKey(), o = ns:IsOfficer() and true or nil }, "GUILD")
+    end)
+end
+
+handlers.PEERH = function(d, sender, channel)
+    local a = Comm.peerAsk
+    if channel ~= "GUILD" or not a or type(d) ~= "table" or type(d.k) ~= "string" then return end
+    if not (type(d.to) == "string" and ns.SameName(d.to, ns.PlayerName())) then return end
+    if GetTime() - a.t > PEER_WAIT + 3 then return end
+    if not ns.roster[ns.Short(sender)] then return end
+    a.votes[ns.Short(sender)] = { k = d.k, o = ns:IsOfficer(sender) }
+end
+
+function Comm:PeerTally()
+    local a = Comm.peerAsk
+    Comm.peerAsk = nil
+    if not a or Comm.sourceSynced or SourceOnline() then return end
+    local total, count = 0, {}
+    for _, v in pairs(a.votes) do
+        total = total + 1
+        count[v.k] = (count[v.k] or 0) + 1
+    end
+    local best, bc = nil, 0
+    for k, c in pairs(count) do if c > bc then best, bc = k, c end end
+    if not best or bc < PEER_MIN or bc < total * PEER_SHARE then
+        if a.manual or total > 0 then
+            ns:Print(string.format("Guild data: %d of %d online players agree - not enough (need %d and %d%%). Waiting for the data owner.",
+                bc, total, PEER_MIN, math.floor(PEER_SHARE * 100)), a.manual and "important" or nil)
+        end
+        return
+    end
+    if best == ns:PeerKey() then Comm.peerDone = true return end -- mám to isté, čo väčšina
+    local officers, others = {}, {}
+    for n, v in pairs(a.votes) do
+        if v.k == best then table.insert(v.o and officers or others, n) end
+    end
+    local pool = #officers > 0 and officers or others
+    Comm:PeerRequest(best, bc, total, pool, 1)
+end
+
+function Comm:PeerRequest(key, agree, total, pool, try)
+    if #pool == 0 or try > 3 then Comm.peerWant = nil return end
+    local from = table.remove(pool, math.random(#pool))
+    local want = { from = from, k = key, t = GetTime(), agree = agree, total = total, pool = pool, try = try }
+    Comm.peerWant = want
+    Comm:Send("PEERREQ", { k = key }, "WHISPER", from)
+    -- neprišlo nič: skúsiť iného
+    C_Timer.After(240, function()
+        if Comm.peerWant == want then Comm:PeerRequest(key, agree, total, pool, try + 1) end
+    end)
+end
+
+handlers.PEERREQ = function(d, sender, channel)
+    if channel ~= "WHISPER" or type(d) ~= "table" or type(d.k) ~= "string" then return end
+    if not ns.roster[ns.Short(sender)] then return end
+    if d.k ~= ns:PeerKey() then return end
+    if peerSent[sender] and GetTime() - peerSent[sender] < 300 then return end
+    peerSent[sender] = GetTime()
+    Comm:SendLazy("FULL", function()
+        if d.k ~= ns:PeerKey() then return nil end -- dáta sa medzitým zmenili
+        return { __payload = Comm:FullPayload() }
+    end, "WHISPER", sender)
+end
+
+-- Je toto šepot s dátami, ktoré som si vypýtal od hráča?
+function Comm:IsPeerFull(sender, channel)
+    local w = Comm.peerWant
+    return channel == "WHISPER" and w and ns.SameName(sender, w.from) and GetTime() - w.t < 400 and true or false
+end
+
+function Comm:ApplyPeer(d, sender)
+    local w = Comm.peerWant
+    if not w or type(d) ~= "table" or type(d.state) ~= "table" then return end
+    local new = d.state
+    if ns:PeerKey(new) ~= w.k then
+        ns:Print("Data from " .. sender .. " did not match what the other players have - ignored.", "important")
+        Comm:PeerRequest(w.k, w.agree, w.total, w.pool, w.try + 1)
+        return
+    end
+    Comm.peerWant = nil
+    if Comm.sourceSynced or ns:IsOfficer() then return end
+    local mine = ns:S()
+    local myE, theirE = tonumber(mine.epoch) or 0, tonumber(new.epoch) or 0
+    if theirE < myE then return end
+    -- iba overené časti (všetko ostatné by mohol ktokoľvek podstrčiť)
+    local clean = {}
+    for _, k in ipairs(ns.PEER_FIELDS) do
+        if type(new[k]) == "table" then clean[k] = new[k] end
+    end
+    clean.leader = type(new.leader) == "string" and new.leader or nil
+    clean.epoch = theirE
+    if type(new.resetPw) == "table" then clean.resetPw = { t = new.resetPw.t } end
+    if type(clean.config) ~= "table" then return end
+    if type(clean.raids) ~= "table" or type(clean.raidOrder) ~= "table" or type(clean.players) ~= "table" then return end
+    ns:Backup("before data from players", true, mine)
+    local base = ns.DeepCopy(mine)
+    if theirE > myE then ns.WipeGuild(base, theirE) end
+    clean.orev, clean.rev, clean.log = 0, 0, base.log
+    clean.leaderT = 0
+    local merged = ns:MergeStates(base, clean)
+    merged.leader = clean.leader
+    merged.config.officerMaxRank = clean.config.officerMaxRank or merged.config.officerMaxRank
+    merged.peerSync = ns.Now()
+    ns:ReplaceState(merged)
+    Comm.peerDone = true
+    ns:Fire("GSR_STATE_CHANGED")
+    ns:Print(string.format("Got the guild data from %s (%d of %d online players have the same). The data owner's data replaces it when they come online.",
+        sender, w.agree, w.total), "important")
+end
+
+ns:On("GSR_READY", function()
+    -- najprv počkať na data ownera (jeho dáta prídu do minúty), potom skúsiť hráčov (najviac 3x)
+    local tries = 0
+    local function step()
+        tries = tries + 1
+        if Comm.sourceSynced or Comm.peerDone or tries > 3 then return end
+        Comm:PeerCheck()
+        C_Timer.After(300, step)
+    end
+    C_Timer.After(45 + math.random() * 15, step)
+end)
 
 -- Roll správy (spracúva Roll.lua)
 function Comm:Register(kind, fn)

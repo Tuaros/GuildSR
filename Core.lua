@@ -492,6 +492,31 @@ function ns:EventsHash(st)
     return h
 end
 
+-- Odtlačok pre dáta od hráčov (keď data owner nie je online): obsah raidov, bodov, nastavení, eventov
+-- a data ownera, silnejší hash (3 nezávislé), aby jeden hráč nevedel podstrčiť upravené dáta s rovnakým odtlačkom.
+local peerCache = {}
+ns.PEER_FIELDS = { "raids", "players", "config", "customItems", "hiddenItems", "raidOrder", "events", "evHosts", "season" }
+function ns:PeerKey(st)
+    st = st or self:S()
+    if peerCache.st == st and peerCache.rev == st.rev and st.rev ~= nil then return peerCache.k end
+    local t = {}
+    for _, k in ipairs(ns.PEER_FIELDS) do t[k] = type(st[k]) == "table" and st[k] or {} end
+    t.leader = type(st.leader) == "string" and st.leader or ""
+    t.epoch = tostring(tonumber(st.epoch) or 0)
+    t.pw = type(st.resetPw) == "table" and tostring(st.resetPw.t) or ""
+    local s = canon(t)
+    local h1, h2 = 0, 0
+    local byte = string.byte
+    for i = 1, #s do
+        local b = byte(s, i)
+        h1 = (h1 * 131 + b) % 4294967291
+        h2 = (h2 * 65599 + b) % 2147483629
+    end
+    local k = string.format("%x-%x-%x-%d", hashStr(s), h1, h2, #s)
+    peerCache = { st = st, rev = st.rev, k = k }
+    return k
+end
+
 function ns:StateHash(st)
     local h = computeHashes(st or self:S())
     return h
