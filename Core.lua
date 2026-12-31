@@ -540,7 +540,8 @@ function ns:Schedule(st)
     end
     table.sort(out, function(a, b) return tostring(a.id) < tostring(b.id) end)
     local ev = ns.Events and ns.Events.ScheduleList and ns.Events.ScheduleList(st) or {}
-    return { raids = out, events = ev, leader = type(st.leader) == "string" and st.leader or "", epoch = tonumber(st.epoch) or 0 }
+    local rank = type(st.config) == "table" and tonumber(st.config.officerMaxRank) or nil
+    return { raids = out, events = ev, leader = type(st.leader) == "string" and st.leader or "", epoch = tonumber(st.epoch) or 0, rank = rank }
 end
 -- odtlačok rozpisu (presný zápis s typmi + 3 nezávislé hashe)
 function ns.ScheduleKey(sched)

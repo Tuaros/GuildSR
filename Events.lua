@@ -645,12 +645,15 @@ function E:Outbox(op)
     table.insert(cdb.evOut, { t = ns.Now(), op = ns.DeepCopy(op) })
     while #cdb.evOut > OUT_MAX do table.remove(cdb.evOut, 1) end
 end
-function E:ResendMine()
+-- seen = zmeny, ktoré data owner už má (z jeho dát): tie sa už neposielajú a z odloženia sa vymažú
+function E:ResendMine(seen)
     local cdb = ns:CharDB()
     if type(cdb.evOut) ~= "table" then return end
+    seen = type(seen) == "table" and seen or {}
     local keep = {}
     for _, x in ipairs(cdb.evOut) do
-        if type(x) == "table" and type(x.op) == "table" and (tonumber(x.t) or 0) > ns.Now() - OUT_AGE then
+        if type(x) == "table" and type(x.op) == "table" and (tonumber(x.t) or 0) > ns.Now() - OUT_AGE
+            and not seen[x.op.uid] then
             keep[#keep + 1] = x
             local op = ns.DeepCopy(x.op)
             op.re = 1
@@ -689,12 +692,26 @@ function E.ScheduleList(st)
                 prize = e.prize, note = e.note }
             if type(e.pts) == "table" then x.pts = { join = e.pts.join, win = e.pts.win, second = e.pts.second } end
             -- nastavenie druhu (otázky, stopy...) iba ak je malé (správa ostane krátka)
-            if type(e.data) == "table" and #ns.Canon(e.data) <= 1500 then x.data = e.data end
+            if type(e.data) == "table" and #ns.Canon(e.data) <= 300 then x.data = e.data end
             out[#out + 1] = x
         end
     end
+    -- najviac 20 najbližších (správa musí ostať malá)
+    table.sort(out, function(a, b)
+        local da, db = tonumber(a.date) or 0, tonumber(b.date) or 0
+        if da ~= db then return da < db end
+        return a.id < b.id
+    end)
+    while #out > 20 do table.remove(out) end
     table.sort(out, function(a, b) return a.id < b.id end)
     return out
+end
+local SKIPK = { mt = true, updatedBy = true, updatedAt = true, peerSync = true, _hash = true, _hashRev = true }
+local function StripSkip(v, d)
+    if type(v) ~= "table" or (d or 0) > 20 then return v end
+    for k in pairs(v) do if SKIPK[k] then v[k] = nil end end
+    for _, x in pairs(v) do StripSkip(x, (d or 0) + 1) end
+    return v
 end
 
 -- pridá event z rozpisu (ak ho ešte nemám a nebol zmazaný); vráti true, ak pridal
@@ -715,7 +732,7 @@ function E.AddFromSchedule(st, x)
         prize = Text(x.prize, 120), note = Text(x.note, 300),
         pts = { join = Num(pts.join, 0, 1000, 10), win = Num(pts.win, 0, 1000, 50), second = Num(pts.second, 0, 1000, 25) },
         joined = {}, results = {}, owed = {},
-        data = E.Clean(x.data) or {},
+        data = StripSkip(E.Clean(x.data)) or {},
         createdAt = Num(x.date, 0, 4102444800, ns.Now()), mt = 0,
     }
     return true
