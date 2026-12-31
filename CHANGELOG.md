@@ -6,6 +6,8 @@
 - Events: only the host changes, starts and finishes their event (officers no longer can). The data owner or the GM can only cancel it, give it to another host (... › Give to another host) or delete it.
 - Help: the raffle text says the host's addon asks before counting traded gold.
 - Event changes made while the data owner was offline are resent only when the owner's events differ, and changes the owner already has are dropped (fewer messages when the owner logs in).
+- A cancelled event stays cancelled. The data owner or GM can cancel or hand over only planned or running events, and can't hand an event to themselves.
+- Fixes: an old sign-up resent after leaving an event no longer signs the player up again; a big schedule is shortened so it still fits; a hand-over that crosses a change by the old host ends the same for everyone.
 - `/gsr debug` also shows the data owner, the reset epoch and the roster size.
 
 ## v0.8.0

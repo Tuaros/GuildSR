@@ -541,7 +541,25 @@ function ns:Schedule(st)
     table.sort(out, function(a, b) return tostring(a.id) < tostring(b.id) end)
     local ev = ns.Events and ns.Events.ScheduleList and ns.Events.ScheduleList(st) or {}
     local rank = type(st.config) == "table" and tonumber(st.config.officerMaxRank) or nil
-    return { raids = out, events = ev, leader = type(st.leader) == "string" and st.leader or "", epoch = tonumber(st.epoch) or 0, rank = rank }
+    local sched = { raids = out, events = ev, leader = type(st.leader) == "string" and st.leader or "", epoch = tonumber(st.epoch) or 0, rank = rank }
+    -- musí sa zmestiť do jednej krátkej správy (40 častí): najprv bez nastavení a textov eventov,
+    -- potom bez najvzdialenejších eventov a raidov (rozhoduje iba obsah - u všetkých rovnako)
+    local LIMIT = 8800
+    local function size() return ns.Ser and #ns.Ser.Encode({ k = "PEERSCHED", d = sched }) or 0 end
+    if size() > LIMIT then
+        for _, e in ipairs(ev) do e.data, e.note, e.prize = nil, nil, nil end
+    end
+    local function dropFurthest(list)
+        local bi, bd = nil, -1
+        for i, x in ipairs(list) do
+            local d = tonumber(x.date) or 0
+            if d > bd or (d == bd and bi and tostring(x.id) > tostring(list[bi].id)) then bi, bd = i, d end
+        end
+        if bi then table.remove(list, bi) end
+    end
+    while #ev > 0 and size() > LIMIT do dropFurthest(ev) end
+    while #out > 0 and size() > LIMIT do dropFurthest(out) end
+    return sched
 end
 -- odtlačok rozpisu (presný zápis s typmi + 3 nezávislé hashe)
 function ns.ScheduleKey(sched)
