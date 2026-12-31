@@ -195,7 +195,24 @@ function Ops.evset(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
     if op.re and ns.opTime and ns.opTime < (tonumber(e.mt) or 0) then return false, "stale" end
-    if not E:CanEdit(e, sender) then return false, "only the host can change this event" end
+    if not E:CanEdit(e, sender) then
+        -- data owner / GM: iba zrušiť event alebo ho odovzdať inému hostovi (napr. host odišiel)
+        if not E:CanDelete(e, sender) then return false, "only the host can change this event" end
+        for k in pairs(op) do
+            if k ~= "op" and k ~= "id" and k ~= "uid" and k ~= "re" and k ~= "status" and k ~= "newHost" then
+                return false, "the data owner or GM can only cancel the event or give it to another host"
+            end
+        end
+        if op.status ~= nil and op.status ~= "cancelled" then
+            return false, "the data owner or GM can only cancel the event or give it to another host"
+        end
+        if op.status == nil and op.newHost == nil then return false, "nothing to change" end
+    end
+    if op.newHost ~= nil then
+        local h = Short(op.newHost)
+        if not h or not ns.roster[h] then return false, "the new host must be in the guild" end
+        if not E:CanCreate(h) then return false, "the new host must be an officer or an Event host" end
+    end
     if op.title ~= nil then
         local t = Text(op.title, 60)
         if not t or t:match("^%s*$") then return false, "the event needs a title" end

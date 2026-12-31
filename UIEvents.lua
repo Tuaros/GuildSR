@@ -347,6 +347,15 @@ function UI:EvMoreMenu(btn)
                 if n and n ~= "" then ns:DoOp({ op = "evjoin", id = e.id, name = n }) end
             end)
         end }
+    end
+    local open = e.status ~= "done" and e.status ~= "cancelled"
+    if open and (E:CanEdit(e) or E:CanDelete(e)) then
+        items[#items + 1] = { text = "Give to another host...", fn = function()
+            W.Ask("New host (an officer or an Event host):", "", function(txt)
+                local n = ns.Short(strtrim(txt or ""))
+                if n and n ~= "" then ns:DoOp({ op = "evset", id = e.id, newHost = n }) end
+            end)
+        end }
         items[#items + 1] = { text = "Cancel event", fn = function()
             W.Confirm("Cancel " .. e.title .. "? Players will see it as cancelled.", function() ns:DoOp({ op = "evset", id = e.id, status = "cancelled" }) end)
         end }

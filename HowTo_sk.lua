@@ -103,7 +103,7 @@ H.LANG.sk = {
         "",
         Y .. "Kto robí eventy" .. E,
         "Officeri a " .. btn("Event hosts") .. " (zoznam mien, ktorý officeri spravujú v addone) môžu stlačiť " .. btn("New event") .. ", vybrať šablónu a vyplniť pár polí.",
-        "Event mení, spúšťa a uzatvára iba jeho host. Officeri cudzí event meniť nemôžu, data owner alebo GM ho môžu iba zmazať.",
+        "Event mení, spúšťa a uzatvára iba jeho host. Officeri cudzí event meniť nemôžu, data owner alebo GM ho môžu iba zrušiť, odovzdať inému hostovi alebo zmazať.",
         "Host event spustí a " .. btn("Finish") .. " rozdá event body a zapíše výherné zlato na vyplatenie. Odškrtneš ho cez " .. btn("Paid") .. " v Season ladder.",
         "Addon hosta pošle pripomienku do guild chatu 1 hodinu pred začiatkom a pri začiatku.",
         "",

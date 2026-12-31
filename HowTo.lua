@@ -104,7 +104,7 @@ H.TOPICS = {
         "",
         Y .. "Who runs events" .. E,
         "Officers and " .. btn("Event hosts") .. " (a list of names officers keep in the addon) can press " .. btn("New event") .. ", pick a template and fill in a few fields.",
-        "Only the host changes, starts and finishes their event. Officers can't change someone else's event; the data owner or the GM can only delete it.",
+        "Only the host changes, starts and finishes their event. Officers can't change someone else's event; the data owner or the GM can only cancel it, give it to another host or delete it.",
         "The host starts the event, and " .. btn("Finish") .. " gives the event points and writes the prize gold owed. Tick it off with " .. btn("Paid") .. " in the Season ladder.",
         "The host's addon posts reminders to guild chat 1 hour before and at the start.",
         "",

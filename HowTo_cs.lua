@@ -103,7 +103,7 @@ H.LANG.cs = {
         "",
         Y .. "Kdo dělá eventy" .. E,
         "Officeři a " .. btn("Event hosts") .. " (seznam jmen, který officeři spravují v addonu) můžou stisknout " .. btn("New event") .. ", vybrat šablonu a vyplnit pár polí.",
-        "Event mění, spouští a uzavírá jen jeho host. Officeři cizí event měnit nemůžou, data owner nebo GM ho můžou jen smazat.",
+        "Event mění, spouští a uzavírá jen jeho host. Officeři cizí event měnit nemůžou, data owner nebo GM ho můžou jen zrušit, předat jinému hostovi nebo smazat.",
         "Host event spustí a " .. btn("Finish") .. " rozdá event body a zapíše výherní zlato k vyplacení. Odškrtneš ho přes " .. btn("Paid") .. " v Season ladder.",
         "Addon hosta pošle připomínku do guild chatu 1 hodinu před začátkem a při začátku.",
         "",
