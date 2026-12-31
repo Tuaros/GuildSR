@@ -492,19 +492,55 @@ function ns:EventsHash(st)
     return h
 end
 
--- Odtlačok pre dáta od hráčov (keď data owner nie je online): obsah raidov, bodov, nastavení, eventov
--- a data ownera, silnejší hash (3 nezávislé), aby jeden hráč nevedel podstrčiť upravené dáta s rovnakým odtlačkom.
+-- Odtlačok pre dáta od hráčov (keď data owner nie je online). Presný zápis (s typmi, nič sa nezahadzuje
+-- okrem časov zmien), aby jeden hráč nevedel podstrčiť iné dáta s rovnakým odtlačkom (napr. "1" namiesto 1).
+-- Časy zmien (mt...) sa neporovnávajú - pri prijatí od hráča sa zmažú (nikdy tak nevyhrajú nad dátami data ownera).
+local PEER_SKIP = { mt = true, updatedBy = true, updatedAt = true, peerSync = true, _hash = true, _hashRev = true }
+local function peerKeyLess(a, b)
+    local ta, tb = type(a), type(b)
+    if ta ~= tb then return ta < tb end
+    if ta == "boolean" then return (a and 1 or 0) < (b and 1 or 0) end
+    if ta == "number" or ta == "string" then return a < b end
+    return tostring(a) < tostring(b)
+end
+local function canonPeer(v, out)
+    local tv = type(v)
+    if tv == "string" then out[#out + 1] = "s" .. #v .. ":" .. v
+    elseif tv == "number" then out[#out + 1] = "n" .. string.format("%.17g", v)
+    elseif tv == "boolean" then out[#out + 1] = v and "T" or "F"
+    elseif tv == "table" then
+        local keys = {}
+        for k in pairs(v) do if not (type(k) == "string" and PEER_SKIP[k]) then keys[#keys + 1] = k end end
+        table.sort(keys, peerKeyLess)
+        out[#out + 1] = "{"
+        for _, k in ipairs(keys) do
+            canonPeer(k, out) out[#out + 1] = "="
+            canonPeer(v[k], out) out[#out + 1] = ","
+        end
+        out[#out + 1] = "}"
+    else out[#out + 1] = "?" end
+end
+-- zmaže z prijatých dát všetko, čo odtlačok neporovnáva
+function ns.PeerStrip(v, depth)
+    depth = depth or 0
+    if type(v) ~= "table" or depth > 40 then return v end
+    for k in pairs(v) do if type(k) == "string" and PEER_SKIP[k] then v[k] = nil end end
+    for _, x in pairs(v) do ns.PeerStrip(x, depth + 1) end
+    return v
+end
 local peerCache = {}
 ns.PEER_FIELDS = { "raids", "players", "config", "customItems", "hiddenItems", "raidOrder", "events", "evHosts", "season" }
 function ns:PeerKey(st)
     st = st or self:S()
-    if peerCache.st == st and peerCache.rev == st.rev and st.rev ~= nil then return peerCache.k end
+    if peerCache.st == st and peerCache.rev == st.rev and st.rev ~= nil then return peerCache.k, peerCache.len end
     local t = {}
     for _, k in ipairs(ns.PEER_FIELDS) do t[k] = type(st[k]) == "table" and st[k] or {} end
     t.leader = type(st.leader) == "string" and st.leader or ""
-    t.epoch = tostring(tonumber(st.epoch) or 0)
+    t.epoch = tonumber(st.epoch) or 0
     t.pw = type(st.resetPw) == "table" and tostring(st.resetPw.t) or ""
-    local s = canon(t)
+    local out = {}
+    canonPeer(t, out)
+    local s = table.concat(out)
     local h1, h2 = 0, 0
     local byte = string.byte
     for i = 1, #s do
@@ -512,9 +548,9 @@ function ns:PeerKey(st)
         h1 = (h1 * 131 + b) % 4294967291
         h2 = (h2 * 65599 + b) % 2147483629
     end
-    local k = string.format("%x-%x-%x-%d", hashStr(s), h1, h2, #s)
-    peerCache = { st = st, rev = st.rev, k = k }
-    return k
+    local k = string.format("%.0f-%.0f-%.0f-%d", hashStr(s), h1, h2, #s)
+    peerCache = { st = st, rev = st.rev, k = k, len = #s }
+    return k, #s
 end
 
 function ns:StateHash(st)
