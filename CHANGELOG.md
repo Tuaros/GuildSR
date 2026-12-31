@@ -3,6 +3,8 @@
 ## v0.8.1 (in progress)
 
 - New players see the planned raids and guild events even when the data owner is offline: if at least 5 online players and 70% of those who answer have the same schedule, one of them sends it (raids: instance, date and SR count; events: type, time, host, prize - no SRs, sign-ups, points or history). The schedule is checked against what the majority has. The player can sign up and reserve right away; SRs, sign-ups, points and history come from the data owner when they are online.
+- Events: only the host changes, starts and finishes their event (officers no longer can). The data owner or the GM can only delete it.
+- Help: the raffle text says the host's addon asks before counting traded gold.
 - `/gsr debug` also shows the data owner, the reset epoch and the roster size.
 
 ## v0.8.0

@@ -96,10 +96,20 @@ function E:CanCreate(name)
 end
 
 -- smie meniť tento event: jeho host alebo officer
+-- event mení iba jeho host (officeri nie - aby si cudzie eventy navzájom neprepisovali)
 function E:CanEdit(e, name)
     name = name or ns.PlayerName()
     if type(e) ~= "table" then return false end
-    return ns:IsOfficer(name) or (e.host and ns.SameName(e.host, name)) or false
+    return (e.host and ns.SameName(e.host, name)) and true or false
+end
+
+-- zmazať event smie host, data owner alebo GM
+function E:CanDelete(e, name)
+    name = name or ns.PlayerName()
+    if type(e) ~= "table" then return false end
+    if E:CanEdit(e, name) or ns:IsGM(name) then return true end
+    local l = ns:Leader()
+    return (l and ns.SameName(l, name) and ns:IsOfficer(name)) and true or false
 end
 
 ---------------------------------------------------------------------------
@@ -185,7 +195,7 @@ function Ops.evset(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
     if op.re and ns.opTime and ns.opTime < (tonumber(e.mt) or 0) then return false, "stale" end
-    if not E:CanEdit(e, sender) then return false, "only the host or an officer can change this event" end
+    if not E:CanEdit(e, sender) then return false, "only the host can change this event" end
     if op.title ~= nil then
         local t = Text(op.title, 60)
         if not t or t:match("^%s*$") then return false, "the event needs a title" end
@@ -219,7 +229,7 @@ end
 function Ops.evdel(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
-    if not E:CanEdit(e, sender) then return false, "only the host or an officer can delete this event" end
+    if not E:CanDelete(e, sender) then return false, "only the host, the data owner or the GM can delete this event" end
     st.events[op.id] = nil
     st.eventDel[op.id] = math.max(ns.OpNow(), tonumber(e.mt) or 0)
     return true
@@ -279,7 +289,7 @@ function Ops.evresult(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
     if op.re and ns.opTime and ns.opTime < (tonumber(e.mt) or 0) then return false, "stale" end
-    if not E:CanEdit(e, sender) then return false, "only the host or an officer can set results" end
+    if not E:CanEdit(e, sender) then return false, "only the host can set results" end
     if type(op.results) ~= "table" then return false, "bad results" end
     local res, n = {}, 0
     for name, r in pairs(op.results) do
@@ -307,7 +317,7 @@ function Ops.evpaid(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
     if op.re and ns.opTime and ns.opTime < (tonumber(e.mt) or 0) then return false, "stale" end
-    if not E:CanEdit(e, sender) then return false, "only the host or an officer can tick this" end
+    if not E:CanEdit(e, sender) then return false, "only the host can tick this" end
     local key = Short(op.name)
     if not key or type(e.owed) ~= "table" or not e.owed[key] then return false, "nothing owed to this player" end
     e.owed[key].paid = op.paid and true or nil

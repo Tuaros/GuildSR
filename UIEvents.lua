@@ -296,7 +296,7 @@ function UI:EvRefreshDetail()
     d.join:SetText(joined and "Leave" or "Sign up")
     W.SetStyle(d.join, joined and "ghost" or "primary")
     d.ann:SetShown(edit and not over)
-    d.more:SetShown(edit)
+    d.more:SetShown(edit or E:CanDelete(e))
     d.main:SetShown(edit and not over)
     if e.status == "planned" then
         d.main:SetText((ku and ku.startLabel) or "Start event")
@@ -339,7 +339,7 @@ function UI:EvMoreMenu(btn)
     local e = self:EvSelected()
     if not e then return end
     local items = {}
-    if e.status ~= "done" and e.status ~= "cancelled" then
+    if E:CanEdit(e) and e.status ~= "done" and e.status ~= "cancelled" then
         items[#items + 1] = { text = "Change event...", fn = function() UI.evView = "create" UI.evEditId = e.id UI:EvLoadCreate(e) UI:Refresh() end }
         items[#items + 1] = { text = "Sign up a player...", fn = function()
             W.Ask("Player to sign up:", "", function(txt)
