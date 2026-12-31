@@ -158,15 +158,6 @@ end
 
 local function Touch(e) e.mt = math.max(tonumber(e.mt) or 0, ns.OpNow()) end
 
--- Posledná zmena hosta sa dá vrátiť: keď data owner / GM odovzdá event a správy sa skrížia so zmenou
--- starého hosta (u data ownera odmietnutá, u iných prijatá), odovzdanie ju u všetkých vráti späť.
-local UNDO_F = { "title", "date", "status", "prize", "note", "pts", "data", "results", "owed", "startedAt", "endedAt" }
-local function SaveUndo(e, sender)
-    local f = {}
-    for _, k in ipairs(UNDO_F) do f[k] = ns.DeepCopy(e[k]) end
-    e.undo = { t = ns.opTime or ns.OpNow(), by = Short(sender), mt = e.mt, f = f }
-end
-
 ---------------------------------------------------------------------------
 -- Operácie (ns.Ops.ev*). Oprávnenia kontroluje každá operácia sama (hostia nemusia byť officeri).
 ---------------------------------------------------------------------------
@@ -204,13 +195,20 @@ function Ops.evset(st, op, sender)
     local e = E:Get(op.id)
     if not e then return false, "event does not exist" end
     if op.re and ns.opTime and ns.opTime < (tonumber(e.mt) or 0) then return false, "stale" end
-    -- zrušený event je uzavretý (nikto ho nevráti späť)
-    if e.status == "cancelled" then return false, "the event was cancelled" end
     if op.status ~= nil and not STATUS[op.status] then return false, "bad status" end
-    if not E:CanEdit(e, sender) then
+    local isHost = E:CanEdit(e, sender)
+    local opT = ns.opTime or ns.OpNow()
+    -- data owner / GM zrušil alebo odovzdal event v čase opT, ale ku mne skôr prišlo ukončenie / zrušenie
+    -- od hosta urobené až po opT (skrížené správy; u data ownera bolo odmietnuté): beriem ho späť
+    local crossing = not isHost and E:CanDelete(e, sender)
+        and ((e.status == "done" and (tonumber(e.endedAt) or 0) > opT and (tonumber(e.endedAt) or 0) - opT < 600)
+          or (e.status == "cancelled" and (tonumber(e.cancelT) or 0) > opT and (tonumber(e.cancelT) or 0) - opT < 600))
+    -- zrušený event je uzavretý (nikto ho nevráti späť)
+    if e.status == "cancelled" and not crossing then return false, "the event was cancelled" end
+    if not isHost then
         -- data owner / GM: iba zrušiť event alebo ho odovzdať inému hostovi (napr. host odišiel)
         if not E:CanDelete(e, sender) then return false, "only the host can change this event" end
-        if e.status ~= "planned" and e.status ~= "live" then return false, "the event is already over" end
+        if e.status ~= "planned" and e.status ~= "live" and not crossing then return false, "the event is already over" end
         if op.newHost ~= nil and ns.SameName(Short(op.newHost) or "", Short(sender) or "") then
             return false, "give the event to someone else (the data owner or GM can't take it over)"
         end
@@ -224,48 +222,46 @@ function Ops.evset(st, op, sender)
         end
         if op.status == nil and op.newHost == nil then return false, "nothing to change" end
     end
+    local newHost
     if op.newHost ~= nil then
-        local h = Short(op.newHost)
-        if not h or not ns.roster[h] then return false, "the new host must be in the guild" end
-        if not E:CanCreate(h) then return false, "the new host must be an officer or an Event host" end
+        newHost = Short(op.newHost)
+        if not newHost or not ns.roster[newHost] then return false, "the new host must be in the guild" end
+        if not E:CanCreate(newHost) then return false, "the new host must be an officer or an Event host" end
     end
-    if E:CanEdit(e, sender) and op.newHost == nil then SaveUndo(e, sender) end
+    local title
     if op.title ~= nil then
-        local t = Text(op.title, 60)
-        if not t or t:match("^%s*$") then return false, "the event needs a title" end
-        e.title = t
+        title = Text(op.title, 60)
+        if not title or title:match("^%s*$") then return false, "the event needs a title" end
     end
+    if op.data ~= nil and type(op.data) ~= "table" then return false, "bad event data" end
+    -- všetko overené - až teraz meniť
+    if crossing then
+        e.status = (e.startedAt and (tonumber(e.startedAt) or 0) <= opT) and "live" or "planned"
+        e.endedAt, e.cancelT = nil, nil
+    end
+    if title then e.title = title end
     if op.date ~= nil then e.date = Num(op.date, 0, 4102444800, e.date) end
     if op.status ~= nil then
-        if not STATUS[op.status] then return false, "bad status" end
         e.status = op.status
         if op.status == "live" and not e.startedAt then e.startedAt = ns.OpNow() end
         if op.status == "done" then e.endedAt = ns.OpNow() end
+        if op.status == "cancelled" then e.cancelT = ns.OpNow() end
     end
     if op.prize ~= nil then e.prize = Text(op.prize, 120) end
     if op.note ~= nil then e.note = Text(op.note, 300) end
     if type(op.pts) == "table" then
         e.pts = { join = Num(op.pts.join, 0, 1000, 0), win = Num(op.pts.win, 0, 1000, 0), second = Num(op.pts.second, 0, 1000, 0) }
     end
-    if op.data ~= nil then
-        if type(op.data) ~= "table" then return false, "bad event data" end
-        e.data = E.Clean(op.data) or {}
+    if op.data ~= nil then e.data = E.Clean(op.data) or {} end
+    if newHost then e.host = newHost end
+    if not isHost then
+        -- zásah data ownera / GM: jeho verzia eventu má prednosť (hostT) a čas zmeny = čas zásahu,
+        -- aby skrížená neskoršia zmena starého hosta pri ďalšom spojení dát prehrala s verziou data ownera
+        e.hostT = opT
+        e.mt = opT
+    else
+        Touch(e)
     end
-    if op.newHost ~= nil then
-        local h = Short(op.newHost)
-        if not h then return false, "bad host" end
-        local t = ns.opTime or ns.OpNow()
-        local u = e.undo
-        if type(u) == "table" and (tonumber(u.t) or 0) > t and u.by and e.host and ns.SameName(u.by, e.host)
-            and not ns.SameName(e.host, sender) and type(u.f) == "table" then
-            -- zmena starého hosta urobená až po odovzdaní (skrížené správy): vrátiť
-            for _, k in ipairs(UNDO_F) do e[k] = u.f[k] end
-            e.mt = tonumber(u.mt) or 0
-        end
-        e.undo = nil
-        e.host = h
-    end
-    Touch(e)
     return true
 end
 
@@ -355,7 +351,6 @@ function Ops.evresult(st, op, sender)
             owed[key] = { g = Num(o.g, 0, 1000000, 0), paid = o.paid and true or nil }
         end
     end
-    SaveUndo(e, sender)
     e.results, e.owed = res, owed
     if op.finish then e.status = "done" e.endedAt = ns.OpNow() end
     Touch(e)
@@ -447,7 +442,11 @@ function E.MergeStates(out, mine, new)
             local o = events[id]
             if not o then events[id] = e
             else
-                local base = ((tonumber(e.mt) or 0) > (tonumber(o.mt) or 0)) and e or o
+                -- najprv novší zásah data ownera / GM (hostT), potom novšia zmena
+                local eh, oh = tonumber(e.hostT) or 0, tonumber(o.hostT) or 0
+                local base
+                if eh ~= oh then base = eh > oh and e or o
+                else base = ((tonumber(e.mt) or 0) > (tonumber(o.mt) or 0)) and e or o end
                 local joined = MergeJoined(o.joined, e.joined)
                 base.joined = joined
                 base.me = MergeJoined(o.me, e.me)
@@ -708,7 +707,7 @@ function E:ResendMine(seen)
             -- event zmazaný / skončený, alebo už nie som jeho host: zmena by sa aj tak odmietla
             local e = E:Get(x.op.id)
             local kind = x.op.op
-            if not e then ok = false
+            if not e then ok = (kind == "evdel")
             elseif (kind == "evset" or kind == "evresult" or kind == "evpaid") and not E:CanEdit(e) then ok = false
             elseif (kind == "evjoin" or kind == "evme") and (e.status == "done" or e.status == "cancelled") then ok = false end
         end
